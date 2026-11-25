@@ -4142,5 +4142,8 @@
   "Run permission was revoked. No further steps will run.": "Run permission was revoked. No further steps will run.",
   "Venice is waiting for folder approval.": "Venice is waiting for folder approval.",
   "Saved {0}. Refresh the file before saving again.": "Saved {0}. Refresh the file before saving again.",
-  "Too many file operations are in progress. Try again when they finish.": "Too many file operations are in progress. Try again when they finish."
+  "Too many file operations are in progress. Try again when they finish.": "Too many file operations are in progress. Try again when they finish.",
+  "Another Git operation is in progress. Try again when it finishes.": "Another Git operation is in progress. Try again when it finishes.",
+  "Git state needs recovery. Check this branch before retrying; index.lock was kept.": "Git state needs recovery. Check this branch before retrying; index.lock was kept.",
+  "Git committed, but a later step failed. Check the commit before trying again.": "Git committed, but a later step failed. Check the commit before trying again."
 }
