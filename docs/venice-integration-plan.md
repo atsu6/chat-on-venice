@@ -713,7 +713,7 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron test/venice-history.vis
 英語・日本語、折り畳み、文字列の安全な表示、復元後の作業中表示、入力送信0を確認する。ログ・画像は`outputs/venice-history/`。
 対象はローカルのタスク履歴で、Veniceサーバの過去チャット取り込みではない。
 
-## 17. 通知 — 実装済み、OS実表示の受け入れ待ち
+## 17. 通知 — 専用runtimeの実クリック確認済み、通常パッケージの受け入れ待ち
 
 作業が完了・失敗したとき、またはフォルダー承認を待つときに、既存のElectron通知・サウンド・スマホ通知へ渡す。
 ネイティブ通知のクリックで対象のローカルsessionを開き、承認待ちならその要求IDを選ぶ。
@@ -774,6 +774,35 @@ Electronの通知許可を変更する場合は利用者の同意を得て、検
 OS受付と実バナーの描画・クリックは別に確認する。2026-11-25の再確認も90秒で実クリック未確認となり、非0で終了した。
 GUIツールでは通知センターのAX取得がタイムアウトした。署名済みコピーはDeveloper IDのないad-hoc署名のため弱い検証であり、
 この専用harnessの成功だけでも、通常パッケージのmainからの通知を検証したことにはならない。
-この確認を第8段階の残作業とし、実モデルMVP・Desktopの拡張より先に行う。
+2026-11-26は利用者の実クリックで専用runtimeのclickイベント、対象session、可視・フォーカスの検査が成功した。
+画像保存後の再取得でJSONのfocus値が変わったため、検査時の値を固定して保存するようharnessを修正した。
+初回のJSONを成功値へ書き換えてはいない。通常パッケージでの確認を第8段階の残作業とする。
 イベント種別が増えた時点で合流・全体レート制限を検討する。現在は所有対象ごとの5分抑制までとする。
 実Venice送信、attestation再送、スマホへの実送信は行っていない。
+
+### 通常パッケージの通知を確認する
+
+macOS arm64、Node 22.23.5、`agent-desktop`のAccessibility権限と、Nodeから解決できる既存のPlaywrightが前提。
+`node -p "require.resolve('playwright')"`と`agent-desktop status`で確認する。プロジェクトの依存追加や通常アプリの再起動は行わない。
+
+```sh
+volta run --node 22.23.5 npm run dist:dir:mac:arm64
+volta run --node 22.23.5 node test/venice-notifications.packaged.cjs
+```
+
+正のharnessは`test/venice-notifications.packaged.cjs`。署名やmainを差し替えず、生成した`.app`を専用userDataで起動する。
+準備中のUI操作だけを専用のloopback CDP接続で行い、通常アプリ・Chromeの接続やprofileには触れない。
+既存bridgeの`/pair`から専用profileのtokenを取得し、表示・保存せずメモリだけで使用する。
+
+1. `ready: true`が出たら、別アプリを前面にする。harnessはOSのwindow情報で自分のPIDだけを照合し、送信直前の非フォーカスを検査する。
+2. OS設定で「Chat On Steroids」の通知を一時ONにする。同じappIdの通常版にも適用されるため、利用者に説明・確認してから変更する。
+3. 端末へ`request`を入力する。認証済みloopback bridgeへ承認待ちを1件発行し、以後はクリック・任意IPC・focus命令を送らず最大90秒待つ。
+4. OSの「Packaged notification owner A」を実際にクリックし、PASSが出るまで対象ウィンドウのまま待つ。
+   Settingsから対象sessionと承認要求へ戻ったこと、OS上の可視・フォーカス・最小化解除、write / shell未許可を検査する。
+   フォルダーは選ばず、最後に実UIの「Do not allow」で拒否し、HTTP応答でもアクセス未許可を確かめる。
+5. OS設定を元へ戻す。harnessは成功・失敗とも、自分で起動した子プロセスだけを終了する。loopback CDPも同時に閉じる。
+
+成果物は`outputs/venice-notifications-packaged/runtime-*/`の`before.png`、`after.png`、`before-window.json`、
+`approval-response.json`、`result.json`。検査と成果物保存の後にだけPASSを出す。
+確認前の`stop` / EOF、HTTP失敗、実クリック未確認は非0で終了する。単なる起動成功は通知成功にしない。
+UI待機を含む全体の上限は10分。外部モデルへの送信・file tool実行・自動承認は行わない。

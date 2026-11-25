@@ -140,11 +140,12 @@ app.whenReady().then(async () => {
       await notifier.drain(); console.log('Native notification ready: click Notification owner A in the OS banner or notification center.');
       await clicked;
       await until(`document.querySelector('.app').dataset.screen === 'chat' && document.querySelector('#sessionList [data-id="${a.id}"] [aria-current="true"]')`);
-      assert.equal(win.isVisible(), true); assert.equal(win.isFocused(), true);
+      const visible = win.isVisible(), focused = win.isFocused();
+      assert.equal(visible, true); assert.equal(focused, true);
       assert.equal(writes, 0); assert.equal(answers, 0); assert.deepEqual(errors, []);
       assert.equal(native.some(event => event.event === 'show' && event.realDelivery), true);
       await capture('native-click');
-      const evidence = { osClick: true, visible: win.isVisible(), focused: win.isFocused(), targetSessionId: a.id,
+      const evidence = { osClick: true, visible, focused, targetSessionId: a.id,
         inputWrites: writes, approvalWritesFromClick: answers, native, signatureValidation: 'external codesign check required', packagedMainValidated: false };
       fs.writeFileSync(nativeResult, JSON.stringify(evidence, null, 2));
       assert.ok(fs.statSync(nativeResult).size > 0); assert.ok(fs.statSync(path.join(output, 'native-click.png')).size > 0);

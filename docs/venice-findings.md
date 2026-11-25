@@ -2986,3 +2986,49 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - イベント種別が増えたときに通知の合流・全体レート制限を検討する。現在は対象別の5分抑制で止める。
 - 変更と検証はローカルだけ。公開pushや第三者への投稿は、宛先・公開内容・影響を日本語で説明して利用者の明示OKを得てから行う。
   Chat On SteroidsのPR #2285と提出用ブランチは変更しない。
+
+## 2026-11-26 — OS実クリックの成立と通常パッケージ用の検証経路
+
+### 分かったこと
+
+- 利用者は時計から通知センターを手動で開けると報告した。Mac全体の故障と判断して再起動する根拠はない。
+  agent-desktopはAccessibility / Automation / Screen Recordingがgrantedでも、ControlCenterの`description = "Clock"`の取得で-1719となった。
+  自動操作経路の不成立と、通知の製品実装は分けて扱う。
+- 利用者にElectron通知の一時ONと実クリックを依頼したところ、専用ad-hoc runtimeが本物のclickを受信した。
+  `native-click.log`は`PASS real OS click, focus and local session selection`、終了コード0。
+  対象sessionへ戻り、入力送信0・クリックによる承認0・ページエラー0。Electron通知はGUIでOFFへ復元した。
+  証跡は`outputs/venice-notification-native-20261126/native-result.first.json`、`native-click.first.png`、`native-click.log`。
+- 初回JSONの`focused`はfalseだった。検査時はtrueでassertを通った後、画像保存を待ってから値を再取得していたため、
+  その間に別アプリへ戻った状態を保存していた。`test/venice-notifications.visual.cjs`を検査時の値の固定へ修正した。
+  既存JSONは書き換えず、この実クリックを修正後のJSON採取の再実測とは扱わない。
+- 現在の実装から`npm run dist:dir:mac:arm64`を実行した。ad-hoc sealと署名検証、梱包したMCP / sharp / PTY / tree-sitter / Desktop helperの起動検査が成功。
+  ASAR内のmainに現在の重複抑制・OS失敗ログ・Windows identity設定が含まれることも直接確認した。
+  既存の隔離GUI smokeは`app started` / `window loaded` / `renderer state ready`と10秒生存を確認し、成功した。
+  これらは通常パッケージの通知クリック成功という意味にはしない。
+- パッケージ生成で、追跡済み`THIRD-PARTY-NOTICES.txt`の古い生成結果も更新された（`5178ad79`）。
+  Atkinsonの既存フォント、lockfileのCodeMirror / MCP等の版、現在のarm64 optional native packageの通知へ整合させた。
+  `verify:notices`はproduction 160 packages・catalog 7 entries・native source 730件が成功。依存の版や生成スクリプトは変更していない。
+- 新しい正の手順は`test/venice-notifications.packaged.cjs`。本物の`.app`・main・preload・rendererを、空の許可rootと専用userDataで起動する。
+  既存`/pair`と認証済みloopback bridgeを使い、tokenは表示しない。UI準備は専用loopback CDP接続だけで行う。
+  実行中のlistenerは127.0.0.1のみと確認した。外部モデル・file toolは呼ばず、承認は最後に実UIから拒否する設計。
+  通常版は終了・再起動せず、自分で起動したPIDだけを終了する。
+- harnessの準備中、初回Setup画面からChatへの移動が必要だった。またCDPのdocument focusをOS windowのfocus代わりに使うのは不適切だった。
+  既存のBack to chatを使い、送信直前にagent-desktopのOS window情報を自分のPIDで照合する形にした。判定や待機期限は緩めていない。
+  Settings・対象sessionまでの準備と、未確認のまま`stop` / EOFした場合に非0で終わる負の確認が成立した。
+  そのログは`package-cancel.log`。harnessはHTTP送信や起動だけではPASSを出さない。
+
+### 不明なこと
+
+- 通常パッケージからの実通知の表示・実クリックは未実施。
+  OS設定の「Chat On Steroids」は通常版とappIdを共有するため、一時ONの影響を説明し、利用者へ確認を依頼した。
+  返答前には設定を変更せず、承認要求も発行していない。待機用の検証プロセスは終了し、設定はOFFのまま。
+- 専用runtimeは実クリックを受信したが、バナー表示そのものを自動撮影した証拠はない。Developer IDなしのad-hoc検証である点も維持する。
+  第8段階は通常パッケージの受け入れ待ち。Windows / Linuxの実OS通知は引き続き未確認。
+
+### 次に確認したいこと
+
+- 次の担当はCodex。利用者から通常版共有の通知設定変更と実クリックへのOKが返ったら、計画§17のpackaged harnessを再起動する。
+  別アプリの前面化を確認し、`request`から実通知を1件発行する。バナー表示・実クリック・OS focus・対象承認・アクセス未許可を確認し、設定をOFFへ戻す。
+- 成果物と検査結果を揃えて第8段階を閉じ、その後に文字作業MVPとDesktop AX観測へ進む。
+  製品ソースは`5f5b7fbc`から変更していないため、全体12,984成功／0失敗／218 skipの既存証拠を維持する。今回は全体テストを重ねて実行していない。
+  通常パッケージ・GUI smoke・新CJSのsyntax / 中止検査・notices検査を追加で実行した。公開pushや第三者への投稿はしていない。
