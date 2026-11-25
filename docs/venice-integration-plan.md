@@ -721,8 +721,13 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron test/venice-history.vis
 - gatewayが新規に保存できた終了報告と、appが所有する承認要求だけを通知する。履歴の再読込・再起動中断・Stop・各ツールの失敗は通知を増やさない。
   同一runの終了と同一承認IDは重複通知しない。通知配信が失敗しても、保存済みの終了報告は取り消さない。
 - 完了のデスクトップ通知は既存の`ui.turnNotifications`に従う。失敗・承認待ちは既存のneeds-you通知と同じく独立扱い。
-  アプリがフォーカス中はデスクトップ通知を抑える。サウンド・スマホは既存の同意、quiet hours、頻度制限を使う。
+  生存している全ウィンドウを調べ、どれかがフォーカス中ならデスクトップ通知を抑える。サウンド・スマホは既存の同意、quiet hours、頻度制限を使う。
+- OS非対応なら無音のno-op。設定・フォーカス・重複による抑制は理由だけをログへ出し、タイトルやsession IDは含めない。
+  同じ対象・通知種別・承認要求の同一タイトルを5分間抑制する。別session、完了後の失敗、別承認要求は隠さない。
+  キャッシュ読書き失敗時は通知する（fail-open）。OSの`failed`と同期例外はログへ出し、失敗した配信の重複予約を解除する。
+- Windowsではインストーラと同じ`com.chatonsteroids.app`を`setAppUserModelId`で起動直後・`whenReady`前に設定する。
 - クリック先は全OSでローカルsession。Settingsからもタイムラインへ切り替え、一覧ページ外のsessionは既存の取得経路で開く。
+  `show()` → `focus()` → 対象への転送の順で開く（最小化時はその前にrestore）。
   承認済み・失効済み要求や削除済みsessionへのクリックは無視し、他の作業に振り替えない。クリックで同意・送信はしない。
   ネイティブフォルダー選択中は、通知による承認要求の切り替えを選択終了まで待つ。
 - スマホへは`provider: 'venice'`を渡す。標準では状態だけ、既存の詳細表示設定をONにした場合だけタイトルを追加する。
@@ -743,9 +748,14 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron test/venice-notificatio
 英語・日本語、対象session / 承認ID、Settingsからの復帰、失効クリック、送信・自動承認0を確認する。外部HTTP(S)は遮断し、スマホ送信・サウンドはstubにする。
 ログ・画像はGit対象外の`outputs/venice-notifications/`。この通常コマンドはOSへバナーを送らない。
 
-OS通知が許可された環境で実バナーも試す場合は、`--native --inspect`を付ける。
-`native`配列がOSからのshow / failed、`opened`がアプリ内遷移の証跡であり、合成clickの成功をOSバナーの成功とは扱わない。
-`--inspect`は検証用ウィンドウを閉じるまで待つ。通常アプリを終了する必要はない。
+OS通知が許可された環境で実クリックを試す場合は、`--native`を付ける。
+合成確認の後に検証ウィンドウを隠し、別の完了通知「Notification owner A」を1件だけOSへ送る。
+90秒以内にそのバナーまたは通知センターの通知を実際にクリックする。この1件には合成clickを使わない。
+実クリック、ウィンドウの可視・フォーカス、対象session、送信・自動承認0を検査してから`PASS`を出す。
+成功時は`native-result.json`と`native-click.png`、失敗時は理由を含む`native-result.json`を保存し非0で終了する。
+`result.json`の`syntheticClicksPassed`と`realNativeClickPassed`を別々に読む。OSの`show`だけでは実バナー・クリック成功としない。
+通常コマンドのスクリーンショット3枚は`completed.png`、`approval-en.png`、`approval-ja.png`。
+追加の`--inspect`は検証用ウィンドウを閉じるまで待つ。通常アプリを終了する必要はない。
 
 2026-11-25の実測では、npm同梱Electronは通知設定をONにしても`UNErrorDomain 1`で拒否された。
 このruntimeはlinker署名のみで、Info.plistの束縛とbundleのresource sealがなかった。
@@ -757,10 +767,13 @@ OS通知が許可された環境で実バナーも試す場合は、`--native --
 mkdir -p outputs/venice-notifications/sealed-runtime
 ditto node_modules/electron/dist/Electron.app outputs/venice-notifications/sealed-runtime/Electron.app
 volta run --node 22.23.5 node --input-type=module -e "import seal from './scripts/afterpack-macos-adhoc-seal.mjs'; await seal({electronPlatformName:'darwin',appOutDir:'outputs/venice-notifications/sealed-runtime',packager:{appInfo:{productFilename:'Electron'}}});"
-env -u ELECTRON_RUN_AS_NODE ELECTRON_OVERRIDE_DIST_PATH="$PWD/outputs/venice-notifications/sealed-runtime" ./node_modules/.bin/electron test/venice-notifications.visual.cjs --native --inspect
+env -u ELECTRON_RUN_AS_NODE ELECTRON_OVERRIDE_DIST_PATH="$PWD/outputs/venice-notifications/sealed-runtime" ./node_modules/.bin/electron test/venice-notifications.visual.cjs --native
 ```
 
 Electronの通知許可を変更する場合は利用者の同意を得て、検証後に元へ戻す。今回の設定は元のOFFへ復元した。
-OS受付と実バナーの描画・クリックは別に確認する。今回はGUIツールで通知センターを開けず、バナーの目視・実クリックは未確認。
+OS受付と実バナーの描画・クリックは別に確認する。2026-11-25の再確認も90秒で実クリック未確認となり、非0で終了した。
+GUIツールでは通知センターのAX取得がタイムアウトした。署名済みコピーはDeveloper IDのないad-hoc署名のため弱い検証であり、
+この専用harnessの成功だけでも、通常パッケージのmainからの通知を検証したことにはならない。
 この確認を第8段階の残作業とし、実モデルMVP・Desktopの拡張より先に行う。
+イベント種別が増えた時点で合流・全体レート制限を検討する。現在は所有対象ごとの5分抑制までとする。
 実Venice送信、attestation再送、スマホへの実送信は行っていない。

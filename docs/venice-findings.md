@@ -2930,3 +2930,59 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 上流の自動CIとPR checklistは起動を確認し、記録時点では実行中／runner待ち。ローカル成功とリモートCI完了は分ける。
   本文のローカル事前checkはproblems=[]。提出済み本文はoutputs/pr-preflight/pr-body.final.md、CI観測はsubmitted-pr-checks.json（どちらもGit除外）。
 - **上流ブランチはd4c0500bで凍結する。** 以後の通知Phase Bはフォーク側だけで行う。通知の実バナー・クリック受け入れは引き続き未完了で、今回のPR成立を通知検証の完了にはしない。
+
+## 2026-11-25 — Venice通知の判断層とnative配信の分離
+
+### 分かったこと
+
+- 実装commitは`5f5b7fbc`。`desktop-notification.ts`へOSに触らない判断を分離し、nativeコンストラクタ・時計・重複キャッシュ・ログを注入可能にした。
+  設定OFF、フォーカス中、非対応、重複の判断を固定した。非対応は無音のno-op、その他の抑制は理由だけをログへ出す。
+  完了設定OFFで失敗・承認待ちまで消す変更はしていない。サウンド・スマホの既存同意もそのまま。
+- フォーカス判定は破棄済みを除く全`BrowserWindow`を対象にした。クリックはrestore（最小化時）→ show → focus → 対象転送。
+  転送前のsession・承認要求の失効確認、終了処理中は表示しない条件、送信や自動承認をしない既存の条件は維持する。
+- 5分キャッシュは同じsession・通知種別・承認要求の同一タイトルに適用する。
+  タイトルだけの全体共通キーでは、同名の別session、完了直後の失敗、同じチャットの別承認要求まで隠すため、この単位にした。
+  読み書き不能はfail-open。nativeの`failed`と同期例外はログへ出し、該当配信の予約を解除する。
+  ログ例（注入したOS拒否の単体テスト）は`OS delivery failed`、mainでは`Venice notification: OS delivery failed (operation failed)`となる。
+  ログへタイトル・指示・session IDを含めない。
+- Windowsは起動直後・single-instance lockと`whenReady`より前に`setAppUserModelId('com.chatonsteroids.app')`を呼ぶ。
+  インストーラのappIdとのリテラル一致と起動順をテストで固定した。macOS / LinuxにはこのAPIを呼ばない。
+- 新規`desktop-notification.test.ts`の23件が成功。既存の通知・gateway・スマホ・保持・接続通知を含む7ファイル69件も成功。
+  typecheck・build・変更CJSの`node --check`が成功。既存Vitestテストの削除・skip追加・assert / timeoutの緩和はない。
+- 最初の全体は12,984成功だった。その後の差分確認で終了処理中のウィンドウ再表示を防ぐ既存条件を明示的に維持し、
+  関連テスト・typecheck・buildを再確認したうえで最終commit `5f5b7fbc`の全体を取り直した。
+  最終結果は**12,984 passed / 0 failed / 218 skipped（13,202テスト）、537 passed / 0 failed / 20 skipped（557ファイル）**。
+  通常経路のCJS6ファイルは**100 passed / 0 failed / 0 skipped**。前回12,961＋新規23＝12,984で、既存件数の減少はない。
+  最終ログは`outputs/venice-notification-policy/full-test-final.log`、`targeted-final.log`、`typecheck-final.log`、`build-final.log`。
+- `test/venice-notifications.visual.cjs`は同じpresenterとクリック用helperを通すよう更新した。
+  専用userData・実store / gateway / preload / rendererで、合成clickからのsession / 要求ID選択、失効click無視、ja / en、
+  入力送信0・クリックによる承認0・ページエラー0が成功。完了・英語承認・日本語承認の実画像3枚を目視した。
+  最初の完了画像は入場アニメーションの途中だったため、有限アニメーション終了と可視の完了行を待つ条件を足した。
+  追加時の誤ったphase属性・同一runの先頭開始行を選ぶ条件は、実DOM診断から正しい完了行の照合に直した。製品コードの修正は不要だった。
+  外部HTTP(S)を遮断し、スマホ・サウンドはstub。実Venice送信・スマホへの実送信はしていない。
+- 署名設定は既存の`mac.identity: null`＋`afterpack-macos-adhoc-seal.mjs`であり、Developer IDは使わない。
+  確認できた証明書にDeveloper IDはなく、既存の専用コピー`outputs/venice-notifications/sealed-runtime/Electron.app`を使った。
+  `codesign --verify --deep --strict`成功、`Signature=adhoc`、`Sealed Resources version=2`、`TeamIdentifier=not set`。
+  これは弱い検証であり、製品パッケージのmain通知経路を実行したことにはしない。
+
+### 不明なことと受け入れ状況
+
+- `--native`は合成確認後にウィンドウを隠し、OSへ別の通知を1件出す。その通知には合成clickを使わない。
+  今回は実クリックを90秒以内に確認できず、終了コード1、`No real OS notification click within 90 seconds`となった。
+  GUIツールでNotificationCenter / ControlCenterのAX取得はタイムアウトし、バナーの目視も成立していない。
+  過去のOS `show`成功と今回の合成遷移成功を、実バナー・実クリックの成功へ読み替えない。
+- harnessは実クリック、可視・フォーカス、対象session、送信0・自動承認0、成果物を検査して初めて実クリックのPASSを出す。
+  native失敗も専用JSONへ保存し、非0で終了する。合成結果とnative結果を別フィールドで残す。
+  Electron通知の一時ONは以前の利用者承認の範囲で実施し、確認後にOFFへの復元をGUIで確認した。
+  復元後の負の対照ではOSの`show`が届いても実クリックはなく、JSONの`osClick: false`と終了コード1になった。
+  `show`だけを成功にしない失敗経路も、`native-final.log`と`native-result.json`で確認した。
+- 残る実機条件はOSバナーの実表示・実クリックと、通常パッケージのmain経路での通知。
+  Windowsの実OS通知も未確認。第8段階を完了にはせず、実機受け入れ待ちの保留を維持する。
+
+### 次に確認したいこと
+
+- 次の担当はCodex。OSバナーまたは通知センターを実操作できる環境になった時点で、計画§17のコマンドで実クリックを確認する。
+  成功時の`native-result.json`と`native-click.png`に加え、通常パッケージでも対象へ戻ることを確認してから第8段階を閉じる。
+- イベント種別が増えたときに通知の合流・全体レート制限を検討する。現在は対象別の5分抑制で止める。
+- 変更と検証はローカルだけ。公開pushや第三者への投稿は、宛先・公開内容・影響を日本語で説明して利用者の明示OKを得てから行う。
+  Chat On SteroidsのPR #2285と提出用ブランチは変更しない。
