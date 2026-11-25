@@ -3,6 +3,7 @@ import type { SoundCue } from '../shared/sound-cues.js';
 import type { PhonePushEvent } from './phone-push.js';
 import { mainText } from './main-texts.js';
 import type { WebContents } from 'electron';
+import { desktopNoticeDecision } from './desktop-notification.js';
 
 /** Always the local app, on every OS; never the ChatGPT browser/reply path. */
 export function openVeniceNotification(target: Pick<WebContents, 'isDestroyed' | 'isLoadingMainFrame' | 'once' | 'send'>,
@@ -27,11 +28,12 @@ interface Dependencies {
   supported(): boolean;
   focused(): boolean;
   now(): number;
-  show(title: string, body: string, click: () => void): void;
+  show(title: string, body: string, click: () => void, scope: string): void;
   open(sessionId: string, approvalId?: string): void;
   sound(kind: SoundCue, sessionId: string): void;
   phone(event: PhonePushEvent): Promise<unknown> | void;
   failed(): void;
+  suppressed?(reason: 'disabled' | 'focused' | 'duplicate'): void;
 }
 
 /** Live gateway facts only: reading/restoring history must never replay notifications. */
@@ -59,14 +61,18 @@ export function createVeniceNotifications(deps: Dependencies) {
     try { void Promise.resolve(deps.phone({ provider: 'venice', kind, sessionId, chatTitle: title, workedMs })).catch(() => { deps.failed(); }); }
     catch { deps.failed(); }
     // Like the existing needs-you notices, failure/approval are not the completion toggle.
-    if (!deps.supported() || deps.focused() || (kind === 'finished' && !deps.enabled())) return;
+    const decision = desktopNoticeDecision({ enabled: kind !== 'finished' || deps.enabled(), supported: deps.supported(), focused: deps.focused(), duplicate: false });
+    if (decision !== 'show') {
+      if (decision !== 'unsupported') deps.suppressed?.(decision);
+      return;
+    }
     if (approvalId && !pending(approvalId, sessionId)) return;
     deps.show(title, body, () => {
       void (async () => {
         if (!await deps.session(sessionId) || (approvalId && !pending(approvalId, sessionId))) return;
         deps.open(sessionId, approvalId);
       })().catch(() => { deps.failed(); });
-    });
+    }, `${kind}:${sessionId}:${approvalId ?? ''}`);
   };
   return {
     run(grant: VeniceRunGrant, event: VeniceRunEvent): void {

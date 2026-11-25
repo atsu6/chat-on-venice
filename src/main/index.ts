@@ -1,5 +1,7 @@
 import { veniceToolGateway } from './venice-tool-gateway.js';
 import { createVeniceNotifications, openVeniceNotification } from './venice-notifications.js';
+import { anyWindowFocused, createDesktopNoticePresenter, revealNoticeTarget } from './desktop-notification.js';
+import { configureAppUserModelId } from './app-user-model-id.js';
 import { appBrand, appBrandAssetPath, refreshNativeBrand } from './app-brand.js';
 import { closeRemoteSessions } from './remote/ssh.js';
 import { sendDesktopInput, stopInputStartup } from './session/start-input.js';
@@ -148,6 +150,8 @@ import { browserWindowIconPath } from './window-icon.js';
 import { approvedChatGptImageRequest, RENDERER_CONTENT_SECURITY_POLICY } from './renderer-csp.js';
 import { editContextMenuTemplate } from './edit-context-menu.js';
 import { connectionLossLine, showConnectionLossNotice } from './connection-loss-notice.js';
+
+configureAppUserModelId(app);
 
 /** Durable state file holding the multi-agent run. Hashes only, never credentials. */
 const SWARM_STATE = 'swarm';
@@ -672,26 +676,33 @@ void app.whenReady().then(async () => {
   });
   turnNotifier.seed(await listSessions().catch(() => []));
   onSessionChange(change => void turnNotifier.handle(change.sessionIds ?? []));
+  const presentVeniceNotice = createDesktopNoticePresenter({
+    supported: () => Notification.isSupported(),
+    focused: () => anyWindowFocused(BrowserWindow.getAllWindows()),
+    create: options => new Notification(options),
+    retain: notice => finishedNoticeRetention.retain(notice),
+    now: Date.now,
+    log: (reason, error) => logWarn(`Venice notification: ${reason}${error === undefined ? '' : ` (${safeFailureReason(error)})`}`)
+  });
   veniceToolGateway.setNotifications(createVeniceNotifications({
     session: getSessionOrNullIfMissing,
     pending: () => veniceToolGateway.pendingApprovals(),
     enabled: () => getConfig().ui.turnNotifications !== false,
     supported: () => Notification.isSupported(),
-    focused: () => window?.isFocused() === true,
+    focused: () => anyWindowFocused(BrowserWindow.getAllWindows()),
     now: Date.now,
     sound: soundCue,
     phone: pushToPhone,
     failed: () => logWarn('Venice notification: delivery failed'),
-    show: (title, body, click) => {
-      const notice = new Notification({ title, body });
-      notice.on('click', click);
-      notice.on('failed', () => logWarn('Venice notification: the operating system refused the notice'));
-      finishedNoticeRetention.retain(notice);
-      notice.show();
-    },
+    suppressed: reason => logInfo(`Venice notification: suppressed: ${reason}`),
+    show: (title, body, click, scope) => { presentVeniceNotice({ title, body, click, scope, enabled: true }); },
     open: (sessionId, approvalId) => {
-      showWindow();
-      if (window) openVeniceNotification(window.webContents, sessionId, approvalId, () => veniceToolGateway.pendingApprovals());
+      if (quitting) return;
+      if (!window) showWindow();
+      if (window) {
+        const target = window;
+        revealNoticeTarget(target, () => openVeniceNotification(target.webContents, sessionId, approvalId, () => veniceToolGateway.pendingApprovals()));
+      }
     }
   }));
   // #1826: scheduled runs. Checked every 30 s and right after the computer wakes; a run missed

@@ -13,6 +13,7 @@ app.whenReady().then(async () => {
     export {recordVeniceRun} from './src/main/session/recorder.ts';
     export {VeniceToolGateway} from './src/main/venice-tool-gateway.ts';
     export {createVeniceNotifications, openVeniceNotification} from './src/main/venice-notifications.ts';
+    export {anyWindowFocused, createDesktopNoticePresenter, revealNoticeTarget} from './src/main/desktop-notification.ts';
     export {setMainTextTranslations} from './src/main/main-texts.ts';
   `, resolveDir: root }, outfile: bundle, bundle: true, platform: 'node', format: 'cjs', packages: 'external', logLevel: 'silent' });
   const backend = require(bundle), userData = app.getPath('userData');
@@ -44,21 +45,41 @@ app.whenReady().then(async () => {
   session.defaultSession.webRequest.onBeforeRequest((details, done) => done({ cancel: /^https?:/.test(details.url) }));
   const win = new BrowserWindow({ show: true, width: 1180, height: 1000, webPreferences: { preload, sandbox: true, contextIsolation: true, nodeIntegration: false } });
   const errors = [], native = [], notices = [], phone = [], opened = [];
+  let nativePhase = false, acceptNativeClick, rejectNativeClick;
+  const nativeRequested = process.argv.includes('--native');
+  const nativeResult = path.join(output, 'native-result.json');
+  if (nativeRequested) for (const name of ['native-result.json', 'native-click.png']) fs.rmSync(path.join(output, name), { force: true });
+  const focused = () => nativePhase && backend.anyWindowFocused(BrowserWindow.getAllWindows());
+  const present = backend.createDesktopNoticePresenter({ supported: () => !nativePhase || Notification.isSupported(), focused,
+    now: Date.now, retain: () => {}, log: (reason, error) => native.push({ event: 'diagnostic', reason, error: error === undefined ? undefined : String(error) }),
+    create: ({ title, body }) => {
+      const notice = new Notification({ title, body }), realDelivery = nativePhase;
+      notice.on('show', () => { native.push({ title, body, event: 'show', realDelivery }); if (realDelivery) console.log('OS accepted native notification (show); real click still required.'); });
+      notice.on('failed', (_event, error) => { native.push({ event: 'failed', error, realDelivery }); if (realDelivery) rejectNativeClick(new Error(error)); });
+      notice.on('click', () => { if (realDelivery) acceptNativeClick(); });
+      notices.push({ notice, title, body });
+      return { on: (...args) => notice.on(...args), once: (...args) => notice.once(...args), show: () => { if (realDelivery) notice.show(); } };
+    }
+  });
   win.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   const notifier = backend.createVeniceNotifications({ session: backend.getSession, pending: () => gateway.pendingApprovals(), enabled: () => true,
-    supported: () => true, focused: () => false, now: Date.now, sound: () => {}, phone: event => { phone.push(event); }, failed: () => errors.push('Notification delivery failed'),
-    show: (title, body, click) => {
-      const notice = new Notification({ title, body }); notice.on('click', click);
-      notice.on('show', () => native.push({ title, body, event: 'show' })); notice.on('failed', (_event, error) => native.push({ event: 'failed', error }));
-      notices.push({ notice, title, body }); if (process.argv.includes('--native') && Notification.isSupported()) notice.show();
-    },
-    open: (id, approvalId) => { opened.push({ id, approvalId }); backend.openVeniceNotification(win.webContents, id, approvalId, () => gateway.pendingApprovals()); }
+    supported: () => !nativePhase || Notification.isSupported(), focused, now: Date.now, sound: () => {}, phone: event => { phone.push(event); }, failed: () => errors.push('Notification delivery failed'),
+    show: (title, body, click, scope) => { present({ title, body, click, scope, enabled: true }); },
+    open: (id, approvalId) => { opened.push({ id, approvalId }); backend.revealNoticeTarget(win, () => backend.openVeniceNotification(win.webContents, id, approvalId, () => gateway.pendingApprovals())); }
   }); gateway.setNotifications(notifier);
   await win.loadFile(path.join(root, 'out/renderer/index.html'));
   const js = code => win.webContents.executeJavaScript(code);
-  const until = async code => { const end = Date.now() + 15000; while (Date.now() < end) { if (await js(code)) return; await new Promise(resolve => setTimeout(resolve, 50)); } throw new Error('Timeout: ' + code); };
+  const until = async code => {
+    const end = Date.now() + 15000;
+    while (Date.now() < end) { if (await js(code)) return; await new Promise(resolve => setTimeout(resolve, 50)); }
+    fs.writeFileSync(path.join(output, 'visual-diagnostic.json'), JSON.stringify({ condition: code,
+      body: await js('document.body.innerText'), timeline: await js('document.querySelector("#timeline").outerHTML') }, null, 2));
+    throw new Error('Timeout: ' + code);
+  };
   const capture = async name => {
-    await js('document.fonts.ready'); await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    await js('document.fonts.ready');
+    await js('Promise.all(document.getAnimations().filter(a => a.effect?.getComputedTiming().endTime !== Infinity).map(a => a.finished.catch(() => {})))');
+    await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     fs.writeFileSync(path.join(output, name + '.png'), (await win.webContents.capturePage()).toPNG());
   };
   await until(`document.querySelector('.sidebar-brand strong')`);
@@ -76,7 +97,7 @@ app.whenReady().then(async () => {
   // Synthetic native click, real IPC/preload/selection: OS delivery is reported separately below.
   notices[0].notice.emit('click');
   await until(`document.querySelector('.app').dataset.screen === 'chat' && document.querySelector('#sessionList [data-id="${b.id}"] [aria-current="true"]')`);
-  await until(`document.querySelector('#timeline [data-venice-phase="completed"]') || document.querySelector('#timeline').textContent.includes('Synthetic completion')`);
+  await until(`Array.from(document.querySelectorAll('#timeline [data-venice-run="${g.runId}"]')).some(row => row.checkVisibility() && row.innerText.includes('Synthetic completion'))`);
   await capture('completed');
   let contextId = a.id;
   gateway.setApprovalUi({ context: async () => ({ sessionId: contextId, sessionTitle: contextId === a.id ? a.title : b.title, project: null }),
@@ -100,9 +121,41 @@ app.whenReady().then(async () => {
   await gateway.answerApproval(gateway.pendingApprovals()[0].id, false); await replyA;
   assert.equal(writes, 0); assert.equal(answers, 0); assert.deepEqual(errors, []);
   const report = { notices: notices.map(({ title, body }) => ({ title, body })), opened, staleClickIgnored: true, inputWrites: writes, approvalWritesFromClick: answers,
-    nativeSupported: Notification.isSupported(), nativeRequested: process.argv.includes('--native'), native, errors, phoneDestinationsStubbed: phone.length, networkBlocked: true };
+    nativeSupported: Notification.isSupported(), nativeRequested, native, errors, phoneDestinationsStubbed: phone.length, networkBlocked: true, syntheticClicksPassed: true, realNativeClickPassed: false };
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report));
-  // --inspect keeps only this isolated window/notices alive for an optional manual OS banner check.
+  if (nativeRequested) {
+    assert.equal(Notification.isSupported(), true);
+    await js(`(() => {const s=document.getElementById('uiLanguage');s.value='en';s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    await js(`document.querySelector('#workspaceSettings').click()`);
+    await until(`document.querySelector('.app').dataset.screen === 'settings'`);
+    win.hide(); nativePhase = true;
+    assert.equal(backend.anyWindowFocused(BrowserWindow.getAllWindows()), false);
+    const clicked = new Promise((resolve, reject) => { acceptNativeClick = resolve; rejectNativeClick = reject; });
+    void clicked.catch(() => {}); // The OS can reject while the gateway delivery is still draining.
+    const timer = setTimeout(() => rejectNativeClick(new Error('No real OS notification click within 90 seconds')), 90_000);
+    // This notice has no synthetic .emit('click') path. Only the OS click can finish the check.
+    try {
+      const nativeGrant = await gateway.grant(a.id, [userData], sender);
+      await gateway.runEvent({ runId: nativeGrant.runId, event: { type: 'completed', message: 'Native notification click check' } }, sender);
+      await notifier.drain(); console.log('Native notification ready: click Notification owner A in the OS banner or notification center.');
+      await clicked;
+      await until(`document.querySelector('.app').dataset.screen === 'chat' && document.querySelector('#sessionList [data-id="${a.id}"] [aria-current="true"]')`);
+      assert.equal(win.isVisible(), true); assert.equal(win.isFocused(), true);
+      assert.equal(writes, 0); assert.equal(answers, 0); assert.deepEqual(errors, []);
+      assert.equal(native.some(event => event.event === 'show' && event.realDelivery), true);
+      await capture('native-click');
+      const evidence = { osClick: true, visible: win.isVisible(), focused: win.isFocused(), targetSessionId: a.id,
+        inputWrites: writes, approvalWritesFromClick: answers, native, signatureValidation: 'external codesign check required', packagedMainValidated: false };
+      fs.writeFileSync(nativeResult, JSON.stringify(evidence, null, 2));
+      assert.ok(fs.statSync(nativeResult).size > 0); assert.ok(fs.statSync(path.join(output, 'native-click.png')).size > 0);
+      report.realNativeClickPassed = true; console.log('PASS real OS click, focus and local session selection');
+    } catch (error) {
+      fs.writeFileSync(nativeResult, JSON.stringify({ osClick: false, native, failure: String(error), packagedMainValidated: false }, null, 2));
+      fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify(report, null, 2));
+      throw error;
+    } finally { clearTimeout(timer); }
+  }
+  // --inspect keeps only this isolated window alive after the assertions.
   if (process.argv.includes('--inspect')) { console.log('Inspection ready. Close this test window to finish.'); await new Promise(resolve => win.once('closed', resolve)); }
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify(report, null, 2));
   notices.forEach(({ notice }) => notice.close()); await gateway.stop(); if (!win.isDestroyed()) win.destroy(); await backend.flushSessions(); app.quit();
