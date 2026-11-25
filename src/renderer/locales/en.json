@@ -4141,5 +4141,6 @@
   "Succeeded": "Succeeded",
   "Run permission was revoked. No further steps will run.": "Run permission was revoked. No further steps will run.",
   "Venice is waiting for folder approval.": "Venice is waiting for folder approval.",
-  "Saved {0}. Refresh the file before saving again.": "Saved {0}. Refresh the file before saving again."
+  "Saved {0}. Refresh the file before saving again.": "Saved {0}. Refresh the file before saving again.",
+  "Too many file operations are in progress. Try again when they finish.": "Too many file operations are in progress. Try again when they finish."
 }
