@@ -4140,5 +4140,6 @@
   "Page report truncated at 64,000 characters.": "Page report truncated at 64,000 characters.",
   "Succeeded": "Succeeded",
   "Run permission was revoked. No further steps will run.": "Run permission was revoked. No further steps will run.",
-  "Venice is waiting for folder approval.": "Venice is waiting for folder approval."
+  "Venice is waiting for folder approval.": "Venice is waiting for folder approval.",
+  "Saved {0}. Refresh the file before saving again.": "Saved {0}. Refresh the file before saving again."
 }
