@@ -22,6 +22,7 @@
 
 import { createBrowserControl } from './browser-control.js';
 import { createActiveTabs } from './active-tabs.js';
+import { createVeniceAppTransport } from './venice-app-transport.js';
 // Side-effect import: CLF_I18N serves catalogs to content scripts, which cannot read them.
 import './i18n.js';
 
@@ -1231,8 +1232,16 @@ async function latchAppDisconnect() {
 }
 
 /** One authenticated request. Returns { ok, status, data } and never throws. */
+let veniceAppTransport = null;
 async function call(path, init = {}, retried = false) {
   await load();
+  if (path.startsWith('/venice/')) {
+    veniceAppTransport ??= createVeniceAppTransport({
+      ports: [8766, ...PORTS.filter(candidate => candidate !== 8766)],
+      hello, fetchBounded, headers: versionHeaders, storage: chrome.storage.session, protocol: BRIDGE_PROTOCOL
+    });
+    return veniceAppTransport.call(path, init);
+  }
   const found = await discover();
   if (!found) return { ok: false, status: 0, error: 'app_not_found' };
   if (found.compatible === false) return { ok: false, status: 426, error: 'incompatible_extension' };
