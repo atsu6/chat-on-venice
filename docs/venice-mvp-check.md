@@ -30,12 +30,17 @@
 結果は実モデル試行数・成功数・失敗した段階を記録する。準備検査の成功や`/hello`の応答だけでは、実モデル成功に数えない。
 実データを含み得る記録と画面はGit除外の`outputs/`に保存する。
 
-## 2026-11-26の準備結果
+## 2026-11-26の準備と初回の承認要求
 
 - 試行: `outputs/venice-mvp/read-find-20261126-b4b361bd5f/`。合成2ファイルは計360 bytes。
-  `instruction.txt`、`expected.json`、`fixture-check.json`を保存し、上のローカル準備検査は成功。
-- 開発アプリは専用`runtime/`と8766で起動。`/hello`はapp=`chat-on-steroids`、version=`2.1.55`、bridge=`15`、paired=`false`。
-- Chromeの新規テストページは既存senderのtextarea selectorと一致したが、`cos-venice-panel`は存在しなかった。
-  拡張の停止・未読込・注入失敗のどれかは未特定。ブラウザツールは拡張管理画面へのアクセスを拒否したため、別経路で管理画面を操作していない。
-- 現行画面のモデル選択は`Auto`で、クレジット非消費はまだ確認できていない。
-- **実送信0回、実モデル試行0件。** 次は利用者が開発用拡張の有効状態を確認し、パネル表示・開発アプリへの接続を確認してから再開する。
+  `instruction.txt`、`expected.json`、`fixture-check.json`を保存し、ローカル準備検査は成功。
+- 利用者の拡張有効化後、検証タブを再読み込みすると操作パネルが表示された。既存会話ではなく新規チャットで準備した。
+- 通常画面が取得したモデル一覧の応答を受動観測し、`GLM 5.3 Flash`（`z-ai-glm-5-3-flash`）の`usesCredits=false`、`active=true`を確認した。
+  UIでもこのモデルを選択。APIへの直接再送・認証取得は行っていない。最小限の記録は`model-pricing.json`。
+- 指示とmaxSteps=3を設定して実行したが、承認要求が`not_found`で失敗した。grant取得前なのでモデル送信もツール実行も始まっていない。
+  この区間の通信観測は欠落・未取得ページなしで、inferenceへのPOSTは0件。画面と判定は`attempt-01.json`。
+- 同時点の`/hello`は通常版8765がversion=2.1.55 / bridge=15 / paired=true、開発版8766も同じ版でpaired=false。
+  現行の共通`discoverNow`は最初に見つかったポートを使い、8765を8766より先に探索する。
+  通常版への誤接続が疑われるが、今回のVenice要求の送信先ポートを直接観測したわけではない。
+- **実送信0回、実モデル試行0件。** 想定外のIPC応答という停止条件で保留し、再実行していない。
+  次はCodexがVenice用の接続先選択を修正・検証する。通常版の終了や、debug grantによる迂回は行わない。

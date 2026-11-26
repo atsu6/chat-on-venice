@@ -3101,3 +3101,31 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
   Codexはその後パネル表示・8766の接続先・実承認UIを確認し、クレジット非消費を確認できた場合だけ承認済みの1件を実施する。
 - パネル操作の代わりにConsoleへコードを注入したり、debug grantを発行したりしない。
   appのread / find各1回の記録と最終summaryを照合してから、初めて実モデルの成否を記録する。
+
+
+## 2026-11-26 — パネル読込と無料モデルを確認、承認要求で停止
+
+### 分かったこと
+
+- 利用者の拡張有効化後、Codexが検証タブを再読み込みすると`cos-venice-panel`が表示された。既存会話には送らず、新規チャットを準備した。
+- 通常UIが取得したモデル一覧のHTTP 200応答を、タブのNetwork観測から読み取った。
+  `GLM 5.3 Flash` / `z-ai-glm-5-3-flash`は`usesCredits=false`、`active=true`。UIでも同じモデルを選択した。
+  private endpointのreplayやトークン取得は行わず、認証headerも表示・保存していない。最小限の証拠は`model-pricing.json`。
+- 合成指示とmaxSteps=3をパネルに設定し、実行した。承認要求が`not_found`で失敗し、実承認ダイアログやモデル送信までは進まなかった。
+  この区間のNetworkイベントはtruncated=false / hasMore=false、inference POSTは0件。`attempt-01.json`へ画面状態と失敗段階を記録した。
+- `/hello`は通常版8765がpaired=true、開発版8766がpaired=false。両方version=2.1.55 / bridge=15。開発版ログには8766のlistenがあるがprovision記録はない。
+  `extension/background.js:1174–1203`の共通探索は8765を先に選び、`handleVeniceBridge`も同じ`call`を使う。
+  開発版には`/venice/grant/request`が存在する（`src/main/bridge.ts:3366`）。通常版とVenice開発版を区別する探索ではない。
+- 停止条件に従い再実行していない。モデル試行0件・ツール実行0件であり、read / find成功や失敗率には数えない。
+  専用アプリは起動したまま、通常版も維持した。コード・テストは変更せず、全体テストを重ねて実行していない。
+
+### 不明なこと
+
+- 通常版への誤接続が疑われる。今回の要求の実ポート自体は直接観測していないため、原因確定とは記録しない。
+  browser workerの内部状態や保存tokenを取り出して確認する方法は使っていない。
+
+### 次に確認したいこと
+
+- CodexがVenice用通信と通常版の接続先選択を分け、通常版を止めずに8766の実承認UIへ到達できるようにする。
+  通常のChatGPT接続の探索順・同意・token管理を変えず、別アプリへの誤送信を検出する検査を付ける。
+  接続が直った後に、承認済みの合成1件を改めて実測する。今回の準備・停止記録は残す。
