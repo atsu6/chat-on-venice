@@ -3032,3 +3032,39 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 成果物と検査結果を揃えて第8段階を閉じ、その後に文字作業MVPとDesktop AX観測へ進む。
   製品ソースは`5f5b7fbc`から変更していないため、全体12,984成功／0失敗／218 skipの既存証拠を維持する。今回は全体テストを重ねて実行していない。
   通常パッケージ・GUI smoke・新CJSのsyntax / 中止検査・notices検査を追加で実行した。公開pushや第三者への投稿はしていない。
+
+
+## 2026-11-26 — 通常パッケージの通知受け入れ完了
+
+### 分かったこと
+
+- `7f56cb27`の`test/venice-notifications.packaged.cjs`を変更せず実行した。通常パッケージ・本物のmain・認証済みloopback bridgeを使う。
+  利用者が「Chat On Steroids」の通知を一時ONにした後、承認待ちを1件だけ発行し、利用者がOS通知を実クリックした。
+- harnessは終了コード0、`PASS packaged native interaction, focus and pending approval selection; folder access remains denied.`。
+  `runtime-nOBI12/result.json`は`packagedMainValidated: true`、`focused: true`、`visible: true`、`minimized: false`、
+  `targetSessionId: 2026-11-26-dee22b08`、`folderAccessGranted: false`を記録した。
+  直前のOS window情報は同じ対象の`is_focused: false`で、Settingsから目的のsessionと承認画面へ戻る変化を確認した。
+- フォルダーは選ばず、write / shellとも未チェック、許可ボタンは無効のまま。画像保存後、harnessが実UIから拒否した。
+  `approval-response.json`もHTTP 200と「ファイルの読み取りを許可しませんでした。」を返している。
+  クリック待機中にはharnessからclick・任意IPC・focus命令を送っておらず、合成clickによる結果ではない。
+- 利用者は右上のバナー表示と、確認後に通知をOFFへ戻したことを明示的に確認した。
+  自動取得した画面右上の画像はクリック後だったため、バナー表示の根拠は利用者の目視報告である。
+  検証用子プロセスはshutdown sequenceを終え、通常アプリを再起動せずに終了した。
+- 証跡の場所は`outputs/venice-notifications-packaged/runtime-nOBI12/`。
+  `before.png` 520,282 bytes、`after.png` 383,942 bytes、`before-window.json` 329 bytes、
+  `approval-response.json` 112 bytes、`result.json` 298 bytesが実在する。Settings画面と対象承認画面を目視した。
+- 通知のmacOS受け入れを完了とし、progressの8を完了へ更新する。
+  製品ソース・テストは変更していない。全体12,984成功／0失敗／218 skipとCJS100成功の既存証拠は同じ実装に引き続き適用する。
+  今回は全体・typecheck・buildの再実行はせず、未成立だった実パッケージ経路だけを検証した。公開push・PR操作はしていない。
+
+### 不明なこと・検証条件
+
+- 署名はDeveloper IDではなく、既存afterPackによるad-hocの弱い検証。Windows / Linuxの実OS通知は未確認。
+- 今回は非フォーカスの可視ウィンドウからの復帰で、最小化済みからのrestoreは実測していない。
+  途中報告の「最小化解除」は訂正し、前後ともminimized=falseという実値を残す。restoreは既存の単体テストで確認している。
+
+### 次に確認したいこと
+
+- 次はCodexが文字作業MVPを実測する段階。Veniceへ送る指示・合成ファイル・回数の範囲を日本語で明示し、利用者の確認後に実送信する。
+  read / find → patch / exec → stdin / Stopを、実モデルの成功率として集計する。attestationの保留は変更しない。
+- Desktop AX観測はこの後の9、画像入力は10、他OSを含む総回帰は11で扱う。

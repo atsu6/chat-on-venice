@@ -713,7 +713,7 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron test/venice-history.vis
 英語・日本語、折り畳み、文字列の安全な表示、復元後の作業中表示、入力送信0を確認する。ログ・画像は`outputs/venice-history/`。
 対象はローカルのタスク履歴で、Veniceサーバの過去チャット取り込みではない。
 
-## 17. 通知 — 専用runtimeの実クリック確認済み、通常パッケージの受け入れ待ち
+## 17. 通知 — macOSの通常パッケージまで受け入れ完了
 
 作業が完了・失敗したとき、またはフォルダー承認を待つときに、既存のElectron通知・サウンド・スマホ通知へ渡す。
 ネイティブ通知のクリックで対象のローカルsessionを開き、承認待ちならその要求IDを選ぶ。
@@ -776,7 +776,7 @@ GUIツールでは通知センターのAX取得がタイムアウトした。署
 この専用harnessの成功だけでも、通常パッケージのmainからの通知を検証したことにはならない。
 2026-11-26は利用者の実クリックで専用runtimeのclickイベント、対象session、可視・フォーカスの検査が成功した。
 画像保存後の再取得でJSONのfocus値が変わったため、検査時の値を固定して保存するようharnessを修正した。
-初回のJSONを成功値へ書き換えてはいない。通常パッケージでの確認を第8段階の残作業とする。
+初回のJSONを成功値へ書き換えてはいない。その後、下記の通常パッケージ経路でも実機受け入れが成立した。
 イベント種別が増えた時点で合流・全体レート制限を検討する。現在は所有対象ごとの5分抑制までとする。
 実Venice送信、attestation再送、スマホへの実送信は行っていない。
 
@@ -798,7 +798,7 @@ volta run --node 22.23.5 node test/venice-notifications.packaged.cjs
 2. OS設定で「Chat On Steroids」の通知を一時ONにする。同じappIdの通常版にも適用されるため、利用者に説明・確認してから変更する。
 3. 端末へ`request`を入力する。認証済みloopback bridgeへ承認待ちを1件発行し、以後はクリック・任意IPC・focus命令を送らず最大90秒待つ。
 4. OSの「Packaged notification owner A」を実際にクリックし、PASSが出るまで対象ウィンドウのまま待つ。
-   Settingsから対象sessionと承認要求へ戻ったこと、OS上の可視・フォーカス・最小化解除、write / shell未許可を検査する。
+   Settingsから対象sessionと承認要求へ戻ったこと、OS上の可視・フォーカス・非最小化、write / shell未許可を検査する。
    フォルダーは選ばず、最後に実UIの「Do not allow」で拒否し、HTTP応答でもアクセス未許可を確かめる。
 5. OS設定を元へ戻す。harnessは成功・失敗とも、自分で起動した子プロセスだけを終了する。loopback CDPも同時に閉じる。
 
@@ -806,3 +806,14 @@ volta run --node 22.23.5 node test/venice-notifications.packaged.cjs
 `approval-response.json`、`result.json`。検査と成果物保存の後にだけPASSを出す。
 確認前の`stop` / EOF、HTTP失敗、実クリック未確認は非0で終了する。単なる起動成功は通知成功にしない。
 UI待機を含む全体の上限は10分。外部モデルへの送信・file tool実行・自動承認は行わない。
+
+
+### 2026-11-26の実機受け入れ結果
+
+通常パッケージのmainから出した通知を利用者が実クリックし、harnessは終了コード0、
+`PASS packaged native interaction, focus and pending approval selection; folder access remains denied.`となった。
+証跡は`outputs/venice-notifications-packaged/runtime-nOBI12/`。OSの非フォーカスから可視・フォーカスへの変化、
+対象sessionと承認画面への遷移、write / shell未許可、最後のHTTP 200による拒否応答を確認した。
+最小化状態は前後ともfalseであり、最小化からのrestoreを実測した結果ではない。
+バナー表示と「Chat On Steroids」の通知OFFへの復元は利用者が確認した。
+ad-hoc署名による弱い検証という条件を付して、通知のmacOS受け入れを完了とする。Windows / Linuxの実機確認は総回帰で扱う。
