@@ -141,5 +141,6 @@ it('the shipped dispatcher keeps ordinary port/token discovery while isolating V
   expect(h.fetchBounded.mock.calls[0]![1].headers).toMatchObject({authorization: 'Bearer ordinary-stays-private'});
   expect((await call('/venice/grant/document', {method: 'POST'})).ok).toBe(true);
   expect(factory).toHaveBeenCalledTimes(1); expect(discover).toHaveBeenCalledTimes(1);
+  expect(h.hello).toHaveBeenCalledWith(8766, '/venice/hello');
   expect(context.token).toBe('ordinary-stays-private'); expect(context.disconnected).toBe(false);
 });

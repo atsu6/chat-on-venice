@@ -17,10 +17,16 @@ beforeAll(async () => {
   port = await startBridge();
 });
 afterAll(async () => {await shutdownBridge(); await removeTempDir(base);});
-it('the real hello advertises the Venice gateway without granting access or exposing credentials', async () => {
-  const response = await fetch(`http://127.0.0.1:${port}/hello`);
+it('the dedicated hello advertises the Venice gateway without granting access or exposing credentials', async () => {
+  const response = await fetch(`http://127.0.0.1:${port}/venice/hello`);
   expect(response.status).toBe(200);
   const body = await response.json();
   expect(body).toMatchObject({app: 'chat-on-steroids', bridge: 15, veniceGateway: 1, paired: false});
   expect(body).not.toHaveProperty('token'); expect(body).not.toHaveProperty('roots');
+});
+
+it('preserves the exact ordinary hello contract', async () => {
+  const response = await fetch(`http://127.0.0.1:${port}/hello`);
+  expect(response.status).toBe(200);
+  expect(Object.keys(await response.json())).toEqual(['app', 'version', 'bridge', 'compatible', 'paired', 'disconnected']);
 });

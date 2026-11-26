@@ -3243,7 +3243,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   noteExtensionVersion(req);
 
   // Identification only. Deliberately says nothing about roots, permissions or state.
-  if (route === '/hello') {
+  if (route === '/hello' || route === '/venice/hello') {
     const stored = await getSecret('bridgeToken');
     return json(
       res,
@@ -3252,7 +3252,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
         app: 'chat-on-steroids',
         version: APP_VERSION,
         bridge: BRIDGE_PROTOCOL,
-        veniceGateway: 1,
+        ...(route === '/venice/hello' ? { veniceGateway: 1 } : {}),
         // Unknown, not incompatible, for a caller that states no protocol (curl in a bug report).
         compatible: extensionProtocol(req) === null ? null : protocolCompatible(req),
         paired: stored !== null && stored !== BROWSER_DISCONNECTED,

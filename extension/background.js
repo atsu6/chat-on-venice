@@ -1100,12 +1100,12 @@ function clearRetryIfIdle() {
   }
 }
 
-async function hello(candidate) {
+async function hello(candidate, route = '/hello') {
   try {
     // The first greeting should already name the build, but it is a diagnostic: never let it
     // hold up discovery for longer than a packaged file read takes.
     await Promise.race([workerStampReady, new Promise(resolve => setTimeout(resolve, 500))]);
-    const response = await fetchBounded(`http://127.0.0.1:${candidate}/hello`, {
+    const response = await fetchBounded(`http://127.0.0.1:${candidate}${route}`, {
       cache: 'no-store',
       headers: versionHeaders()
     }, HELLO_TIMEOUT_MS);
@@ -1238,7 +1238,8 @@ async function call(path, init = {}, retried = false) {
   if (path.startsWith('/venice/')) {
     veniceAppTransport ??= createVeniceAppTransport({
       ports: [8766, ...PORTS.filter(candidate => candidate !== 8766)],
-      hello, fetchBounded, headers: versionHeaders, storage: chrome.storage.session, protocol: BRIDGE_PROTOCOL
+      hello: candidate => hello(candidate, '/venice/hello'),
+      fetchBounded, headers: versionHeaders, storage: chrome.storage.session, protocol: BRIDGE_PROTOCOL
     });
     return veniceAppTransport.call(path, init);
   }

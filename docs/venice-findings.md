@@ -3129,3 +3129,31 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - CodexがVenice用通信と通常版の接続先選択を分け、通常版を止めずに8766の実承認UIへ到達できるようにする。
   通常のChatGPT接続の探索順・同意・token管理を変えず、別アプリへの誤送信を検出する検査を付ける。
   接続が直った後に、承認済みの合成1件を改めて実測する。今回の準備・停止記録は残す。
+
+
+## 2026-11-26 — Venice接続を通常版から分離し、hello互換性を修正
+
+### 分かったこと
+
+- `328c9571`でVenice専用の接続ownerを追加した。`/venice/`以外の共通探索とtokenは変えていない。
+  初版では開発版8766がpaired=trueとなり、通常版8765のPID72515を維持したまま接続できた。
+- 初版の対象4ファイル421件・typecheck・buildは成功したが、全体では538 passed / 1 failed / 20 skippedファイル、
+  12,997 passed / 1 failed / 218 skippedテスト。CJSは100成功・0失敗だった。
+  失敗は`test/bridge.test.ts`の`who is allowed to talk to it > identifies itself to an extension without any credential`。
+  既存helloが6項目だけという正しい契約に、実装がveniceGatewayを追加していたことが原因。全体は同じログだけで調査した。
+- 既存テストは変えず、識別応答を専用`GET /venice/hello`へ分離した。通常`/hello`の6項目は復元した。
+  追加テストにも通常helloの正確なキー集合と、Veniceが専用URLを使うことを固定した。
+- 修正後の対象5ファイルは1,274成功・0失敗。追加は計15件。typecheck・buildも再成功した。
+  実開発アプリでも通常helloの6項目と、専用helloの7項目・veniceGateway=1を検査した。
+  通常版のPID72515は維持し、再起動したのは自分の開発用Electronだけ。
+
+### 不明なこと・残る検証
+
+- 互換修正後の全体テストは実行中。初版の1失敗を全体0 failedへ読み替えない。
+- 修正版拡張の再読込後、最終構成の実承認UIとread / findは未確認。実Venice送信は引き続き0回。
+
+### 次に確認したいこと
+
+- 開発用拡張を最終ソースへ再読み込みし、既存の合成1件を実承認UIから実測する。
+  同意はread / findだけ、write / shellはOFF、最大3ステップ・6送信。完了後はStopでrunを失効させる。
+  最終の全体結果と実モデルの成否を別々に記録する。pushはしない。

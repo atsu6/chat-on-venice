@@ -817,3 +817,25 @@ UI待機を含む全体の上限は10分。外部モデルへの送信・file to
 最小化状態は前後ともfalseであり、最小化からのrestoreを実測した結果ではない。
 バナー表示と「Chat On Steroids」の通知OFFへの復元は利用者が確認した。
 ad-hoc署名による弱い検証という条件を付して、通知のmacOS受け入れを完了とする。Windows / Linuxの実機確認は総回帰で扱う。
+
+
+## 18. 通常版とVenice開発版を同時に使う
+
+通常版CoSを8765で動かしたまま、Venice開発版を専用userData・8766固定で起動できる。
+Veniceのローカル通信は、通常版の接続port / tokenを借りない。
+
+- `GET /venice/hello`は識別専用。既存`/hello`の6項目に`veniceGateway: 1`を加える。
+  roots、token、実行権限は返さない。通常の`GET /hello`の応答は従来の6項目から変えない。
+- `extension/venice-app-transport.js`がVenice用の接続を所有する。
+  初回は8766を優先し、既存候補ポートのうち専用hello・app名・protocolが一致する相手だけを選ぶ。
+  通常版の専用helloが失敗しても、その通常版へのpairやツール送信は行わない。
+- 接続先とcredentialはbackgroundだけの`chrome.storage.session`へ、`cosVeniceAppConnection`として保持する。
+  MV3復帰後も同じ接続先を先に確認する。ページやモデルへtokenを返さない。
+- backgroundの`/venice/`分岐だけがこの接続を使う。それ以外の探索順、token、意図的なDisconnectの扱いは既存のまま。
+  Veniceアプリ側のDisconnectは専用helloと401で尊重し、自動的に解除しない。
+- pairingは既存`POST /pair {reuse:true}`を使う。401は実行前の拒否として、この接続だけを1回再取得する。
+  ネットワーク例外、429、実行結果不明ではtransportからツールを再送しない。再取得は既存callId台帳を使う。
+- 接続先の識別と、runのファイル・write・shell同意は別。正しいアプリに接続できても、runのroot承認まではツールを実行しない。
+
+再実行は`venice-mvp-check.md`を参照。拡張のソースを変えた場合は、開発用拡張自体の再読み込み後、検証用Veniceページも再読み込みする。
+通常版の終了や、Consoleからのtoken取得・debug grantによる代用はしない。
