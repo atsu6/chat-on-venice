@@ -3187,3 +3187,21 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 利用者が「Chat On Venice (dev)」の実際の読み込み元フォルダーを示す。期待するソースは`/Users/atsu/chat-on-venice/extension`。
   Codexは実際のコピーを照合してから修正を適用し、承認済みのread / find実測へ進む。フォルダー未確認のまま追加の再読込を頼まない。
   モデル試行は0件のまま。コードの接続分離は全体検証済みだが、実接続の受け入れはまだ完了としない。
+
+
+## 2026-11-27 — 開発版が受けた識別URLを確認
+
+### 分かったこと
+
+- 利用者の画像は`/Users/atsu/chat-on-venice/extension/`のファイル一覧だった。正しい候補フォルダーだが、Chromeの拡張登録先・稼働workerの確認画面ではない。
+- 開発版プロセスだけに一時的なHTTP観測を付け、検証ページを再読み込みした。8766で受けた識別要求は`GET /hello`が2件、いずれも200。
+  最新コードがVenice用に呼ぶ`GET /venice/hello`はこの区間に来なかった。ページ再読み込みだけでは、最新の識別処理の稼働を確認できていない。
+- 観測はURLのpath、version / protocol / build、HTTP状態だけで、credentialと本文は記録していない。
+  証拠は`dev-connection-trace-20261127.log`。preloadはGit除外のoutputs内だけに置き、観測後はpreloadなしで開発版を起動し直した。製品コードは変更していない。
+- 通常版PID27102は停止していない。実モデル送信・ツール実行は引き続き0回。全体12,999成功・0失敗の既存検証は同じソースへ適用する。
+
+### 不明なこと / 次
+
+- この通信には通常の拡張の探索が含まれる可能性もある。コピー違い、複数登録、稼働workerのどれかを断定しない。
+- 次はChromeの拡張管理画面にある実際の「Chat On Venice (dev)」のカード・詳細を利用者に確認してもらう。
+  フォルダー一覧を登録先の証明と扱わず、ID・読み込み元・エラーの状態を照合してから再開する。追加の再読み込みだけは頼まない。
