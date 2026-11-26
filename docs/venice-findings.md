@@ -3136,7 +3136,7 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 ### 分かったこと
 
 - `328c9571`でVenice専用の接続ownerを追加した。`/venice/`以外の共通探索とtokenは変えていない。
-  初版では開発版8766がpaired=trueとなり、通常版8765のPID72515を維持したまま接続できた。
+  初版では開発版8766のpaired=trueと、通常版8765のPID72515の継続を確認した。実承認UIへの到達は未確認だった。
 - 初版の対象4ファイル421件・typecheck・buildは成功したが、全体では538 passed / 1 failed / 20 skippedファイル、
   12,997 passed / 1 failed / 218 skippedテスト。CJSは100成功・0失敗だった。
   失敗は`test/bridge.test.ts`の`who is allowed to talk to it > identifies itself to an extension without any credential`。
@@ -3157,3 +3157,33 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 開発用拡張を最終ソースへ再読み込みし、既存の合成1件を実承認UIから実測する。
   同意はread / findだけ、write / shellはOFF、最大3ステップ・6送信。完了後はStopでrunを失効させる。
   最終の全体結果と実モデルの成否を別々に記録する。pushはしない。
+
+
+## 2026-11-27 — 最終コードの全体成功と、拡張読込元の確認待ち
+
+### 分かったこと
+
+- `c846a67d`と同じ最終実装の全体再検証は、539 passed / 0 failed / 20 skipped（559ファイル）、
+  12,999 passed / 0 failed / 218 skipped（13,217テスト）。CJSも100成功・0失敗・0skipで完了していた。
+  追加は15件。既存テストの削除・skip・assert・timeout変更はない。今回は同じ全体テストを再実行していない。
+- 再開時は通常版・開発版とも停止していた。併存検証のため通常版を起動し、その後、専用データ・8766固定で開発版を起動した。
+  通常版PID27102 / port8765、開発版PID27481 / port8766を確認し、以後どちらも停止していない。
+- 開発版の`GET /hello`は従来の6項目、`GET /venice/hello`はHTTP 200・veniceGateway=1。
+  両方のアプリがpaired=trueであっても、それだけではVenice要求が正しい相手へ届いた証明にはならない。
+- 新しい検証タブで、通常画面が取得したモデル一覧の`z-ai-glm-5-3-flash`はusesCredits=false / active=trueを再確認した。
+  モデル・指示・maxSteps=3を設定したが、承認要求が`venice_app_not_found`で失敗した。inference POSTは0件、観測の欠落・未取得ページはなし。
+- 127.0.0.1:8767の識別専用合成サーバを30秒だけ使い、ページ再読み込み時の探索を観測した。pair / ツールは提供せず、tokenや本文は記録していない。
+  `/hello`を2件受信し、サーバは正常終了した。ただし通常の拡張通信が含まれる可能性があり、これだけで古いVenice workerと断定しない。
+- 記録は`attempt-02-20261127.json`と`hello-probe-20261127.jsonl`。製品コードは変更せず、公開pushもしていない。
+
+### 不明なこと
+
+- Chromeが実際に読み込んでいる開発用拡張のフォルダーは未確認。別コピーや古いworkerの可能性が残る。
+  専用URLへ正常に届かない原因を、読み込み元を確かめずに実装不良やアカウント制限とは決めつけない。
+  拡張管理画面はツールの制限で操作できないため、利用者のパス確認が必要。
+
+### 次に確認したいこと
+
+- 利用者が「Chat On Venice (dev)」の実際の読み込み元フォルダーを示す。期待するソースは`/Users/atsu/chat-on-venice/extension`。
+  Codexは実際のコピーを照合してから修正を適用し、承認済みのread / find実測へ進む。フォルダー未確認のまま追加の再読込を頼まない。
+  モデル試行は0件のまま。コードの接続分離は全体検証済みだが、実接続の受け入れはまだ完了としない。
