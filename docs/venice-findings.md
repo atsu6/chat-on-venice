@@ -3068,3 +3068,36 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 次はCodexが文字作業MVPを実測する段階。Veniceへ送る指示・合成ファイル・回数の範囲を日本語で明示し、利用者の確認後に実送信する。
   read / find → patch / exec → stdin / Stopを、実モデルの成功率として集計する。attestationの保留は変更しない。
 - Desktop AX観測はこの後の9、画像入力は10、他OSを含む総回帰は11で扱う。
+
+
+## 2026-11-26 — read / findの実モデル試行を準備
+
+### 分かったこと
+
+- 利用者はVenice.aiの新規テストチャット1件、合成ファイル2個・保存先パス・ツール結果、Web UI経由で最大6送信を承認した。
+  read / findのみ、write / shellはOFF、クレジット非消費を確認できるモデルに限定する。公開pushは含まれない。
+- `venice-agent.js`の`runTask`はmaxStepsごとに`runTurn`を呼び、各turnの解析失敗は1回だけ再送する。
+  この試行はmaxSteps=3として最大6送信に収める。指示でread → find → doneを指定し、自由な課題の成功率とは分ける。
+- `outputs/venice-mvp/read-find-20261126-b4b361bd5f/`へ合成2ファイル・計360 bytesを準備した。
+  検索1ヒット・行番号・receiptを独立した正解記録と照合し、指示に検索語や正解が含まれないことを検査した。
+  正解記録はgrant対象のroot外。`fixture-check.json`は準備成功、providerSends=0、modelAcceptance=not_run。
+- 使用中の8766 listenerがないことを確認後、Node 22.23.5で既存`npm run dev`を専用userData・8766固定で起動した。
+  `/hello`の4項目だけを取得し、app=chat-on-steroids / version=2.1.55 / bridge=15 / paired=false。通常版は再起動していない。
+- Chromeの新規VeniceページをDOMで確認し、既存senderのtextareaは一致、`cos-venice-panel`は不在だった。
+  拡張管理画面はブラウザツールのURL制限で拒否された。別のブラウザ操作手段や内部APIで迂回していない。
+- 手順と判定は`venice-mvp-check.md`。製品コード・テストは変更しておらず、全体テストは重ねて実行していない。
+  開発ビルドと起動の確認は成功したが、実モデル試行は0件で成功率は未測定のまま。
+
+### 不明なこと
+
+- パネル不在の原因は拡張の停止・未読込・注入失敗のいずれか未特定。開発アプリも未ペアである。
+- 現行モデル一覧のAuto / プライベート表示だけではクレジット非消費を確認できなかった。
+  [公式ガイド](https://learn.venice.ai/guides/how-to-use-the-venice-agentic-chat)の例はKimi K2.5 / K2.6で、現行一覧とは異なる。
+  過去の無料モデル名やプライバシー表示を無料の証拠にはしない。
+
+### 次に確認したいこと
+
+- 利用者がChromeの既存「Chat On Venice (dev)」の有効状態を確認し、検証用Veniceタブを再読み込みする。
+  Codexはその後パネル表示・8766の接続先・実承認UIを確認し、クレジット非消費を確認できた場合だけ承認済みの1件を実施する。
+- パネル操作の代わりにConsoleへコードを注入したり、debug grantを発行したりしない。
+  appのread / find各1回の記録と最終summaryを照合してから、初めて実モデルの成否を記録する。
