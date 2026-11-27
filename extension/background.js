@@ -1109,10 +1109,15 @@ async function hello(candidate, route = '/hello') {
       cache: 'no-store',
       headers: versionHeaders()
     }, HELLO_TIMEOUT_MS);
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (route === '/venice/hello') throw new Error(`http_${response.status}`);
+      return null;
+    }
     const body = await response.json();
     return body && body.app === 'chat-on-steroids' ? body : null;
-  } catch {
+  } catch (error) {
+    // Only Venice discovery needs the failure reason; ordinary discovery stays unchanged.
+    if (route === '/venice/hello') throw error;
     return null;
   }
 }

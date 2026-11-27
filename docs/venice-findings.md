@@ -3205,3 +3205,34 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - この通信には通常の拡張の探索が含まれる可能性もある。コピー違い、複数登録、稼働workerのどれかを断定しない。
 - 次はChromeの拡張管理画面にある実際の「Chat On Venice (dev)」のカード・詳細を利用者に確認してもらう。
   フォルダー一覧を登録先の証明と扱わず、ID・読み込み元・エラーの状態を照合してから再開する。追加の再読み込みだけは頼まない。
+
+
+## 2026-11-27 — 登録先を照合し、実HTTPチェーンと探索失敗を切り分け
+
+### 分かったこと
+
+- 利用者の拡張カードでは通常版と開発版がともに有効。開発版のIDは`hleijnifaijadhccfahnnkbmneboahoh`。
+  manifestにkeyはなく、`/Users/atsu/chat-on-venice/extension`からChromiumの
+  [GenerateIdForPath](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/crx_file/id_util.cc)で求めたIDと一致した。
+  先の「読込元フォルダー未確認」はここで解消した。別コピーが原因という仮説は採用しない。登録先の一致だけで稼働workerの更新は証明しない。
+- 通常版PID54151 / 8765を維持し、専用userDataの開発版PID54637 / 8766を起動した。
+  開発版の専用helloは200・veniceGateway=1。実パネルは承認前に`venice_app_not_found`で停止した。
+  Network観測はtruncated=false / hasMore=false、inference POSTは0件。実モデル試行・ツール実行も0件のまま。
+- 配布するbackground.jsの`hello`・`fetchBounded`・version header・dispatcherと、実Venice transportを組み合わせる追加検査を作った。
+  合成専用の動的ポートへHTTPを通し、`/venice/hello`→`/pair`→`/venice/tools`まで到達した。
+  無効なsenderを400で拒否することも確認した。通常版や実開発アプリへテストtokenを送らず、実承認やツール成功の代用にはしない。
+- 従来helloはHTTPエラーやfetch例外をすべてnullに潰していた。Venice専用探索だけ、HTTP状態・通信失敗・JSON不正・timeoutを区別して表示する。
+  失敗した候補の後も探索するが、通常helloの失敗処理は変えない。credential・本文・任意の例外文字列は画面へ渡さない。
+- 対象3ファイル410テスト成功・0失敗、通常経路のCJS100成功・0失敗・0skip。typecheck・build・JS構文検査も成功した。
+  新規2件の追加だけで、既存テストの削除・skip・assert・timeoutの変更はない。全体12,999成功の記録は変更前の検証として残し、今回は全体を重ねていない。
+
+### 不明なこと
+
+- 実Chrome workerが専用URLへ到達しない理由はまだ確定していない。登録元の不一致とは説明しない。
+  Nodeの実HTTP検査成功だけで、Chrome内の実接続やread / find完走を成功扱いしない。
+
+### 次に確認したいこと
+
+- 利用者に開発版カードだけを再読み込みしてもらい、新しい診断が稼働した状態で要求を1回観測する。
+  これは同じ不明なエラーでの盲目的な再試行ではなく、専用URLと候補portの失敗理由を得るための反映作業。
+  通常版は維持する。承認済みのread / findだけ、最大6送信・write / shell OFF・pushなしを継続する。

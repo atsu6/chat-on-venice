@@ -15,8 +15,18 @@ export function createVeniceAppTransport({ports, hello, fetchBounded, headers, s
     await load();
     // Keep the same endpoint across MV3 suspension; otherwise prefer the development port.
     const candidates = [...new Set([connection?.port, ...ports].filter(Number.isInteger))];
+    const failures = [];
     for (const port of candidates) {
-      const body = await hello(port);
+      let body;
+      try { body = await hello(port); }
+      catch (error) {
+        // No response bodies, credentials or arbitrary network-error text reach the page.
+        const reason = /^http_\d{3}$/.test(error?.message) ? error.message
+          : error?.name === 'SyntaxError' ? 'invalid_json'
+          : error?.name === 'AbortError' || error?.message === 'the app took too long to answer' ? 'timeout' : 'network_error';
+        failures.push(`${port}=${reason}`);
+        continue;
+      }
       if (!body || body.app !== 'chat-on-steroids' || body.veniceGateway !== 1) continue;
       if (body.bridge !== protocol || body.compatible === false) return failure('incompatible_venice_app', 426);
       if (body.disconnected === true) {
@@ -27,7 +37,7 @@ export function createVeniceAppTransport({ports, hello, fetchBounded, headers, s
       return {ok: true, connection};
     }
     await save(null);
-    return failure('venice_app_not_found');
+    return failure('venice_app_not_found' + (failures.length ? ` (/venice/hello: ${failures.join(', ')})` : ''));
   }
   function discover() {
     discovery ??= identify().finally(() => { discovery = null; });

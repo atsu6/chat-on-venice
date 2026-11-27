@@ -144,3 +144,16 @@ it('the shipped dispatcher keeps ordinary port/token discovery while isolating V
   expect(h.hello).toHaveBeenCalledWith(8766, '/venice/hello');
   expect(context.token).toBe('ordinary-stays-private'); expect(context.disconnected).toBe(false);
 });
+
+it('continues discovery after a refused endpoint and reports bounded, credential-free failure reasons', async () => {
+  const h = harness();
+  h.hello.mockRejectedValueOnce(new Error('http_404'));
+  expect((await h.transport.call('/venice/tools')).ok).toBe(true);
+  const missing = harness();
+  missing.hello.mockRejectedValueOnce(new Error('http_404'))
+    .mockRejectedValueOnce(new TypeError('Failed to fetch: synthetic-private-token'));
+  expect(await missing.transport.call('/venice/tools')).toMatchObject({
+    ok: false, error: 'venice_app_not_found (/venice/hello: 8765=http_404, 8766=network_error)'
+  });
+  expect(missing.fetchBounded).not.toHaveBeenCalled();
+});
