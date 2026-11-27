@@ -193,3 +193,36 @@ test('invalid send budgets fail before transport', async t => {
   }
   assert.equal(h.prompts.length, 0);
 });
+
+
+test('the protocol explicitly requests external JSON execution rather than native Venice tools', t => {
+  const h = harness(t);
+  const turn = h.api.buildTurn('read synthetic only');
+  assert.ok(turn.startsWith('これはChrome拡張と外部アプリChat On Veniceに実行を依頼するJSONプロトコルです。'));
+  assert.ok(turn.includes('以下のツールはVenice内蔵ではありません。'));
+  assert.ok(turn.includes('あなた自身がツールを実行したと主張せず、実行要求のJSONを返してください。'));
+  assert.ok(turn.includes('実行側がappのgrant・許可root・ツール別の権限を確認します。'));
+  assert.ok(turn.includes('appで許可したroot内のファイルを読む。appのgrantが必要'));
+  assert.ok(turn.includes('独立したshell許可が必要'));
+  assert.equal(h.prompts.length, 0);
+});
+
+test('external read and result feedback still complete within two sends without a native model tool', async t => {
+  const paths = ['/synthetic/guide.txt'], requests = [];
+  const h = agentHarness(t, {replies: [tool('core/read', {paths}), done('SYNTHETIC_RECEIPT')],
+    localTransport: async (path, init) => {
+      assert.equal(path, '/venice/tools');
+      const body = JSON.parse(init.body); requests.push(body);
+      return {ok: true, data: {callId: body.request.callId, state: 'completed',
+        result: {content: [{type: 'text', text: 'SYNTHETIC_RECEIPT'}]}}};
+    }});
+  await h.api.setLocalRun('synthetic-approved-run');
+  const result = await h.api.runTask('read synthetic only', {maxSteps: 2, maxSends: 2});
+  assert.deepEqual(plain(result), {summary: 'SYNTHETIC_RECEIPT', steps: [{name: 'core/read', ok: true}, {name: 'done', ok: true}]});
+  assert.equal(h.prompts.length, 2);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].request.runId, 'synthetic-approved-run');
+  assert.deepEqual(requests[0].request.args, {paths});
+  assert.ok(h.prompts.every(prompt => prompt.includes('以下のツールはVenice内蔵ではありません。')));
+  assert.ok(h.prompts[1].includes('前のツール結果: {"ok":true,"result":{"content":[{"type":"text","text":"SYNTHETIC_RECEIPT"}]}}'));
+});

@@ -492,13 +492,18 @@ unknownは停止理由として返し、新しいcall IDを作ってやり直さ
 「フォルダを選ぶ」から読み取り対象を選び、「このrunだけ許可」を押す。拒否・時間切れならステップ欄に理由が出て、モデル送信は始まらない。
 完了後も「停止」を押すと、このrunの新しいreadを拒否する。runIdと実行済みステップは保持する。
 
+モデルとのやり取りは、Chrome拡張と外部アプリへ実行要求を渡すJSONプロトコルである。
+CONTRACTは、列挙したツールがVenice内蔵ではないこと、返されたJSONを外部側が実行し次のメッセージへ結果を返すこと、
+grant・root・ツール別の権限を実行側が検査することを明示する。モデル自身が実行済みだと主張する必要はない。
+この説明はツール登録・権限・JSON形式・再試行回数を変更しない。
+
 パネルの「最大送信数」は任意。空欄は従来どおり最大ステップ数×2（JSON形式の再試行を含む）。
 指定した場合は1〜80回で、初回送信とJSON再試行を同じ予算で数え、次の送信前に上限を検査する。
 上限到達は終了理由として履歴とパネルに残す。ツール実行や権限の上限とは別であり、grantを広げない。
 旧agentが上限を黙って無視しないよう、readyの対応表明がないと指定上限での実行を拒否する。
 
 送信しないナビゲーション診断は、テストタブだけで`?cos_venice_diagnostics=1`を指定して使う。
-パネルの既存メッセージ欄にworkerRevision・recording・直前のnavigationDiagnosticsを表示する。
+パネルの既存メッセージ欄にagentProtocolRevision・workerRevision・recording・直前のnavigationDiagnosticsを表示する。
 既存のlocalIdentityは引数なしなら従来のbrowserId / tabId / documentIdの3項目だけを返す。
 診断指定時だけ付加情報を返し、1タブ・直近16件・workerメモリ内に限ってChromeイベントのstatus / path / pendingPathと通った分岐を記録する。
 query・hash・credential・指示・回答は記録しない。診断モードのON/OFFは失効判断を変えない。

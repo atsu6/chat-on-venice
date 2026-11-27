@@ -13,6 +13,9 @@
 - `maxSteps=3`。現行`venice-agent.js`の各`runTurn`は、JSON解析できない場合に1回だけ再送するため、最大6送信となる。
 - 429、認証エラー、想定と違うselector / IPC / モデル応答では停止。private endpointへの再送、認証取得、追加の有料承認は行わない。
 - 公開push・PR操作はこの承認に含まれない。
+- 2026-11-27、6送信消費後に提示した追加枠（新規チャット1件・read → done・最大2送信）に対し、利用者が継続と自動承認を指示した。
+  再開はこの枠に限る。旧6送信の記録は変更せず、累計上限は8。新しい2送信枠にもJSON再試行を含む。
+  合成guide.txt・保存先パス・ツール結果だけを既存Web UIで送り、無料確認・write / shell OFF・通常版維持・pushなしを継続する。
 
 ## 合成ファイルと判定
 
@@ -139,7 +142,7 @@ write / exec / stdinへの実送信は今回の範囲外として残す。通常
 開発拡張を反映した後、既存テストタブだけで行う。「実行」は押さず、grantも作らない。
 
 1. `https://venice.ai/chat/agent?cos_venice_diagnostics=1`を開く。空画面を開くだけで送信しない。
-2. パネルのメッセージ欄でworkerRevisionが検証対象の版（現行ソースは`initial-chat-document-2`）、recording=trueであることを確認する。版や表示がなければ未確認として止める。
+2. パネルのメッセージ欄でworkerRevisionが検証対象の版（現行ソースは`initial-chat-document-2`）、agentProtocolRevision=`external-json-1`、recording=trueであることを確認する。版や表示がなければ未確認として止める。
 3. サイドバーから既存のテストチャットを開く。実際の対象URLはGit除外の`attempt-05-observed.json`のendUrlにある。新しい会話は送信して作らない。
 4. その同じテストURLに`?cos_venice_diagnostics=off`を付けて開く。
    workerRevision、直前16件までのstatus / changedPath / currentPath / pendingPath / decision、recording=falseを確認する。
@@ -163,3 +166,16 @@ Networkは観測分のinference POSTが0件だったが、truncated=trueなの�
 loading+URLでも初回確定と同一URL通知だけを保持する。通常CoSに既にあるdocument指定の照合方式をVenice分岐へ適用した。
 別chat・別document・pending navigation・証明の不一致は拒否し、Stopを待たせず、古い証明で新しい承認を取り消さない。
 この候補の実モデル経由の受け入れは未完了。モデルの外部実行プロトコル認識も未解決で、再送には別途送信枠の承認が必要。
+
+
+## 次の新規チャット試験（追加2送信枠）
+
+1. 開発拡張の反映後、診断付きの空agent画面でworker / agentの両版を確認する。未反映なら送信しない。
+2. 無料モデルを通常画面の最新カタログで確認する。最大ステップ数2・最大送信数2に設定する。
+3. 指示はguide.txtだけを1回readし、次のdoneで3行目「検索語:」の右側だけを返すものとする。答えは指示へ書かない。
+4. 実承認UIで同じ合成rootを選び、write / shell OFFのまま許可する。
+5. readの実台帳・canonical履歴・正解一致・初回URLの保持イベント・送信数を照合する。
+   doneだけの拒否回答や、grantの接続成功だけを受け入れ成功へ数えない。
+6. Stopで失効を確認し、診断OFFでイベントを回収して専用タブを閉じる。追加2送信に達したら、成否にかかわらず再送しない。
+
+この試験はまだ未実施。CONTRACTの外部実行説明は合成テストで確認済みだが、実モデルの認識改善は実測待ち。

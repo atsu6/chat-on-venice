@@ -256,6 +256,7 @@ test('diagnostic URL mode displays worker telemetry without a model send or gran
   assert.equal(h.runtimeMessages.filter(row => row.op === 'localIdentity').length, 1);
   assert.equal(h.runtimeMessages.some(row => row.op === 'requestGrant'), false);
   assert.equal(JSON.parse(panel.get('message').textContent).workerRevision, 'initial-chat-document-2');
+  assert.equal(JSON.parse(panel.get('message').textContent).agentProtocolRevision, 'external-json-1');
 });
 
 test('diagnostic off mode disarms rather than starting a model task', async t => {

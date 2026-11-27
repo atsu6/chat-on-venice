@@ -17,10 +17,10 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
   write / exec / stdinは実ファイル・実プロセス・認証HTTPと合成モデルで確認済み。
   read / findは実モデルで各1回を連ね、正解一致まで確認した（read/find試行2件中1件成功）。
   別枠の新規chat read/done試験1件は再失効・read未実行で不合格。
-- 最新の全体検証（2026-11-27）: Vitest **13,001 passed / 0 failed / 218 skipped**、
+- 最新の全体検証（2026-11-27 / `cd966778`）: Vitest **13,001 passed / 0 failed / 218 skipped**、
   ファイル **539 passed / 0 failed / 20 skipped**。通知までの12,984件に接続分離15件・探索診断と実HTTP連結2件を追加した。
   先行した3失敗は、テストの判定を変えずrunnerの並列上限を直して解消した（`7aa17bcb`）。
-  通常経路のCJSは**121 passed / 0 failed / 0 skipped**。既存local-read5件の単独実行・typecheck・buildも成功。
+  通常経路のCJSは直後の外部プロトコル説明を含め**123 passed / 0 failed / 0 skipped**。対象Vitest24件・typecheck・buildも成功。既存local-read5件の互換検査も成功済み。
   通知は`848e554c`の接続に加え、判断の純関数・全ウィンドウのフォーカス判定・対象別5分抑制・失敗ログ・クリック順序を補強した。
   2026-11-26は通常パッケージでもバナー表示・OS実クリック・対象sessionと承認画面への復帰・フォーカスを確認。通知設定のOFF復元も利用者が確認した。
 
@@ -56,6 +56,8 @@ canonicalな台帳・session記録でread / find各1回成功、検索1件・2�
 Chrome由来のdocument IDとURLを照合する候補`initial-chat-document-2`を追加した。別chat・新document・未確認のloadingは失効する。
 追加7件を含むCJS121件と全体Vitest13,001件、既存local-read5件、typecheck・buildは成功した。
 修正候補の実モデル経由の受け入れと、モデルの外部実行プロトコル認識は未完了。既存チャットの成功を新規開始の成功へ数え替えない。
+利用者の継続指示を、直前に提示した追加2送信・新規chat1件の枠で受けた。旧6送信は消費済み、追加枠は未消費（累計上限8）。
+CONTRACTへ外部JSON実行であることを明記し、agent版も診断表示へ追加した。worker / agentの反映後にread → doneを実測する。
 
 Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確認する。
 今回のread / find実測以外への送信・write / shellの権限拡大は、別途利用者の承認を得て行う。

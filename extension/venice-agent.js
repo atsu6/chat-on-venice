@@ -1,4 +1,7 @@
-const CONTRACT = `あなたは作業用タブのDOMを操作するエージェントです。Veniceのタブは脳として残し、操作しません。必ず次のどちらか1つだけを出力してください。前後に地の文を書かないこと。
+const CONTRACT = `これはChrome拡張と外部アプリChat On Veniceに実行を依頼するJSONプロトコルです。
+以下のツールはVenice内蔵ではありません。返したJSONをChrome拡張が受け取り、外部アプリまたは作業用タブで実行し、結果を次のメッセージで返します。
+あなた自身がツールを実行したと主張せず、実行要求のJSONを返してください。実行側がappのgrant・許可root・ツール別の権限を確認します。
+あなたは作業用タブのDOMを操作するエージェントです。Veniceのタブは脳として残し、操作しません。必ず次のどちらか1つだけを出力してください。前後に地の文を書かないこと。
 {"action":"tool","name":"<name>","args":{...}}
 {"action":"done","summary":"<完了報告>"}
 利用可能なツール:
@@ -258,7 +261,7 @@ if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
     if (mode !== '1' && mode !== 'off') { postPanel(null, 'ready', {sendLimit: true}); return; }
     // Only the panel handshake runs this, after the ISOLATED bridge is listening.
     readinessDiagnostic ??= callVeniceBridge('localIdentity', {diagnostics: mode === '1'})
-      .then(identity => JSON.stringify({workerRevision: identity.workerRevision ?? null, recording: identity.recording ?? null,
+      .then(identity => JSON.stringify({agentProtocolRevision: 'external-json-1', workerRevision: identity.workerRevision ?? null, recording: identity.recording ?? null,
         navigationDiagnostics: identity.navigationDiagnostics ?? null}, null, 2))
       .catch(() => JSON.stringify({error: 'local_identity_unavailable'}));
     void readinessDiagnostic.then(diagnostic => postPanel(null, 'ready', {sendLimit: true, diagnostic}));

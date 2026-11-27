@@ -3420,3 +3420,27 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
   前の失敗に含まれたモデルの外部実行プロトコル認識も別の問題として残る。既存チャットのread / find成功は有効なまま。
 - 6送信を使い切っているため、実モデルへの再送は新しい範囲・回数の承認まで実施しない。write / shellの実測へも広げない。
   通常版PID54151 / 8765と開発版PID54637 / 8766は維持し、公開pushは行っていない。
+
+
+## 2026-11-27 — 外部JSON実行の説明を明確化し、追加2送信枠で再開
+
+### 分かったこと
+
+- 直前に提示した「新規チャット1件・read → done・最大2送信」に対し、利用者が開発継続と自動承認を指示した。
+  この枠に限定して再開する。旧6送信の消費記録は保持し、累計上限8・追加枠の消費0。
+  read対象は同じ合成guide.txt、Web UI・無料確認・write / shell OFF・通常版維持・pushなしを継続する。
+- 前の拒否回答は、このチャットにcore/read等のツールはないと述べていた。外部実行との区別が伝わっていない可能性があるため、
+  CONTRACTに、JSONをChrome拡張が外部アプリまたは作業タブで実行し、結果を次のメッセージで返すことを明記した。
+  モデル自身が実行したと主張しないことと、実行側がgrant / root / ツール権限を検査することも明示した。
+  ツール登録、実行処理、JSON形式、再試行、権限は変更していない。
+- 診断表示へagentProtocolRevision=`external-json-1`を追加した。worker版だけでなく、実送信前にMAINの説明の反映も確認できる。
+  通常のready出力・引数なしlocalIdentityの契約は変えていない。
+- 説明と実際の外部read → 結果返却 → doneを2送信内で検査するテストを2件追加し、既存パネルの版確認も強化した。
+  Node 22.23.5でCJS123 passed / 0 failed / 0 skipped、対象Vitest3ファイル24 passed / 0 failed、typecheck・build・JS構文検査・diff checkが成功。
+  直前の全体検証は`cd966778`の13,001 passed / 0 failed / 218 skipped・539成功 / 20skipファイル。
+  今回の差分はCJSと対象Vitestで検証し、全体を安心のために重ねてはいない。既存テストの削除・skip追加・assert / timeoutの緩和はない。
+
+### 不明なこと / 次に確認したいこと
+
+- Chromeでworker=`initial-chat-document-2`とagent=`external-json-1`の反映を確認してから、新規チャットの実測へ進む。
+  この時点では追加送信もgrant作成もまだ行っていない。説明変更によって実モデルの拒否が解消するかは未確認。
