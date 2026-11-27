@@ -3444,3 +3444,13 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - Chromeでworker=`initial-chat-document-2`とagent=`external-json-1`の反映を確認してから、新規チャットの実測へ進む。
   この時点では追加送信もgrant作成もまだ行っていない。説明変更によって実モデルの拒否が解消するかは未確認。
+
+
+### 送信前の実Chrome確認
+
+- `a9dae156`のコミット後に専用の空agent画面を開くと、workerRevisionはまだ`initial-chat-url-1`だった。
+  agentProtocolRevisionも表示されず、今回のMAINとworkerの変更は稼働拡張へ未反映と判断した。
+- そのまま実行せず、OFF用URLでrecording=falseを確認した。モデル送信・grant要求は0、追加2送信枠は未消費。
+  証拠はGit除外の`attempt-06-preflight.json`。専用タブは手動の拡張再読み込み後の継続用に保持した。
+- Chromeの拡張管理画面への自動操作は利用できないため、利用者による開発拡張だけの再読み込みを待つ。
+  通常版を終了したり、別の操作経路でこの制限を迂回したりしない。反映後は同じ追加2送信枠で再開する。
