@@ -13,6 +13,7 @@
 - `maxSteps=3`。現行`venice-agent.js`の各`runTurn`は、JSON解析できない場合に1回だけ再送するため、最大6送信となる。
 - 429、認証エラー、想定と違うselector / IPC / モデル応答では停止。private endpointへの再送、認証取得、追加の有料承認は行わない。
 - 公開push・PR操作はこの承認に含まれない。
+- 最新の明示承認は累計9送信まで・新規チャット1件・最大2送信。以下の累計6・8の記述は各試行時の上限であり、現在の上限を上書きしない。
 - 2026-11-27、6送信消費後に提示した追加枠（新規チャット1件・read → done・最大2送信）に対し、利用者が継続と自動承認を指示した。
   再開はこの枠に限る。旧6送信の記録は変更せず、累計上限は8。新しい2送信枠にもJSON再試行を含む。
   合成guide.txt・保存先パス・ツール結果だけを既存Web UIで送り、無料確認・write / shell OFF・通常版維持・pushなしを継続する。
@@ -168,7 +169,7 @@ loading+URLでも初回確定と同一URL通知だけを保持する。通常CoS
 この候補の実モデル経由の受け入れは未完了。モデルの外部実行プロトコル認識も未解決で、再送には別途送信枠の承認が必要。
 
 
-## 次の新規チャット試験（追加2送信枠）
+## 2026-11-27: 新規チャット試験の手順（追加2送信枠）
 
 1. 開発拡張の反映後、診断付きの空agent画面でworker / agentの両版を確認する。未反映なら送信しない。
 2. 無料モデルを通常画面の最新カタログで確認する。最大ステップ数2・最大送信数2に設定する。
@@ -199,3 +200,28 @@ loading+URLでも初回確定と同一URL通知だけを保持する。通常CoS
 
 修正候補`document-loading-3`はURLなし通知にも同一documentの実URL照合を使い、実離脱はpagehideでも失効する。
 新document・別chat・pending navigation・証明不一致の拒否は維持する。候補の実Chrome反映と新規チャットでの完走は未確認。
+
+
+## 2026-11-27: 累計9送信枠で新規チャットの受け入れ成功
+
+利用者が「再読み込みした。累計9送信まで、新規チャット1件・最大2送信で続けて。pushはしないで」と明示承認した。
+ソースは`a8715da4`。実パネルでworker=`document-loading-3`・agent=`external-json-1`の反映を確認した。
+最新のモデル一覧・選択肢のHTTP 200応答でGLM 5.3 Flashのactive=true / usesCredits=falseを再確認して選択した。
+実承認UIとpickerで同じ合成rootだけを選び、write / shell OFF・maxSteps=2・maxSends=2を維持した。
+
+- 空agent画面から新規ID付きURLへ進み、モデルがcore/read → doneを2送信で完走。両POSTはHTTP 200、JSON再試行0。
+- 実台帳はreadが1件・completed・成功。canonical tool_callも1件・host_admitted / outcome=okでcallIdと所有documentが一致した。
+  読取のpath・全文を原本と照合し、summaryが事前記録の検索語およびguide.txtの3行目と完全一致した。
+- 診断record 4の`retain-initial-chat-id`、record 6のURLなしloadingの`retain-proven-document`を回収した。
+  このrunは初回URLと続くstatus-only通知の両方を通過している。canonical開始からcompletedまでは4,784ms。
+- パネルの完了と2ステップはAXで確認し、Stop後の失効済み・保存grantのactive=false・completed履歴の保持も確認した。
+  診断OFFのrecording=falseを回収して専用タブを閉じた。通常版・開発版は起動を維持した。
+- 実行から診断回収までのNetworkはtruncated=false / hasMore=false。Stop後の追加モデルPOSTは0。
+  送信前のページ初期表示区間にはtruncated=trueがあったが、モデル選択後に観測区間を新たに開始しており、実行区間とは分けて記録した。
+- 今回の新規チャットは1件、累計は4チャット・9/9送信。read/find課題は2試行中1完走、初回URL read/done課題は3試行中今回1完走・以前2停止。
+  今回の成功で過去の失敗記録は書き換えない。write / shell・枠外送信・pushは実施していない。
+
+証拠はGit除外の`attempt-07-authorization.json`・`attempt-07-observed.json`・`attempt-07-result.json`とruntimeの実台帳・session記録。
+`volta run --node 22.23.5 node outputs/venice-mvp/read-find-20261126-b4b361bd5f/verify-initial-chat-result.cjs`で送信せず再照合できる。
+検証器は全assertの後に結果JSONを保存し、最後にPASSを出す。今回の結果はaccepted=true・終了コード0。
+補助のcrop画像は無描画だったため画像の外観証拠には採用せず、機能受け入れは実台帳・canonical記録・AX表示で判定した。

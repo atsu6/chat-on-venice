@@ -3489,3 +3489,40 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 新候補のChrome反映と、新規chatでのread → done完走は未確認。実測で失敗した入口を完了扱いにしない。
 - 追加枠は1送信残るが新規chat1件を使っている。新しい2ステップ試験へ勝手に転用せず、次の範囲と上限を利用者へ示してから実送信する。
   write / shellの実測、Desktop、認証 / attestation、pushには進めない。
+
+
+## 2026-11-27 — 新規チャットのread → doneと初回URL許可維持が完走
+
+### 分かったこと
+
+- 利用者が拡張再読み込みと、累計9送信・新規チャット1件・最大2送信・pushなしを明示承認した。
+  実パネルでworker=`document-loading-3`、agent=`external-json-1`を確認した。ソースは`a8715da4`。
+- 最新カタログ・モデル選択肢のHTTP 200応答からGLM 5.3 Flashのactive=true / usesCredits=falseを再確認し、明示選択した。
+  実承認UIとネイティブpickerで従来の合成rootだけを許可し、write / shell OFF・maxSteps=2・maxSends=2を維持した。
+- 空agent画面から新規チャット1件を作り、core/read → doneが2送信で完走した。両POSTはHTTP 200、JSON再試行0。
+  受け入れの正解は指示に含めず、guide.txtの3行目と事前保存の検索語を使った。
+- 診断record 4は`retain-initial-chat-id`、record 6はURLなしloadingで`retain-proven-document`だった。
+  前回実runで失効した2段階のイベントを今回も通り、同じ所有documentのまま完了まで進んだ。
+- gateway台帳とcanonical tool_callはread各1件・同じrun / callId / document、state=completed・host_admitted / outcome=ok。
+  読取path・全文を実ファイルと照合し、completedのsummaryが事前正解と完全一致した。canonical開始から完了までは4,784ms。
+- パネルの完了・read / done各ok:true・Stop後の失効済みはAXで確認した。保存grantもactive=falseで、completed履歴はそのまま保持された。
+  診断OFFのrecording=falseを回収し、専用タブを閉じた。補助crop画像は無描画だったため外観の画像証拠には採用していない。
+- 実行から診断回収までNetworkはtruncated=false / hasMore=false、Stop後の追加モデルPOST0。
+  送信前の初期ページ読込にはtruncated=trueがあったが、モデル選択後の新しい観測区間とは分けて記録した。
+  今回2送信で累計9/9・4チャット。read/find課題は2試行中1完走、別枠の初回URL read/done課題は3試行中今回1完走・以前2停止。
+- Git除外の`attempt-07-authorization.json` / `attempt-07-observed.json`と実storeを`verify-initial-chat-result.cjs`で照合した。
+  全assert・結果JSON保存の後にPASSを出し、`attempt-07-result.json`はaccepted=true・終了コード0。
+  許可root、read1件、原本、所有者、正解、履歴、両loadingの保持、2送信と累計9、Stop失効を検査した。再照合はモデルへ送らない。
+- 今回の製品コード変更はなく、`a8715da4`のCJS129件・対象Vitest434件・local-read5件・typecheck / buildの証拠を再利用した。
+  通常版PID54151 / 8765と開発版PID54637 / 8766は起動を維持した。公開push・PR操作は行っていない。
+
+### 不明なこと
+
+- 実Veniceモデル経由のwrite / exec / stdin、自由課題の複数試行、Windows / Linuxの実機受け入れは未実施。
+  今回は新規開始のread → doneという小さな課題の成功であり、read/findの既存成功とは課題別に記録する。
+
+### 次に確認したいこと
+
+- 読む・探すと新規チャット開始の受け入れは完了。次は合成フォルダーへのpatch / exec、その後stdin / Stop。
+  現在の9送信枠は消費済みなので、追加送信とwrite / shellの独立した承認範囲を示してから実測する。
+  attestation / 認証再現・Desktop・pushへは広げない。

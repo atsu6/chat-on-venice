@@ -547,6 +547,10 @@ query・hash・credential・指示・回答は記録しない。診断モード�
 停止後もrunIdは同じで、新規readはRUN_REVOKED。gateway・sessionの実行記録は各1件、モデル通信は2回ともHTTP 200。
 詳細はfindings「grant要求・承認UIとrun失効」を参照する。
 
+2026-11-27の新規chat受け入れでは、`a8715da4` / worker=`document-loading-3`で空agent画面からread → doneを2送信で完走した。
+初回ID確定と続くURLなしloadingの両方で同一documentを保持し、実read1件・正解一致・completed履歴・Stop後の失効を照合した。
+詳細と送信しない再照合コマンドは`venice-mvp-check.md`の「累計9送信枠で新規チャットの受け入れ成功」を参照する。
+
 
 ## 12. runのwrite同意とcore/apply_patch（2026-11-24）
 

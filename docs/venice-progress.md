@@ -9,14 +9,14 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-27
 
-**既存チャットでのread → find → doneは完走済み。一方、新規チャットは初回URL確定後に再失効し、受け入れ未完了。patch / execの実測より先に、この入口を切り分ける。**
+**読む・探すの実測に加え、新規チャットのread → doneも2送信で完走。初回URLと続くURLなしloadingの誤失効について、実機受け入れを完了した。次は別承認でpatch / execの実測へ進む。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
 - 検証の範囲: 実Veniceモデル経由のreadは先行E2Eで1回成功済み。
   write / exec / stdinは実ファイル・実プロセス・認証HTTPと合成モデルで確認済み。
   read / findは実モデルで各1回を連ね、正解一致まで確認した（read/find試行2件中1件成功）。
-  別枠の新規chat read/done試験2件は再失効・read未実行で不合格。最新試験ではモデルのread JSON自体は正しかった。
+  別枠の新規chat read/done試験は3件中、今回1件が完走・以前2件は失効停止。今回の実read1件・正解一致を実台帳とcanonical履歴で確認した。
 - 最新の全体検証（2026-11-27 / `cd966778`）: Vitest **13,001 passed / 0 failed / 218 skipped**、
   ファイル **539 passed / 0 failed / 20 skipped**。通知までの12,984件に接続分離15件・探索診断と実HTTP連結2件を追加した。
   先行した3失敗は、テストの判定を変えずrunnerの並列上限を直して解消した（`7aa17bcb`）。
@@ -36,7 +36,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 | 拡張2 | 10. Desktop画像 / vision | 対象画面をモデルの視覚入力として渡せる | ローカルpreviewだけでなく、モデルへの添付受付と画像内容の理解を実測する |
 | 仕上げ | 11. 総回帰 | 一連の作業と停止・復旧を通して使える | 実モデル・実アプリで各経路を確認し、失効・通信断・再起動で二重実行しない |
 
-### 文字作業MVP — read / find実測完了
+### 文字作業MVP — read / findと新規チャット開始の実測完了
 
 合成2ファイル・新規テストチャット1件・最大6送信の承認範囲で実測した。
 通常版を維持したまま開発版の実承認UIへ届き、read / findだけを許可できた。write / shellはOFF。
@@ -51,18 +51,24 @@ canonicalな台帳・session記録でread / find各1回成功、検索1件・2�
 実Chrome診断でhistoryApiのloading+URLを特定し、Chrome由来document IDとURLの照合を追加した（`cd966778`）。
 外部JSON実行の説明も明記した（`a9dae156`）。旧6送信を消費後、利用者の継続指示を追加2送信・新規chat1件の枠で受けた。
 
-最新の実測では両版の反映と無料モデルを確認し、同じ合成root・write / shell OFFで実行した。
+前回の実測では両版の反映と無料モデルを確認し、同じ合成root・write / shell OFFで実行した。
 モデルは1送信で正しいcore/read JSONを返し、初回IDのURLも一度は保持された。
 しかし43ms後のURLなしloadingで再失効した。read未実行、canonicalはstarted → stoppedのみで開始549ms後に停止。完走の受け入れは不合格。
 Stopの失効済み・grantのactive=false・診断OFFを確認し、専用タブを閉じた。証拠は`attempt-06-observed.json` / `attempt-06-result.json`。
 
-現行候補`document-loading-3`はURLなしloadingもChromeのtab URLと同一documentの証明で判定する。
+`a8715da4` / worker=`document-loading-3`はURLなしloadingもChromeのtab URLと同一documentの証明で判定する。
 実離脱のpagehideで所有documentのrunだけを失効させ、別chat・別document・pending navigation・証明失敗の拒否を維持する。
-追加6件を含むCJS129件、対象Vitest434件、既存local-read5件、typecheck・buildが成功した。候補の実Chrome反映・新規chat完走は未確認。
+追加6件を含むCJS129件、対象Vitest434件、既存local-read5件、typecheck・buildが成功した。
 
-現在は3チャット・累計7/8送信。read/find課題は2試行中1完走、別枠の新規chat read/done課題は2試行とも不合格。
-残る1送信だけでは新規chatのread → doneを確認できず、新規chat1件の追加枠も使ったため、次の実モデル試験の範囲は別途確認する。
-既存チャットの成功を新規開始の成功へ数え替えず、patch / execの実測より先にこの入口を完了させる。
+利用者が累計9送信・新規chat1件・最大2送信を明示承認した後、修正版の反映と無料モデルを確認して再実測した。
+空agent画面からcore/read → doneを2送信・HTTP 200で完走し、初回ID確定と続くURLなしloadingの両方で許可維持を観測した。
+実台帳・canonical履歴はread1件・host_admitted / outcome=ok。原本の全文とsummaryの正解一致を検査し、canonical開始から完了まで4,784ms。
+Stopで失効済み・grantのactive=falseを確認し、完了履歴は保持された。診断OFF・専用タブ閉鎖、Stop後の追加モデルPOST0も確認した。
+受け入れ検証はaccepted=true・終了コード0。証拠は`attempt-07-observed.json` / `attempt-07-result.json`。
+
+現在は4チャット・累計9/9送信。read/find課題は2試行中1完走、別枠の新規chat read/done課題は3試行中1完走・以前2停止。
+過去の失敗と同じチャットでの再開成功はそのまま残し、今回の新規開始の成功と区別する。
+読む・探すと新規開始の実機受け入れは完了。次は合成フォルダーのpatch / exec、その後stdin / Stopを別の送信・権限枠で確認する。
 
 Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確認する。
 今回のread / find実測以外への送信・write / shellの権限拡大は、別途利用者の承認を得て行う。
