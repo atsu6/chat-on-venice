@@ -3290,3 +3290,38 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - 利用者が開発用拡張だけを再読み込みした後、同じチャットで最大ステップ数3・最大送信数5を設定し、read / findを再検証する。
   新しい入力欄の実画面とread / find完走はまだ確認していない。新規チャットは増やさず、write / shellはOFFを維持する。
+
+
+## 2026-11-27 — 通常版併存で実モデルread / findが完走
+
+### 分かったこと
+
+- 利用者の開発拡張再読み込み後、新しい最大送信数欄と既存パネルのレイアウトを実画面で確認した。
+  同じテストチャットに最大ステップ数3・最大送信数5を設定し、GLM 5.3 Flashを明示選択した。
+  無料判定には同日取得済みのusesCredits=false / active=trueを使い、Autoやプライベート表示だけでは判断していない。
+- 実承認UIとネイティブpickerで、専用合成rootだけを選んだ。write / shellは未選択。
+  正常なUI送信3回すべてHTTP 200で、core/read → core/find → doneが完走した。JSON再試行は0回。
+  通信観測はtruncated=false / hasMore=false。Stop後の追加送信も0件だった。
+- gatewayの台帳はread / find各1件でstate=completed、sessionのcanonical tool_callも各1件・outcome=ok・host_admitted。
+  同じrun/documentとcallIdが両記録で一致し、重複実行の記録はない。
+- findは1件・2行目・truncated=false。構造化結果のpath・行番号・行内容を実ファイルと照合した。
+  完了summaryは事前保存したroot外の正解と完全一致。canonical開始から完了までは7,047msだった。
+- 完了後、パネルStopで失効済みとなり、appのgrantもactive=false。完了履歴はそのまま保持された。
+  通常版PID54151 / 8765と開発版PID54637 / 8766は維持した。公開pushなし。
+- 実測の集計は、新規チャット1件・run試行2件・完走1件・初回誤失効停止1件・累計4/6送信。
+  接続前の失敗はモデル試行へ含めない。修正後の同じチャットでの再開は1/1成功。
+  これはツールを指定した小さな接続試験の結果で、自由課題全般の成功率とは分ける。
+- Git除外の`attempt-04-observed.json`とcanonical記録を、`verify-live-result.cjs`で照合し`attempt-04-result.json`へ保存した。
+  `PASS: real read/find each once, exact summary, 3 sends (4/6 total), grant revoked.`を全assertと保存の後に確認した。
+  今回は製品コードを変更せず、前回のCJS110件・対象Vitest17件・typecheck・buildの証拠を再利用した。
+
+### 不明なこと
+
+- 初回の空chat→ID確定を許可維持する修正は合成回帰で確認済みだが、この再開は既にIDがある同じチャットだった。
+  新規chat作成時のその分岐を実機で再確認したとは扱わない。
+- write / exec / stdinの実モデル経由の成立と、自由課題の複数試行成功率は未測定。
+
+### 次に確認したいこと
+
+- read / findの指定接続試験は完了。次は合成フォルダーのpatch / exec、その後stdin / Stopの小さな実測へ進める。
+  今回のread / find承認をwrite / shellや追加送信の許可へ拡大せず、実施範囲と上限を別途利用者へ示して承認を得る。

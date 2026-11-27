@@ -84,3 +84,27 @@ write / shell OFFを確認して許可し、通常版は起動したまま維持
 旧agentが上限を黙って無視する場合は対応表明の確認で実行を拒否する。
 今回のページ再読み込みでは新しい入力欄がまだ出なかったため、追加実送信はしていない。累計1/6のまま。
 CJS110件、i18n・拡張パッケージ17件、typecheck・buildは成功。実画面と完走は反映後に確認する。
+
+
+## 2026-11-27: 同じチャットでread / findが完走
+
+利用者の拡張再読み込み後、「最大送信数」の入力欄を実画面で確認した。
+同じテストチャットで最大ステップ数3・最大送信数5を設定し、無料フラグ確認済みのGLM 5.3 Flashを明示選択した。
+Electronの実pickerでrootだけを選び、write / shell OFFのまま許可した。
+
+- モデルはcore/read → core/find → doneの順で応答し、3送信すべてHTTP 200。JSON再試行なし。
+- gateway台帳はread / find各1件・completed・成功。sessionのcanonical tool_callも各1件、host_admitted / outcome=ok。
+- findの構造化結果はcatalogの2行目1件、path・行番号・行内容が実ファイルと一致し、truncated=false。
+  完了summaryはroot外に事前保存したexpectedSummaryと完全一致した。
+- パネルの3ステップ・検索結果・完了を確認し、その後Stopで失効済みへ遷移した。
+  appの保存grantもactive=false。完了結果はcanonical履歴へ残り、Stopで完了を取り消していない。
+- 累計4/6送信、新規チャットは1件のまま。全run試行2件中1件成功、修正後の再開は1件中1件成功。
+  ツールを指定した接続試験であり、自由課題の一般的な成功率とは分けて扱う。
+
+証拠は`outputs/venice-mvp/read-find-20261126-b4b361bd5f/attempt-04-observed.json`、`attempt-04-result.json`、
+同ディレクトリruntimeのtool台帳・session記録。認証情報や実通信本文は文書へ転載していない。
+`volta run --node 22.23.5 node outputs/venice-mvp/read-find-20261126-b4b361bd5f/verify-live-result.cjs`で、
+2件の実行・正解・行内容・所有者・予算・失効を再照合できる。成功表示はすべてのassertと結果JSON保存の後に出す。
+
+初回の空chatからIDが付く遷移はこの再開では通っていない。誤失効修正のその経路は合成回帰のみで、実機再確認は未実施。
+write / exec / stdinへの実送信は今回の範囲外として残す。通常版・開発版は維持し、pushしない。
