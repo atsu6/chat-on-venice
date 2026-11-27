@@ -309,3 +309,26 @@ volta run --node 22.23.5 node outputs/venice-mvp/stdin-stop-20261127-1087db218b/
 
 この試行の正しい結果は**非0終了**とaccepted=false / mechanicsAccepted=true / httpCaptureComplete=true / summaryExact=false。
 検証器は全照合と結果保存の後に判定を出す。最終回答の完全一致条件を緩めたり、4送信を超えて再試行したりしない。
+
+
+## 2026-11-27: 削除前の文字作業通し基準（5送信を明示承認）
+
+対象は`outputs/venice-mvp/workflow-20261127-870176bd5a/root`、基準ソースは`0e1cd976`。
+新規chat1件・maxSteps=5 / maxSends=5、実承認UI・pickerから専用rootだけのwrite / shellを許可した。
+
+- guide.txtをreadし、そこだけに置いた検索語でcatalog.txtをfindする。1ヒット・2行目のvalueを使ってresult.txtをpatchする。
+- 固定Nodeコマンドでguide / catalog / resultの整合性を検査する。指示に検索語も正解も書かず、doneのsummaryは検査stdoutのreceipt値だけを求める。
+- 結果は4ツール各1件・順序どおり・host_admitted / outcome=ok。result.txtだけが変わり、他2ファイルは原本一致。
+  execはexitCode=0 / running=false、stdout / stderr完全一致、summaryも値だけで完全一致。履歴に4ツールとcompletedが保存された。
+- 開始からdoneまで9,693ms。5HTTP全200・SSE完了、実行〜Stop後の4観測区間に欠落なし。JSON再試行0、終了処理移動前までの追加モデルPOST0。
+- Stopで失効済み・保存grantのactive=false・完了履歴保持を確認し、診断OFF・専用タブ閉鎖。通常版を維持、pushなし。
+
+証拠は同ディレクトリのexpected / authorization / preflight / observed / store-evidence / http-log / resultの各JSON。
+送信なしの再照合はcheckout直下で実行する。元のdev runtimeと合成rootの保持が前提。
+
+```sh
+volta run --node 22.23.5 node outputs/venice-mvp/workflow-20261127-870176bd5a/verify-workflow.cjs
+```
+
+全照合・結果保存後にPASS。accepted=true・終了コード0。通し課題は1試行中1成功で、成功率の反復測定や通信断の検証とは区別する。
+この結果を削除前の基準にし、通信断の別確認後に専用処理を単位ごとに整理する。先行stdin試験の最終回答形式FAILは書き換えない。

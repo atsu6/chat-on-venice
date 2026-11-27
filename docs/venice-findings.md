@@ -3633,3 +3633,41 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - stdin / 空poll / 生存プロセスStopの小さな機能課題は1試行で成功したが、最終回答形式まで含む厳格な課題は1試行中0合格。
   モデルの指示追従を機能成功に混ぜず、自由課題の成功率にも広げない。値のみの出力制約は今後の指示設計の課題として残す。
 - 長時間・複数プロセスの実モデル課題、Desktop AX / vision、Windows / Linuxの実機受け入れは未実施。今回の4送信枠は消費済み。
+
+
+## 2026-11-27 — 削除前の文字作業MVPが5送信で完走
+
+### 分かったこと
+
+- 利用者と、Desktopを増やす前に通し検証・通信断確認を行い、その基準を残してChatGPT専用部分を整理する順序を決めた。
+  今回だけ新規テストchat1件・最大5送信・このrunのwrite / shellを明示承認された。基準ソースは`0e1cd976`。製品コードは変更していない。
+- 専用rootのguide.txt / catalog.txt / result.txtを用意した。検索語はguideだけにあり、正解はcatalogの唯一のヒット行に置いた。
+  指示には検索語も正解も含めず、result.txtは`value=unset`から始めた。固定Node検査は通信・書き込みなし。
+- 継続承認後にもNetwork.enable / Page.enableを再実行し、最新HTTP 200カタログでGLM 5.3 FlashのusesCredits=false / active=trueを確認した。
+  新規画面がAutoに戻っていたため無料モデルを明示選択した。実承認UIとpickerで専用rootだけを選び、write / shellをこのrunだけ許可した。
+- read → find → apply_patch → exec_command → doneが5送信で完走した。実台帳・canonicalは同じrun / 所有documentの4ツール各1件、全てhost_admitted / outcome=ok。
+  読取原文、検索語・1ヒット・2行目、patch引数と変更対象1ファイル、固定exec引数を事前記録と照合した。
+  result.txtだけが期待値へ変わり、guide / catalogは原本と完全一致。execはexitCode=0 / running=false、stdout / stderrも期待値どおりだった。
+- 今回は最終JSON形とsummaryに説明を付けない指示を明示し、doneのsummaryが正解値だけと完全一致した。
+  履歴はstarted → 4 canonical tool_call → completed、開始から完了まで9,693ms。先行stdin試験の形式違反はそのまま残し、別課題の今回成功と区別する。
+- HTTPは5件全て200 / text/event-stream / loadingFinished / event: response.completed。実行開始からStop後まで4区間のcursorは連続し、欠落・未回収ページなし。
+  JSON再試行0、Stop後から診断OFF移動直前までの追加モデルPOST0。初期ページ読込のtruncated=trueは実行区間と分離した。
+- Stopでパネルの失効済みと保存grantのactive=false、completed履歴の保持を確認した。診断OFF・専用タブ閉鎖済み。
+  通常版PID54151 / 8765、開発版PID54637 / 8766は起動を維持した。push・PR操作なし。今回5/5回、累計22回・テストchat累計7件。
+- 証拠はGit除外の`outputs/venice-mvp/workflow-20261127-870176bd5a/`。
+  `verify-workflow.cjs`で実store・原本・引数・出力・完了履歴・失効・HTTPを送信なしで照合した。全assertと結果保存の後にPASS、accepted=true・終了コード0。
+  これは通し課題1試行中1成功の基準であり、反復試験による成功率の測定ではない。既存テストと製品コードは無変更で、既存の対象テスト / typecheck / buildの証拠を再利用した。
+
+### 残る干渉経路の棚卸し
+
+- recorder / fiber / usageの回復再注入は、現行manifestと`blockVeniceChatgptInjection`で既に遮断されている。再実装しない。
+- ただし通常workerのbootstrap → reportPresence → askChatGptSignedInにはVenice-only判定がない。
+  条件を満たすChatGPTタブがあると、ページ内で`/api/auth/session`を読み、ログイン有無を通常bridgeへ送る経路がコード上に残る。
+  load → ensurePaired / wake socket / retry / maintenanceも残存する。保存フラグや実際の通常bridge接続を調べておらず、今回この動作を実ページで発生させたわけではない。
+- この通常bridgeの起動・所有境界を次の整理候補とする。共有呼び出しがあるため、通し基準と通信断確認なしに全ファイルを削らない。
+  承認・IPC・kernel・プロセス管理・履歴・通知は維持する。棚卸しは同ディレクトリのinterference-audit.jsonとscope文書へ保存した。
+
+### 不明なこと / 次に確認したいこと
+
+- 通し基準は取れたが、通信断の別試験はまだ未実施。次に、専用タブのVenice側通信だけを失敗させるread-onlyの1回のUI送信試験を提案した。
+  今回の5送信枠から追加送信はしない。通信断・復旧の確認後に、削除対象と共通依存を単位ごとに確定する。大規模削除とDesktop追加は未着手。
