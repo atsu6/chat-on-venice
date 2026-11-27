@@ -1239,5 +1239,11 @@
   "venice_max_sends": {"message": "最大送信数"},
   "venice_send_limit_auto": {"message": "自動"},
   "venice_send_limit_reached": {"message": "送信上限に達したため停止しました。"},
-  "venice_send_limit_reload": {"message": "送信上限を使うには開発用拡張を再読み込みしてください。"}
+  "venice_send_limit_reload": {"message": "送信上限を使うには開発用拡張を再読み込みしてください。"},
+  "venice_network_error": {"message": "Veniceの応答を受信できませんでした。自動再送はしていません。停止ボタンでrunを終了してください。"},
+  "venice_network_error_revoked": {"message": "Veniceの応答を受信できませんでした。自動再送はせず、このrunの許可を失効させました。"},
+  "venice_network_revoke_failed": {"message": "Veniceの応答を受信できず、runの失効も確認できませんでした。停止ボタンで再度失効してください。"},
+  "venice_network_history_failed": {"message": "失敗履歴の保存も確認できませんでした。"},
+  "venice_network_error_state": {"message": "通信エラー"},
+  "venice_revoke_failed": {"message": "runの失効を確認できませんでした。停止ボタンで再試行してください。"}
 }

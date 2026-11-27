@@ -1290,5 +1290,11 @@
   "venice_max_sends": {"message": "Max sends"},
   "venice_send_limit_auto": {"message": "Auto"},
   "venice_send_limit_reached": {"message": "Stopped at the send limit."},
-  "venice_send_limit_reload": {"message": "Reload the development extension to use a send limit."}
+  "venice_send_limit_reload": {"message": "Reload the development extension to use a send limit."},
+  "venice_network_error": {"message": "Could not receive the Venice response. No automatic resend was made. Use Stop to end the run."},
+  "venice_network_error_revoked": {"message": "Could not receive the Venice response. No automatic resend was made, and this run’s permission was revoked."},
+  "venice_network_revoke_failed": {"message": "Could not receive the Venice response or confirm revocation. Use Stop to retry revoking this run."},
+  "venice_network_history_failed": {"message": "Saving the failure history could not be confirmed either."},
+  "venice_network_error_state": {"message": "Network error"},
+  "venice_revoke_failed": {"message": "Run revocation could not be confirmed. Use Stop to retry."}
 }

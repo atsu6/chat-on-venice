@@ -53,3 +53,36 @@ it('keeps polling after a wait yields processId and Stop revokes the run without
   root.getElementById('stop')!.click(); await settled(() => revoked); await settled(() => root.getElementById('state')!.textContent === '失効済み');
   const count = polls; await new Promise(resolve => setTimeout(resolve, 350)); expect(polls).toBe(count); expect(executions).toBe(1);
 });
+
+it('network failure stops output polling before history ACK and revokes the owning yielded exec', async () => {
+  let polls = 0, executions = 0, rejectSend!: (error: Error) => void, historyFinish!: () => void;
+  const revocations: any[] = [];
+  const h = agentHarness(scope, { historyTransport: async () => {
+    await new Promise<void>(resolve => { historyFinish = resolve; }); return { ok: true, data: { recorded: true } };
+  }, localTransport: async (url: string, init: any) => {
+    const body = JSON.parse(init.body);
+    if (url === '/venice/grant/request') return { ok: true, data: { runId: 'synthetic-network-exec' } };
+    if (url === '/venice/grant/revoke') { revocations.push(body); return { ok: true, data: { revoked: true } }; }
+    const output = { callId: body.request.callId, processId: 2345, running: true, exitCode: null,
+      stdout: 'synthetic running\n', stderr: '', truncated: false };
+    if (body.output) { polls++; return { ok: true, data: { output } }; }
+    executions++; return { ok: true, data: { callId: body.request.callId, state: 'completed', result: {
+      content: [{ type: 'text', text: 'yielded' }], structuredContent: output } } };
+  } });
+  let sends = 0;
+  h.brain.__cosVeniceSend.sendViaUi = async () => {
+    if (++sends === 1) return JSON.stringify(replies()[0]);
+    return new Promise((_resolve, reject) => { rejectSend = reject; });
+  };
+  const root = mount(h); await settled(() => root.getElementById('state')!.textContent === '待機中'); run(h, root);
+  await settled(() => polls > 0 && Boolean(rejectSend));
+  rejectSend(Object.assign(new Error('Synthetic network interruption'), { code: 'VENICE_UI_NETWORK_ERROR' }));
+  await settled(() => Boolean(historyFinish) && root.getElementById('state')!.textContent === '通信エラー');
+  const before = polls; await new Promise(resolve => setTimeout(resolve, 350)); expect(polls).toBe(before);
+  expect(revocations).toHaveLength(0); expect((root.getElementById('run') as HTMLButtonElement).disabled).toBe(true);
+  historyFinish(); await settled(() => root.getElementById('state')!.textContent === 'エラー');
+  expect(revocations).toEqual([{ sender: { tabId: 1, documentId: 'synthetic-document-1' }, runId: 'synthetic-network-exec' }]);
+  expect((root.getElementById('stop') as HTMLButtonElement).disabled).toBe(true); expect(executions).toBe(1); expect(sends).toBe(2);
+  expect(h.historyRequests.map((row: any) => row.event.type)).toEqual(['failed']);
+  expect(h.historyRequests[0].event.message).toBe('Synthetic network interruption');
+});

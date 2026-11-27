@@ -17,6 +17,11 @@
   function message(text) {
     if (text === 'VENICE_SEND_LIMIT_REACHED') text = t('venice_send_limit_reached', '送信上限に達したため停止しました。');
     if (text === 'VENICE_HISTORY_SAVE_FAILED') text = t('venice_history_save_failed', '履歴を保存できなかったため、次のステップには進みません。停止ボタンでrunを終了できます。');
+    if (text === 'VENICE_UI_NETWORK_ERROR') text = revoked
+      ? t('venice_network_error_revoked', 'Veniceの応答を受信できませんでした。自動再送はせず、このrunの許可を失効させました。')
+      : t('venice_network_error', 'Veniceの応答を受信できませんでした。自動再送はしていません。停止ボタンでrunを終了してください。');
+    if (text === 'VENICE_REVOKE_FAILED') text = t('venice_revoke_failed', 'runの失効を確認できませんでした。停止ボタンで再試行してください。');
+    if (text === 'VENICE_NETWORK_REVOKE_FAILED') text = t('venice_network_revoke_failed', 'Veniceの応答を受信できず、runの失効も確認できませんでした。停止ボタンで再度失効してください。');
     ui.message.textContent = text;
     ui.message.hidden = !text;
   }
@@ -32,6 +37,11 @@
     if (data.event === 'awaiting') ui.state.textContent = 'アプリの承認待ち';
     if (data.event === 'granted' && typeof data.runId === 'string') { runId = data.runId; ui.state.dataset.runId = runId; }
     if (data.event === 'revoked') { revoked = true; if (!activeId) stopping = false; ui.state.textContent = activeId ? '停止待ち' : '失効済み'; message('このrunの許可を失効させました。'); sync(); return; }
+    if (data.event === 'network-error') {
+      ui.state.dataset.error = 'true';
+      ui.state.textContent = t('venice_network_error_state', '通信エラー');
+      message('VENICE_UI_NETWORK_ERROR'); sync(); return;
+    }
     if (data.event === 'started') ui.state.textContent = '実行中';
     if (data.event === 'stopping') {
       stopping = true;
@@ -114,7 +124,9 @@
       ui.state.textContent = {done: '完了', stopped: '停止', error: 'エラー'}[data.event];
       ui.state.dataset.error = String(data.event === 'error');
       if (data.event === 'error' && !runId) { const row = document.createElement('li'); row.dataset.ok = 'false'; row.textContent = `承認/実行エラー / ${data.error ?? '拒否されました。'}`; ui.steps.appendChild(row); }
-      message(String(data.event === 'done' ? data.summary ?? '' : data.error ?? '処理を終了しました。'));
+      const networkError = data.event === 'error' && ['VENICE_UI_NETWORK_ERROR', 'VENICE_NETWORK_REVOKE_FAILED'].includes(data.errorCode);
+      message(networkError ? data.errorCode : String(data.event === 'done' ? data.summary ?? '' : data.error ?? '処理を終了しました。'));
+      if (networkError && data.historyError) ui.message.textContent += '\n' + t('venice_network_history_failed', '失敗履歴の保存も確認できませんでした。');
       activeId = null;
       stopping = false;
     }

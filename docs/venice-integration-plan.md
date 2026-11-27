@@ -871,3 +871,18 @@ Veniceのローカル通信は、通常版の接続port / tokenを借りない�
 
 再実行は`venice-mvp-check.md`を参照。拡張のソースを変えた場合は、開発用拡張自体の再読み込み後、検証用Veniceページも再読み込みする。
 通常版の終了や、Consoleからのtoken取得・debug grantによる代用はしない。
+
+## 19. 推論応答の通信失敗を早期に終了する
+
+- reconは元fetchのPromiseをそのまま返し、cloneだけを読む。新しいチャットrecordの`fetch-rejected` / `response-not-readable`、
+  または本文の`body-read-failed`を`chatProgress().lastChatNetworkError`へ渡す。成功・空の進捗の形は変えない。
+- UI senderは送信開始時のbaselineより新しいrecordだけを見て、既存の500ms pollの次回に`VENICE_UI_NETWORK_ERROR`で失敗する。
+  過去の失敗・helper通信は今回の失敗にしない。拒否後のEnter nudge・自動再送・別輸送へのfallbackはしない。
+  応答が来ない／完了しないだけの場合の90秒上限と、正常SSEの`response.completed`要件は維持する。
+- パネルへまず通信エラーを通知し、新しいrunの開始はまだ許可しない。所有runの出力pollを止め、既存の失敗履歴保存を試みてから失効を要求する。
+  先に失敗履歴を保存するのは、失効によるstoppedで失敗理由を置き換えないため。履歴ACKが無くても同じイベントだけを既存の1回再取得し、失効へ進む。
+- appの`revoked: true`を確認して初めてパネルで失効を表示する。失効エラー／ACKなしは明示し、Stopを残す。
+  Stopによる再試行もACKなしを成功扱いにしない。履歴保存も確認できなければ、その不足を別に表示する。
+- 対象は通信失敗した所有runだけ。正常done後のgrant保持・生存execのpollは維持する。Stop・navigationとの競合時は別runを失効させない。
+- ローカル検証は`node test/venice-network.visual.cjs`。全通信をローカル応答／abortへ限定し、ja/enの描画、
+  早期表示→failed履歴→失効ACKを製品のMAIN/ISOLATED経路で確認する。実Chromeへの反映・実Venice試験とは区別する。

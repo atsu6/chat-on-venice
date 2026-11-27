@@ -448,3 +448,60 @@ test('sendViaUi observes a new chat when the recorder already contains 200 recor
   assert.equal(h.calls.length, 201);
   assert.equal(h.followed, 0);
 });
+
+test('a new rejected chat fails on the first poll, without a nudge, JSON retry or 90-second wait', async t => {
+  const h = harness(t, (_url, _init, n) => n === 1 ? Promise.reject(new Error('synthetic rejection')) : sse('recovered'));
+  h.textarea.addEventListener('keydown', e => {
+    if (e.key === 'Enter') void h.w.fetch(chat, {method: 'POST'}).catch(() => {});
+  });
+  let failure;
+  const rejected = assert.rejects(h.api.sendViaUi('first'), error => {
+    failure = error;
+    assert.equal(error.code, 'VENICE_UI_NETWORK_ERROR');
+    assert.equal(error.baseline, 0);
+    assert.equal(error.chatProgress.lastChatNetworkError, 'fetch-rejected');
+    assert.equal(error.chatProgress.lastChatStatus, null);
+    return true;
+  });
+  await h.advance(ENTER_WAIT + 499); assert.equal(failure, undefined);
+  await h.advance(1); await rejected;
+  assert.equal(h.now, ENTER_WAIT + 500);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.events.filter(e => e.type === 'keydown').length, 1);
+  assert.equal(h.followed, 0); assert.equal(h.timers.size, 0);
+  const second = h.api.sendViaUi('second');
+  await h.advance(ENTER_WAIT); await h.settle(); await h.advance(500);
+  assert.equal(await second, 'recovered'); assert.equal(h.calls.length, 2);
+});
+
+test('an old rejected chat and a later rejected helper cannot fail a successful new turn', async t => {
+  const h = harness(t, (url, _init, n) => n === 1 || String(url).includes('helper')
+    ? Promise.reject(new Error('synthetic unrelated rejection')) : sse('new answer'));
+  h.recon.start(); await assert.rejects(h.w.fetch(chat, {method: 'POST'}));
+  h.submit();
+  const result = h.api.sendViaUi('new turn');
+  await h.advance(ENTER_WAIT); await h.settle();
+  await assert.rejects(h.w.fetch('/api/inference/helper', {method: 'POST'}));
+  await h.advance(500);
+  assert.equal(await result, 'new answer');
+  assert.equal(h.recon.chatProgress().lastChatNumber, 2);
+  assert.equal(h.recon.chatProgress().lastChatNetworkError, undefined);
+  assert.equal(h.calls.length, 3); assert.equal(h.followed, 0);
+});
+
+test('an interrupted response stream rejects promptly rather than returning partial text', async t => {
+  let controller;
+  const stream = new Response(new ReadableStream({start(c) { controller = c; }}),
+    {headers: {'content-type': 'text/event-stream'}});
+  const h = harness(t, () => stream); h.submit();
+  const rejected = assert.rejects(h.api.sendViaUi('interrupted'), error => {
+    assert.equal(error.code, 'VENICE_UI_NETWORK_ERROR');
+    assert.equal(error.chatProgress.lastChatNetworkError, 'body-read-failed'); return true;
+  });
+  await h.advance(ENTER_WAIT);
+  controller.enqueue(new TextEncoder().encode(delta(1, 'partial'))); await tick();
+  controller.error(new Error('synthetic disconnected body')); await h.settle();
+  await h.advance(500); await rejected;
+  assert.equal(h.now, ENTER_WAIT + 500); assert.equal(h.calls.length, 1);
+  assert.equal(h.followed, 0); assert.equal(h.timers.size, 0);
+});

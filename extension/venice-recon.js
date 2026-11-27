@@ -193,9 +193,11 @@
   }
   function chatProgress() {
     const last = session?.records.findLast(record => record.request.url.includes('/inference/chat/'));
+    const failure = last?.networkError || (last?.response?.body?.limitation === 'body-read-failed' ? 'body-read-failed' : '');
     return { lastChatNumber: last?.number ?? 0,
       lastChatBodyComplete: last?.response?.body?.complete === true,
-      lastChatStatus: last?.response?.status ?? null };
+      lastChatStatus: last?.response?.status ?? null,
+      ...(failure ? {lastChatNetworkError: failure} : {}) };
   }
   function start() {
     if (!installed) throw new Error('usage.js の Venice トレースが未注入です。ページを再読み込みしてください。');

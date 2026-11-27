@@ -280,8 +280,10 @@ if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
       if (panelTask) { panelTask.cancelled = true; panelTask.preview?.reject(new Error('Patch preview stopped')); window.__cosVeniceAgent.stopTask(); }
       stopExecObservers();
       postPanel(message.id, 'stopping');
-      void callVeniceBridge('revokeLocal').then(() => postPanel(message.id, 'revoked'),
-        error => postPanel(message.id, 'error', {error:error.message}));
+      void callVeniceBridge('revokeLocal').then(reply => {
+        if (reply?.revoked !== true) throw new Error('VENICE_REVOKE_FAILED');
+        postPanel(message.id, 'revoked');
+      }).catch(error => postPanel(message.id, 'error', {error:error.message}));
       return;
     }
     if (message.op !== 'run') return;
@@ -326,11 +328,36 @@ if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
       await recordHistory({type: 'completed', message: summary.text, truncated: summary.truncated});
       postPanel(message.id, 'done', {summary:result.summary});
     }, async error => {
+      const networkFailure = error.code === 'VENICE_UI_NETWORK_ERROR';
+      if (networkFailure && !state.cancelled) postPanel(message.id, 'network-error');
+      let historyError, revokeFailed = false;
       if (!state.cancelled && retainedGrant?.id === state.id) {
+        if (networkFailure) stopExecObservers();
         const failure = historyText(error.message);
-        await recordHistory({type: 'failed', message: failure.text, truncated: failure.truncated});
+        try {
+          // Persist failure first: revocation must not replace it with a stopped terminal.
+          await recordHistory({type: 'failed', message: failure.text, truncated: failure.truncated});
+        } catch (saveError) {
+          if (!networkFailure) throw saveError;
+          historyError = saveError.message;
+        }
+        if (networkFailure && !state.cancelled && retainedGrant?.id === state.id) {
+          try {
+            const reply = await callVeniceBridge('revokeLocal');
+            if (reply?.revoked !== true) throw new Error('Revocation was not acknowledged');
+            retainedGrant = null;
+            postPanel(message.id, 'revoked');
+          } catch {
+            // Keep the grant and Stop available until the app confirms revocation.
+            revokeFailed = true;
+          }
+        }
       }
-      postPanel(message.id, state.cancelled || error.code === 'VENICE_TASK_STOPPED' ? 'stopped' : 'error', {error:error.message});
+      postPanel(message.id, state.cancelled || error.code === 'VENICE_TASK_STOPPED' ? 'stopped' : 'error', {
+        error: error.message,
+        ...(networkFailure ? {errorCode: revokeFailed ? 'VENICE_NETWORK_REVOKE_FAILED' : 'VENICE_UI_NETWORK_ERROR'} : {}),
+        ...(historyError ? {historyError} : {})
+      });
     }).catch(error => postPanel(message.id, state.cancelled ? 'stopped' : 'error', {error:error.message})).finally(() => { if (panelTask === state) panelTask = null; });
   });
   postPanel(null, 'ready', {sendLimit: true});

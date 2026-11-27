@@ -141,3 +141,15 @@ it('records real host-admitted tool provenance and accepts page reports through 
   expect(events).toContainEqual(expect.objectContaining({ kind: 'tool_call', call: expect.objectContaining({ attribution: 'host_admitted', venice: { runId: g.runId, callId } }) }));
   veniceToolGateway.revoke(g.runId); await veniceToolGateway.waitForRevocation();
 });
+
+it('retains a network failure terminal when its owning run is revoked and refuses later calls', async () => {
+  const f = await fixture(), grant = await f.gateway.grant(f.sessionId, [root], sender);
+  const message = 'Venice response could not be received. No automatic resend was made.';
+  await f.gateway.runEvent({ runId: grant.runId, event: { type: 'failed', message } }, sender);
+  expect(f.gateway.revoke(grant.runId)).toBe(true); await f.gateway.waitForRevocation();
+  const rows = await notes(f.sessionId);
+  expect(rows.map(row => row.venice!.phase)).toEqual(['started', 'failed']);
+  expect(rows[1]!.message.text).toBe(message);
+  await expect(f.gateway.runEvent({ runId: grant.runId, event: step }, sender)).rejects.toThrow('RUN_REVOKED');
+  expect(f.execute).not.toHaveBeenCalled();
+});

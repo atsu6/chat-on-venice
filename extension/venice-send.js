@@ -269,6 +269,11 @@
       for (;;) {
         await sleep(500);
         const last = recon.chatProgress();
+        if (last.lastChatNumber > baseline && last.lastChatNetworkError) {
+          throw Object.assign(new Error('Venice response could not be received. No automatic resend was made.'), {
+            code: 'VENICE_UI_NETWORK_ERROR', baseline, chatProgress: last
+          });
+        }
         if (Date.now() <= deadline && last.lastChatNumber > baseline && last.lastChatBodyComplete) {
           const parsed = parser.parse(bodies.get(last.lastChatNumber) ?? '');
           if (!parsed.ok) {

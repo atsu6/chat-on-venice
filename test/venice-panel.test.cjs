@@ -268,3 +268,126 @@ test('diagnostic off mode disarms rather than starting a model task', async t =>
   assert.equal(JSON.parse(panel.get('message').textContent).recording, false);
   assert.equal(h.prompts.length, 0);
 });
+
+const networkError = () => Object.assign(new Error('Venice response could not be received. No automatic resend was made.'), {code: 'VENICE_UI_NETWORK_ERROR'});
+function mountNetworkPanel(h, locale = 'ja') {
+  const catalog = JSON.parse(read(`_locales/${locale}/messages.json`));
+  vm.runInNewContext(read('venice-panel.js'), {
+    window: h.brain, location: h.brain.location, document: h.brain.document, crypto: h.brain.crypto,
+    chrome: {i18n: {getMessage: key => catalog[key]?.message ?? ''}}
+  });
+  const root = h.brain.document.getElementById('cos-venice-panel').shadowRoot;
+  return {root, get: id => root.getElementById(id), catalog};
+}
+function networkTransport(log, revoke = async () => ({ok: true, data: {revoked: true}})) {
+  return async (url, init) => {
+    const body = JSON.parse(init.body); log.push({url, body});
+    if (url === '/venice/grant/request') return {ok: true, data: {runId: 'synthetic-network-run'}};
+    if (url === '/venice/grant/revoke') return revoke(body);
+    throw new Error('Unexpected synthetic request: ' + url);
+  };
+}
+
+test('network failure is shown before history ACK, then history precedes acknowledged auto-revocation', async t => {
+  const log = []; let historyFinish, revokeFinish;
+  const h = agentHarness(t, {replies: [networkError()],
+    localTransport: networkTransport(log, async () => {
+      await new Promise(resolve => { revokeFinish = resolve; }); return {ok: true, data: {revoked: true}};
+    }), historyTransport: async (_url, init) => {
+      log.push({url: 'history', body: JSON.parse(init.body)});
+      await new Promise(resolve => { historyFinish = resolve; }); return {ok: true, data: {recorded: true}};
+    }});
+  const panel = mountNetworkPanel(h);
+  await settled(() => panel.get('state').textContent === '待機中');
+  instruct(h, panel); panel.get('run').click();
+  await settled(() => Boolean(historyFinish) && panel.get('state').textContent === '通信エラー');
+  assert.equal(panel.get('message').textContent, panel.catalog.venice_network_error.message);
+  assert.equal(panel.get('run').disabled, true); assert.equal(panel.get('stop').disabled, false);
+  assert.deepEqual(log.map(row => row.url), ['/venice/grant/request', 'history']);
+  assert.equal(log[1].body.event.type, 'failed'); assert.equal(log[1].body.event.message, networkError().message);
+  historyFinish(); await settled(() => Boolean(revokeFinish));
+  assert.equal(panel.get('stop').disabled, false); // No success claim before the revoke ACK.
+  assert.equal(panel.get('message').textContent, panel.catalog.venice_network_error.message);
+  revokeFinish(); await settled(() => panel.get('state').textContent === 'エラー');
+  assert.deepEqual(log.map(row => row.url), ['/venice/grant/request', 'history', '/venice/grant/revoke']);
+  assert.equal(log[1].body.runId, log[2].body.runId);
+  assert.equal(log[2].body.runId, 'synthetic-network-run');
+  assert.equal(panel.get('message').textContent, panel.catalog.venice_network_error_revoked.message);
+  assert.equal(panel.get('stop').disabled, true); assert.equal(panel.get('run').disabled, false);
+  assert.equal(h.prompts.length, 1); assert.equal(h.calls.filter(row => row[0] === 'execute').length, 0);
+});
+
+for (const locale of ['ja', 'en']) {
+  test(`network failure and revoked permission use the ${locale} catalog; a fresh run can complete`, async t => {
+    const log = [], h = agentHarness(t, {replies: [networkError(), done('fresh run')], localTransport: networkTransport(log)});
+    const panel = mountNetworkPanel(h, locale);
+    for (const key of ['venice_network_error', 'venice_network_error_revoked', 'venice_network_revoke_failed', 'venice_network_history_failed', 'venice_network_error_state', 'venice_revoke_failed']) {
+      assert.ok(panel.catalog[key]?.message.trim(), `${locale}:${key}`);
+    }
+    await settled(() => panel.get('state').textContent === '待機中');
+    instruct(h, panel); panel.get('run').click();
+    await settled(() => panel.get('state').textContent === 'エラー'); await tick();
+    assert.equal(panel.get('message').textContent, panel.catalog.venice_network_error_revoked.message);
+    assert.equal(panel.get('stop').disabled, true); assert.equal(h.prompts.length, 1);
+    instruct(h, panel, 'fresh run'); panel.get('run').click();
+    await settled(() => panel.get('state').textContent === '完了');
+    assert.equal(panel.get('message').textContent, 'fresh run'); assert.equal(panel.get('stop').disabled, false);
+    assert.equal(log.filter(row => row.url === '/venice/grant/request').length, 2);
+    // One automatic revoke plus requestGrant's pre-existing cleanup of the old binding.
+    assert.equal(log.filter(row => row.url === '/venice/grant/revoke').length, 2);
+    assert.deepEqual(h.historyRequests.map(row => row.event.type), ['failed', 'completed']);
+    assert.equal(h.prompts.length, 2);
+  });
+}
+
+for (const kind of ['transport-failed', 'missing-ack']) {
+  test(`auto-revoke ${kind} stays visible and leaves Stop available to retry`, async t => {
+    let attempts = 0; const log = [];
+    const h = agentHarness(t, {replies: [networkError()], localTransport: networkTransport(log, async () => {
+      if (++attempts > (kind === 'missing-ack' ? 2 : 1)) return {ok: true, data: {revoked: true}};
+      if (kind === 'transport-failed') throw new Error('synthetic app unreachable');
+      return {ok: true, data: {revoked: false}};
+    })});
+    const panel = mountNetworkPanel(h);
+    await settled(() => panel.get('state').textContent === '待機中'); instruct(h, panel); panel.get('run').click();
+    await settled(() => panel.get('state').textContent === 'エラー');
+    assert.equal(panel.get('message').textContent, panel.catalog.venice_network_revoke_failed.message);
+    assert.equal(panel.get('stop').disabled, false); assert.equal(attempts, 1);
+    panel.get('stop').click();
+    if (kind === 'missing-ack') {
+      await settled(() => attempts === 2 && panel.get('state').textContent === 'エラー');
+      assert.equal(panel.get('message').textContent, panel.catalog.venice_revoke_failed.message);
+      assert.equal(panel.get('stop').disabled, false);
+      panel.get('stop').click();
+    }
+    await settled(() => panel.get('state').textContent === '失効済み');
+    assert.equal(attempts, kind === 'missing-ack' ? 3 : 2);
+    assert.equal(h.prompts.length, 1); assert.equal(panel.get('stop').disabled, true);
+  });
+}
+
+test('a lost failure-history ACK still revokes the run and exposes both failures', async t => {
+  const log = [], h = agentHarness(t, {replies: [networkError()], localTransport: networkTransport(log),
+    historyTransport: async () => ({ok: true, data: {recorded: false}})});
+  const panel = mountNetworkPanel(h, 'en');
+  await settled(() => panel.get('state').textContent === '待機中'); instruct(h, panel); panel.get('run').click();
+  await settled(() => panel.get('state').textContent === 'エラー');
+  assert.equal(h.historyRequests.length, 2); assert.deepEqual(h.historyRequests[0], h.historyRequests[1]);
+  assert.equal(log.filter(row => row.url === '/venice/grant/revoke').length, 1);
+  assert.equal(panel.get('message').textContent,
+    panel.catalog.venice_network_error_revoked.message + '\n' + panel.catalog.venice_network_history_failed.message);
+  assert.equal(panel.get('stop').disabled, true); assert.equal(h.prompts.length, 1);
+});
+
+test('Stop overtaking failure-history persistence skips a duplicate automatic revoke', async t => {
+  let finish; const log = [];
+  const h = agentHarness(t, {replies: [networkError()], localTransport: networkTransport(log),
+    historyTransport: async () => { await new Promise(resolve => { finish = resolve; }); return {ok: true, data: {recorded: true}}; }});
+  const panel = mountNetworkPanel(h);
+  await settled(() => panel.get('state').textContent === '待機中'); instruct(h, panel); panel.get('run').click();
+  await settled(() => Boolean(finish) && panel.get('state').textContent === '通信エラー');
+  panel.get('stop').click(); await settled(() => panel.get('stop').disabled && panel.get('state').textContent === '停止待ち');
+  finish(); await settled(() => panel.get('state').textContent === '停止');
+  assert.equal(log.filter(row => row.url === '/venice/grant/revoke').length, 1);
+  assert.equal(h.prompts.length, 1); assert.equal(panel.get('state').dataset.error, 'false');
+});

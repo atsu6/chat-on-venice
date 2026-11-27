@@ -358,3 +358,33 @@ volta run --node 22.23.5 node outputs/venice-mvp/connection-loss-20261127-d1dc9b
 
 結果はaccepted=true・終了コード0。合格範囲は故障の観測・副作用なし・手動失効・設定と通常ページHTTPの復元。
 次は90秒を待つ既存の失敗伝播を直してから専用化へ進む。
+
+## 2026-11-27: 通信失敗の早期表示と自動失効（実送信なし）
+
+先の90,626ms待ちに対し、reconの失敗情報を既存senderへ渡す修正を加えた。
+通信エラーの表示を履歴保存ACKより先に行い、失敗履歴保存後に所有runの許可を失効させる。
+失効ACKなしを成功扱いにせず、Stopの再試行を残す。正常done後の生存execは維持する。
+
+### 再実行
+
+作業ディレクトリは`/Users/atsu/chat-on-venice`。Node 22.23.5、プロジェクトのnode_modulesと、
+Nodeから解決できる既存Playwright、`/Applications/Google Chrome.app`が前提。通常アプリ・開発アプリの停止や再起動は不要。
+
+```sh
+volta run --node 22.23.5 npm run test:venice
+volta run --node 22.23.5 node test/venice-network.visual.cjs
+```
+
+harnessの正は`test/venice-network.visual.cjs`。独立したheadless Chromeを使い、service workerを無効にする。
+全リクエストはローカル応答／abortのみ。製品のrecon / SSE / UI sender / agentとISOLATEDパネル、合成workerを連結する。
+実Veniceへの送信、認証profile、通常版・開発版への接続、実コマンド実行はない。
+
+- ja: PC幅1280・ライト、en: 幅390・ダーク。1件の合成fetch拒否で早期エラーを表示する。
+- 履歴ACK前は新規実行不可・Stop可、失敗履歴のACK後に失効要求、失効ACK後は実行可・Stop不可。
+- 各言語のbefore / after PNGとresult.jsonを実行ごとの`outputs/venice-network-failure/<実行時刻>/`へ保存する。
+  PNGの非0サイズ・前後が非同一・結果JSONの存在を検査してからPASSを出す。1件でも不足すれば非0終了。
+
+これは合成の連結／描画検証。実ページでの早期表示・保存grantのactive=false・実HTTPの再照合は未実施。
+次の実測は開発用拡張と専用Veniceタブの再読み込み後に行う。先のUI送信1回枠は消費済みなので、追加1回の承認を得るまでは送信しない。
+再実測も同じ合成chat・root、readのみ・write / shell OFF、専用タブの推論HTTPだけを遮断し、最後に設定を復元する。
+大規模削除・Desktop追加へ進む前の確認として扱い、合成結果だけで実機受け入れ完了にしない。

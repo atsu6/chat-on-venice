@@ -476,3 +476,47 @@ test('an evicted pending response cannot overwrite or reinsert into the latest r
   assert.equal(await original.text(), 'late old response');
   h.api.stop();
 });
+
+test('chatProgress exposes a sanitized fetch rejection without changing the native promise or retrying', async () => {
+  const failure = new Error('synthetic private detail must not escape');
+  const rejected = Promise.reject(failure); rejected.catch(() => {});
+  let calls = 0;
+  const h = harness(() => { calls++; return rejected; });
+  h.api.start();
+  const result = h.window.fetch('/api/inference/chat/agents/venice', {method: 'POST'});
+  assert.equal(result, rejected);
+  await assert.rejects(result, error => error === failure);
+  assert.deepEqual({...h.api.chatProgress()}, {lastChatNumber: 1, lastChatBodyComplete: false,
+    lastChatStatus: null, lastChatNetworkError: 'fetch-rejected'});
+  assert.equal(calls, 1);
+});
+
+test('chatProgress excludes rejected helpers and old sessions, and marks a failed response reader', async () => {
+  let controller, calls = 0;
+  const stream = new Response(new ReadableStream({start(c) { controller = c; }}),
+    {headers: {'content-type': 'text/event-stream'}});
+  const h = harness(() => ++calls === 1 ? Promise.reject(new Error('synthetic helper failure')) : Promise.resolve(stream));
+  h.api.start();
+  await assert.rejects(h.window.fetch('/api/inference/helper', {method: 'POST'}));
+  assert.deepEqual({...h.api.chatProgress()}, {lastChatNumber: 0, lastChatBodyComplete: false, lastChatStatus: null});
+  const original = await h.window.fetch('/api/inference/chat/agents/venice', {method: 'POST'});
+  controller.error(new Error('synthetic stream interruption'));
+  await h.settle();
+  assert.deepEqual({...h.api.chatProgress()}, {lastChatNumber: 2, lastChatBodyComplete: false,
+    lastChatStatus: 200, lastChatNetworkError: 'body-read-failed'});
+  await assert.rejects(original.text(), /synthetic stream interruption/);
+  h.api.stop(); h.api.start();
+  assert.deepEqual({...h.api.chatProgress()}, {lastChatNumber: 0, lastChatBodyComplete: false, lastChatStatus: null});
+});
+
+test('an unreadable response clone is surfaced without consuming or replacing the original response', async () => {
+  const original = new Response('synthetic original', {headers: {'content-type': 'text/event-stream'}});
+  original.clone = () => { throw new Error('synthetic clone unavailable'); };
+  const native = Promise.resolve(original); let calls = 0;
+  const h = harness(() => { calls++; return native; }); h.api.start();
+  const result = h.window.fetch('/api/inference/chat/agents/venice', {method: 'POST'});
+  assert.equal(result, native); assert.equal(await result, original);
+  assert.equal(h.api.chatProgress().lastChatNetworkError, 'response-not-readable');
+  assert.equal(h.api.chatProgress().lastChatBodyComplete, false);
+  assert.equal(await original.text(), 'synthetic original'); assert.equal(calls, 1);
+});
