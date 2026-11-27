@@ -225,3 +225,36 @@ loading+URLでも初回確定と同一URL通知だけを保持する。通常CoS
 `volta run --node 22.23.5 node outputs/venice-mvp/read-find-20261126-b4b361bd5f/verify-initial-chat-result.cjs`で送信せず再照合できる。
 検証器は全assertの後に結果JSONを保存し、最後にPASSを出す。今回の結果はaccepted=true・終了コード0。
 補助のcrop画像は無描画だったため画像の外観証拠には採用せず、機能受け入れは実台帳・canonical記録・AX表示で判定した。
+
+
+## 2026-11-27: 合成rootのwrite / exec追加実測
+
+対象は`outputs/venice-mvp/write-exec-20261127-147df9e76f/root`。初期ファイルはchallenge.txtだけ。
+製品ソースは`fef9da57`。実パネルのworker=`document-loading-3` / agent=`external-json-1`と、最新カタログの無料GLM 5.3 Flashを確認した。
+writeだけ / shellだけの2runを各最大2ステップ・2送信、合計最大4送信とし、新規chatは1件だけ使う。
+
+### write-only: 受け入れ成功
+
+1. 実承認UI・ネイティブpickerでこのrootだけを選び、write ON / shell OFFで許可した。
+2. 指定patchでpatch-result.txtを1回だけ作成。パネルで適用前diffを表示し、次のdoneのsummaryはPATCH_APPLIED。
+3. モデル2送信はいずれもHTTP 200、再試行0。実runのNetworkは欠落・未取得ページなし。
+4. 実台帳・canonicalはapply_patch1件・host_admitted / outcome=ok。patchと所有者を照合した。
+   実ファイルは`patched=ok\n`と完全一致し、challenge.txtも変更なし。履歴started → completed、4,810ms。
+5. Stopで失効済み・保存grantのactive=falseを確認。従来9回から累計11回、今回2/4回。
+
+証拠は同ディレクトリのauthorization.json、preflight.json、write-observed.json、write-store-evidence.json、write-result.json。
+送信なしの再照合は、checkout直下で次を実行する（元のdev runtimeが存在することが前提）。
+
+```sh
+volta run --node 22.23.5 node outputs/venice-mvp/write-exec-20261127-147df9e76f/verify-write.cjs
+```
+
+全assert・結果保存の後にPASS、accepted=true・終了コード0。
+
+### shell-only: 実行直前の確認待ち
+
+同じchatでwrite OFF / shell ON、固定Node22コマンドを1回だけ実行する予定。
+patch-result.txtを検査し、challenge.txtから読んだ値をstdoutのJSONに含め、stderrへ別markerを出す。
+指示にchallengeの答えを入れず、doneのsummaryと実ファイル・実プロセス結果を照合する。追加最大2送信。
+コマンドは通信も追加書き込みもしないが、shell権限そのものはroot内へ隔離されないため、実行直前に明示確認する。
+回答前にshell grant・追加送信は行わない。通常版を停止せず、pushしない。

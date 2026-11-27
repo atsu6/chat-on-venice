@@ -3526,3 +3526,37 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 読む・探すと新規チャット開始の受け入れは完了。次は合成フォルダーへのpatch / exec、その後stdin / Stop。
   現在の9送信枠は消費済みなので、追加送信とwrite / shellの独立した承認範囲を示してから実測する。
   attestation / 認証再現・Desktop・pushへは広げない。
+
+
+## 2026-11-27 — 実モデルのapply_patchが書き込み単独許可で完走
+
+### 分かったこと
+
+- 利用者が、合成フォルダーでのwrite / exec実測・通常版を維持・pushなしを明示した。
+  作業をwriteだけ / shellだけの2runへ分け、それぞれmaxSteps=2・maxSends=2、合計最大4送信とした。
+  ソースは`fef9da57`。製品コード・既存テストは変更していない。
+- 実パネルでworker=`document-loading-3`・agent=`external-json-1`を確認した。
+  通常ページで取得した最新HTTP 200のモデル選択肢・カタログからGLM 5.3 FlashのusesCredits=false / active=trueを照合した。
+  初期ページ読込のNetworkにはtruncated=trueがあったため、実run開始時に観測区間を切り直した。
+- 新規の合成rootは事前にchallenge.txtだけを置き、patch-result.txtが無いことを記録した。
+  実承認UI・ネイティブpickerでそのrootだけを選び、write ON / shell OFFでこのrunだけを許可した。
+  固定patchの適用前diffがパネルに表示され、core/apply_patch → doneが2送信・HTTP 200で完走した。JSON再試行0。
+- 実台帳はapply_patch1件・completed、canonical tool_callも1件・host_admitted / outcome=ok。
+  patch引数・callId・所有document・保存grantを照合した。patch-result.txtは正確に`patched=ok\n`、challenge.txtは変更なし。
+  canonical履歴はstarted → completed、summaryは`PATCH_APPLIED`。開始から完了まで4,810msだった。
+- Stop後にパネルの失効済みと保存grantのactive=falseを確認した。write=true / shell=falseの独立状態も実storeで照合した。
+  実run区間のNetworkはtruncated=false / hasMore=false。新規chatは今回1件、追加2送信で従来9回から累計11回。
+  write課題は1試行中1完走。これを自由課題や長時間プロセスの成功率には広げない。
+- 証拠はGit除外の`outputs/venice-mvp/write-exec-20261127-147df9e76f/`。
+  authorization / preflight / write-observed / write-store-evidenceを保存し、`verify-write.cjs`で実store・実ファイル・履歴・権限・送信数を再照合した。
+  全assertとwrite-result.json保存の後にPASSを出し、accepted=true・終了コード0。再照合でモデル送信・ツール実行は行わない。
+- 通常版PID54151 / 8765と開発版PID54637 / 8766の起動を維持した。再起動・push・PR操作はしていない。
+  製品コード無変更のため、既存のCJS129件・対象Vitest434件・local-read5件・typecheck / buildの証拠を再利用し、全体テストを重ねていない。
+
+### 不明なこと / 次に確認したいこと
+
+- 次のshell-only runは未実施。固定Nodeコマンド1回が作成ファイルを検査し、合成challengeをstdoutへ、別の合成markerをstderrへ出す。
+  モデルのdoneは指示に含めていないchallengeの一致で判定する。write OFF / shell ON・同じchat・追加最大2送信とする。
+- shell許可はフォルダー内の隔離ではなく、利用者権限で外部ファイル・ネットワークにもアクセス可能になる。
+  今回は通信・追加書き込みのない固定コマンドだけを予定し、実行直前の明示確認を求めた。回答前にshell grantやモデル送信を始めない。
+  stdin / 長時間プロセスのStop、Desktop、認証 / attestation、pushは今回ここまでの実測に含まない。
