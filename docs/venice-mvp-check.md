@@ -251,10 +251,26 @@ volta run --node 22.23.5 node outputs/venice-mvp/write-exec-20261127-147df9e76f/
 
 全assert・結果保存の後にPASS、accepted=true・終了コード0。
 
-### shell-only: 実行直前の確認待ち
+### shell-only: 機能受け入れ成功、HTTP記録は不足
 
-同じchatでwrite OFF / shell ON、固定Node22コマンドを1回だけ実行する予定。
-patch-result.txtを検査し、challenge.txtから読んだ値をstdoutのJSONに含め、stderrへ別markerを出す。
-指示にchallengeの答えを入れず、doneのsummaryと実ファイル・実プロセス結果を照合する。追加最大2送信。
-コマンドは通信も追加書き込みもしないが、shell権限そのものはroot内へ隔離されないため、実行直前に明示確認する。
-回答前にshell grant・追加送信は行わない。通常版を停止せず、pushしない。
+shell権限の範囲を説明した確認への継続指示を受け、同じchatで実承認UI・pickerから同じrootを許可した。write OFF / shell ON。
+固定Node22コマンド1回がpatch-result.txtを検査し、challenge.txtの値をstdoutのJSONへ、別markerをstderrへ出した。
+通信・追加書き込みはない。モデルの指示にchallengeの答えを含めず、doneとの一致を実store・ファイルで確認した。
+
+- exec台帳・canonicalは各1件、引数完全一致・host_admitted / outcome=ok。exitCode=0 / running=false。
+- stdout / stderrは原本期待値と完全一致し、パネルでも分離表示。ファイル2個とも変更なし。
+- 履歴started → completed、4,828ms。完了後Stopで失効済み・grantのactive=false。
+- execのモデル応答2件とmaxSends=2の完走を照合。今回4/4回、過去分を含め累計論理送信13回・chat累計5件。
+- 継続ターンでNetwork.enableを再発行せず、execのCDPイベントは空。POST ID / statusは未採取で、上の2回は独立したHTTP件数ではない。
+  終了処理の観測もtruncated=trueで、Stop後のPOST総数は断定しない。この不足を隠すための再送はしない。
+- 診断OFFのrecording=falseを確認し、専用タブを閉じた。通常版・開発版は維持、pushなし。
+
+証拠は同ディレクトリのexec-observed.json / exec-store-evidence.json / exec-result.json。
+次のコマンドは送信・ツール再実行なしで実storeとファイルを照合する。
+
+```sh
+volta run --node 22.23.5 node outputs/venice-mvp/write-exec-20261127-147df9e76f/verify-exec.cjs
+```
+
+全assert・結果保存の後に機能PASS。functionalAccepted=true / httpCaptureComplete=false、終了コード0。
+次の実測では、継続ターンごとにNetwork.enable / Page.enableを行い、既知の通常ページ応答を観測してから実行区間のcursorを切る。

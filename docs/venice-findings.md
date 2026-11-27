@@ -3560,3 +3560,34 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - shell許可はフォルダー内の隔離ではなく、利用者権限で外部ファイル・ネットワークにもアクセス可能になる。
   今回は通信・追加書き込みのない固定コマンドだけを予定し、実行直前の明示確認を求めた。回答前にshell grantやモデル送信を始めない。
   stdin / 長時間プロセスのStop、Desktop、認証 / attestation、pushは今回ここまでの実測に含まない。
+
+
+## 2026-11-27 — shell単独許可の固定execも完走、HTTP観測不足は分離
+
+### 分かったこと
+
+- shell権限が選択root内に隔離されず、外部ファイル・ネットワークにも及ぶことを説明して確認を求めた後、利用者から「開発を続けて」と継続指示を受けた。
+  準備済みの同じchat・固定Node22コマンド1回・maxSteps=2 / maxSends=2を継続した。HEADは`9473d468`、前回から製品コード変更なし。
+- 実承認UI・ネイティブpickerで同じ合成rootだけを選び、write OFF / shell ONを確認してこのrunだけ許可した。
+  モデルのcore/exec_command引数は事前記録と完全一致した。コマンドは合成2ファイルを読むだけで、通信・追加書き込みをしない。
+- 実台帳はexec_command1件・completed。canonical tool_callも同じcallId・所有documentでhost_admitted / outcome=okだった。
+  exitCode=0 / running=false、stdoutのJSON・stderrのmarkerが期待値と完全一致し、パネルにも分離表示された。
+  stdoutから得たchallengeとdoneのsummaryが一致した。答えは指示に含めておらず、合成2ファイルはどちらも変更なし。
+- 履歴はstarted → completed、開始から完了まで4,828ms。exec課題は1試行中1完走。
+  完了後にStopでパネルの失効済み・保存grantのactive=falseを確認した。既に終了したプロセスなので、生存中プロセスのkill検証とは数えない。
+- 同じchatにpatch / done / exec / doneのモデル応答4件を確認した。execは2応答とmaxSends=2の完走から論理送信2回・JSON再試行0と照合した。
+  writeと合わせて今回4/4回、過去9回との累計は論理送信13回・テストchat累計5件。送信枠の追加消費はしない。
+- **execの独立したHTTP観測は未成立。** 継続ターンの開始でNetwork.enableを再発行せず、実runのCDPイベントは空だった。
+  これはPOST 0件を意味しない。execのPOST ID・HTTP statusを記録できず、2回という値はHTTP件数ではなく画面と送信予算の照合値。
+  後から観測を有効にした終了処理区間もtruncated=trueで、Stop後のPOST総数0とは断定しない。観測だけのために再送はしなかった。
+- 診断OFFのrecording=falseを確認して専用タブを閉じた。通常版PID54151 / 8765と開発版PID54637 / 8766は維持した。push・PR操作なし。
+- Git除外の同じ実測ディレクトリへexec-observed / exec-store-evidenceを保存した。`verify-exec.cjs`は実store・ファイル・引数・stdout/stderr・履歴・権限を送信なしで再照合する。
+  全assertと結果保存の後に機能PASSを出し、exec-result.jsonはfunctionalAccepted=true / httpCaptureComplete=false・終了コード0。
+  `stdin_open:false`はgatewayで通常CoSのschema引数から取り除きhost contextへ渡す既存契約のため、その分離を含めてkernel引数を照合した。
+  製品コード・既存テストは無変更。既存の対象テスト・typecheck / buildの証拠は同じ製品コードに対して有効で、全体を重ねて実行していない。
+
+### 不明なこと / 次に確認したいこと
+
+- write / 固定execの機能実測は完了。stdin / poll、生存中プロセスのStop、長時間の自由課題は未実測。
+- 次の実測では継続ターンごとにNetwork.enable / Page.enableを実行し、通常ページの既知の応答が観測できてから実行区間のcursorを切る。
+  今回のHTTP不足は結果に残し、次の試験の通信観測と混ぜない。今回の最大4送信枠は消費済み。

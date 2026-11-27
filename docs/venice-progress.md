@@ -9,13 +9,14 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-27
 
-**読む・探すの実測に加え、新規チャットのread → doneも2送信で完走。初回URLと続くURLなしloadingの誤失効について、実機受け入れを完了した。合成rootへのapply_patch → doneも書き込み単独許可・2送信で完走。次は独立したshell許可で固定コマンドを実測する。**
+**read / find、新規チャット開始、合成rootへのpatchと固定execまで実モデル経由で完走。次はstdin / pollと生存中プロセスのStop。execのHTTP記録不足は機能成功と分けて残す。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
 - 検証の範囲: 実Veniceモデル経由のreadは先行E2Eで1回成功済み。
   write / exec / stdinは実ファイル・実プロセス・認証HTTPと合成モデルで確認済み。
-  実モデルのapply_patchは新規合成rootへ1件作成し、内容一致・完了履歴・Stop失効まで成功した（1試行中1完走）。exec / stdinの実モデル受け入れは未完了。
+  実モデルのapply_patchは新規合成rootへ1件作成し、固定execは内容検査・stdout/stderr分離・答え一致まで成功した（各1試行中1完走）。
+  両runとも完了履歴・Stop失効を確認。execのHTTP ID / statusは未採取、stdinと生存中プロセスのStopは未実測。
   read / findは実モデルで各1回を連ね、正解一致まで確認した（read/find試行2件中1件成功）。
   別枠の新規chat read/done試験は3件中、今回1件が完走・以前2件は失効停止。今回の実read1件・正解一致を実台帳とcanonical履歴で確認した。
 - 最新の全体検証（2026-11-27 / `cd966778`）: Vitest **13,001 passed / 0 failed / 218 skipped**、
@@ -71,20 +72,23 @@ Stopで失効済み・grantのactive=falseを確認し、完了履歴は保持�
 過去の失敗と同じチャットでの再開成功はそのまま残し、今回の新規開始の成功と区別する。
 読む・探すと新規開始の実機受け入れは完了。次は合成フォルダーのpatch / exec、その後stdin / Stopを別の送信・権限枠で確認する。
 
-### 追加実測 — apply_patch完了、固定exec準備済み
+### 追加実測 — apply_patch / 固定execの機能確認完了
 
 利用者のwrite / exec実測指示により、権限を混ぜず各最大2送信・合計最大4送信とした。
 新規chat1件・write ON / shell OFFでapply_patch → doneが2送信で完走し、作成ファイルの完全一致を実台帳・canonical履歴と照合した。
 適用前diff表示、challenge原本の非変更、Stop失効も確認。受け入れはaccepted=true・終了コード0、開始から完了まで4,810ms。
-従来9回から累計11回（今回2/4回）。証拠と送信なし再照合は`venice-mvp-check.md`の追加実測節。
-次のshell-only runは未送信。固定コマンド1回・同じchat・最大2送信を準備し、フォルダー外にも及ぶshell権限について実行直前の確認を求めた。
-通常版・開発版は起動を維持し、pushなし。
+続いて範囲説明後の継続指示を受け、同じchat・write OFF / shell ONで固定exec → doneも完走した。
+実台帳とcanonicalのexecは1件・引数完全一致・exitCode=0 / running=false。stdout / stderr分離、指示に無いchallengeとsummaryの一致、合成2ファイルの非変更を確認した。
+開始から完了まで4,828ms。Stop失効・診断OFF・専用タブ閉鎖を確認した。
+モデル応答2件と送信予算2回から、execは論理送信2回・今回4/4回・累計13回。execの独立したHTTP記録は空で、POST ID / statusは未採取。
+終了処理のHTTP観測も欠落があり、Stop後のPOST総数0とは断定しない。機能受け入れと通信記録の不足を分ける。
+証拠と送信なし再照合は`venice-mvp-check.md`の追加実測節。通常版・開発版は起動を維持し、pushなし。
 
 Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確認する。
-今回のread / find実測以外への送信・write / shellの権限拡大は、別途利用者の承認を得て行う。
+今回のwrite / execの最大4送信枠は消費済み。次の実測の送信上限と対象を切り分け、write / shellは各runの必要範囲だけを許可する。
 
 1. 完了: 読む・探す。read / findの結果に基づいて回答する。
-2. 一部完了: 合成rootへのpatch作成と原本一致は実測済み。次に独立したshell許可で固定execを実測する。
+2. 完了: 合成rootへのpatch作成と、独立したshell許可の固定execによる検査・結果返却を実測した。
 3. 継続・停止する: 長いexecをpoll / stdinで続行し、Stopでそのrunだけを終了する。
 
 試行数・成功数・失敗した段階・復旧可否を記録する。合成テストの件数とは別に集計する。
