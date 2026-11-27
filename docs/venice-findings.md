@@ -3236,3 +3236,36 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 利用者に開発版カードだけを再読み込みしてもらい、新しい診断が稼働した状態で要求を1回観測する。
   これは同じ不明なエラーでの盲目的な再試行ではなく、専用URLと候補portの失敗理由を得るための反映作業。
   通常版は維持する。承認済みのread / findだけ、最大6送信・write / shell OFF・pushなしを継続する。
+
+
+## 2026-11-27 — 通常版併存の接続成功と、新規chatの誤失効を修正
+
+### 分かったこと
+
+- 利用者の開発拡張再読み込み後、通常版PID54151 / 8765を維持したまま、開発版PID54637 / 8766の実承認UIへ到達した。
+  登録元の照合に加え、専用アプリへ届くことを確認できた。接続不能は解消した。
+- 最初の承認待ちは時間切れだったが送信は0回。再要求の実pickerで専用rootを選び、write / shellがOFFであることを確認して許可した。
+  新規チャットへの送信は1回、HTTP 200。Networkは欠落・未取得ページなし。モデルはcore/readを正しく選択した。
+- 新規chatは最初の送信で`/chat/agent`から`/chat/agent/<id>`へ同じ画面内で変わる。
+  lifecycleがURL変更を一律にrevokeするため、この初回確定でgrantを失効させていた。
+  runのcanonical記録はstartedの後すぐstoppedで、tool台帳は未作成。履歴報告拒否が`VENICE_HISTORY_SAVE_FAILED`として見えた。
+  ディスクの履歴保存不良が証明されたわけではない。
+- その場でパネルStopを実行し、失効済み表示とappのactive=falseを照合した。実モデル試行1件・成功0件、ツール実行0件。
+  失敗段階は初回chatのgrant維持。停止後の追加送信はない。証拠はGit除外の`attempt-03-20261127.json`と当該runtimeのcanonical記録。
+- backgroundの同じgrant bindingへChrome由来の開始URLを保持し、承認後の空chat→最初のchat IDだけを維持する修正を行った。
+  別chatへの次の移動、loading、他origin、開始URL不明、別documentは維持対象にしない。
+  app側のtab/document所有者照合やread / write / shellの権限は変更していない。これは§11の初回chat確定の扱いの補正として記録した。
+- 追加5件で初回確定の維持・履歴owner、別chatの失効、loading、他origin/旧binding、新documentの継承拒否を検査した。
+  通常CJS経路は105 passed / 0 failed / 0 skipped、対象Vitestは5ファイル433 passed / 0 failed、typecheck・build・JS構文検査も成功。
+  既存テストの削除・skip・assert・timeout変更はない。今回の変更で全体を重ねて実行していない。
+
+### 不明なこと
+
+- 修正版workerによる実モデルのread / find完走は未確認。合成の回帰検査を実測成功へ読み替えない。
+- その後のwrite / exec / stdin実測は、今回のread / find承認に含めない。
+
+### 次に確認したいこと
+
+- 再開時は同じテストチャットと合成2ファイルだけを使い、元の承認の残り5送信以内に制限する。
+  maxSteps=3の自動再試行上限は最悪6送信なので、現状のまま再実行せず残予算に収める。
+  失敗時停止は維持する。通常版は起動したまま、pushはしない。

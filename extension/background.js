@@ -5794,14 +5794,32 @@ async function revokeVeniceGrant(tabId, documentId = null) {
   if (!reply.ok) throw new Error('runの失効を確認できませんでした。');
   return Boolean(reply.data?.revoked);
 }
+// The first UI send assigns an id to the empty agent chat without replacing its document.
+// Keep only that one transition; reloads, other chats and new documents still lose the grant.
+async function updateVeniceGrantLocation(tabId, change) {
+  if (change.status === 'loading') return revokeVeniceGrant(tabId);
+  if (!change.url) return;
+  const retained = await serializeTab(tabId, async () => {
+    await load();
+    const key = `cosVeniceGrant:${tabId}`, binding = (await chrome.storage.session.get(key))[key];
+    if (!binding || binding.cancelled) return true;
+    if (binding.tabUrl === change.url) return true;
+    if (!binding.runId || !binding.tabUrl) return false;
+    const before = new URL(binding.tabUrl), after = new URL(change.url);
+    if (before.origin !== 'https://venice.ai' || after.origin !== before.origin ||
+        before.pathname.replace(/\/$/, '') !== '/chat/agent' ||
+        !/^\/chat\/agent\/[^/]+$/.test(after.pathname)) return false;
+    await chrome.storage.session.set({[key]: {...binding, tabUrl: after.href}});
+    return true;
+  });
+  if (!retained) return revokeVeniceGrant(tabId);
+}
 // Bootstrap follows the ChatGPT listeners; standalone bridge use shares the same registration.
 let veniceGrantLifecycleStarted = false;
 function startVeniceGrantLifecycle() {
   if (veniceGrantLifecycleStarted) return;
   veniceGrantLifecycleStarted = true;
-  chrome.tabs.onUpdated.addListener((id, change) => {
-    if (change.status === 'loading' || change.url) void revokeVeniceGrant(id).catch(() => {});
-  });
+  chrome.tabs.onUpdated.addListener((id, change) => updateVeniceGrantLocation(id, change).catch(() => {}));
   chrome.tabs.onRemoved.addListener(id => { void revokeVeniceGrant(id).catch(() => {}); });
 }
 
@@ -5841,7 +5859,7 @@ async function handleVeniceBridge(message, sender) {
     if (message.op === 'requestGrant') {
       await revokeVeniceGrant(sender.tab.id, sender.documentId);
       const requestId = message.id;
-      await serializeTab(sender.tab.id, () => chrome.storage.session.set({[bindingKey]: {documentId: sender.documentId, requestId, cancelled: false}}));
+      await serializeTab(sender.tab.id, () => chrome.storage.session.set({[bindingKey]: {documentId: sender.documentId, tabUrl: brain.url, requestId, cancelled: false}}));
       const reply = await call('/venice/grant/request', {method: 'POST', timeoutMs: 125_000, body: JSON.stringify({
         sender: source, tabUrl: sender.url, requestId, tools: ['core/read', 'core/find'],
         instructionSummary: String(message.args?.instructionSummary ?? '').slice(0, 1000),

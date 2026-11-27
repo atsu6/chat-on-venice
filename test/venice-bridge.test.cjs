@@ -248,3 +248,72 @@ test('runTask opens a work tab, reads its DOM and feeds the results back to the 
   assert.ok(h.prompts[0].includes('作業用タブ'));
   assert.equal(h.tabs.get(1).url, senderFor(1).url);
 });
+
+
+// Exercise the shipped grant lifecycle, not a model of the URL decision.
+async function draftGrant(t) {
+  const url = 'https://venice.ai/chat/agent', requests = [];
+  const h = worker(t, {tabs: new Map([[1, {id: 1, url, status: 'complete'}]]),
+    localTransport: async (path, init) => {
+      requests.push({path, body: JSON.parse(init.body)});
+      return path === '/venice/grant/request'
+        ? {ok: true, data: {runId: '11111111-1111-4111-8111-111111111111'}}
+        : {ok: true, data: {revoked: true}};
+    }});
+  const sender = {...senderFor(1), url};
+  assert.equal((await h.request('requestGrant', {}, sender)).ok, true);
+  const update = async change => {
+    if (change.url) h.tabs.get(1).url = change.url;
+    await Promise.all([...h.updates].map(fn => fn(1, change)));
+  };
+  return {...h, sender, update, requests, binding: () => h.store['cosVeniceGrant:1']};
+}
+
+test('the first same-document chat id preserves the approved run and history owner', async t => {
+  const h = await draftGrant(t);
+  const before = clone(h.binding());
+  const url = 'https://venice.ai/chat/agent/created-chat';
+  await h.update({url});
+  assert.deepEqual(clone(h.binding()), {...before, tabUrl: url});
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 0);
+  assert.equal((await h.request('runEvent', {event: {type: 'failed', reason: 'synthetic'}}, {...h.sender, url})).ok, true);
+  assert.equal(h.historyRequests[0].runId, before.runId);
+});
+
+test('a subsequent different chat still revokes the run in the same document', async t => {
+  const h = await draftGrant(t);
+  await h.update({url: 'https://venice.ai/chat/agent/created-chat'});
+  await h.update({url: 'https://venice.ai/chat/agent/another-chat'});
+  assert.equal(h.binding().cancelled, true);
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
+});
+
+test('loading revokes even when its URL resembles first-chat creation', async t => {
+  const h = await draftGrant(t);
+  await h.update({status: 'loading', url: 'https://venice.ai/chat/agent/created-chat'});
+  assert.equal(h.binding().cancelled, true);
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
+});
+
+test('a foreign URL or a legacy binding without a known start URL never gets the exception', async t => {
+  for (const legacy of [false, true]) {
+    const h = await draftGrant(t);
+    if (legacy) delete h.binding().tabUrl;
+    await h.update({url: legacy ? 'https://venice.ai/chat/agent/created-chat' : 'https://other.test/chat/agent/created-chat'});
+    assert.equal(h.binding().cancelled, true);
+    assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
+  }
+});
+
+test('a new document cannot inherit a run retained during first-chat creation', async t => {
+  const h = await draftGrant(t);
+  const url = 'https://venice.ai/chat/agent/created-chat';
+  await h.update({url});
+  const next = {...h.sender, url, documentId: 'new-document'};
+  assert.equal((await h.request('localDocument', {}, next)).ok, true);
+  assert.equal(h.binding().cancelled, true);
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
+  const tool = await h.request('localTool', {surface: 'core', tool: 'read', args: {}}, next);
+  assert.equal(tool.ok, false);
+  assert.match(tool.error, /grant/);
+});

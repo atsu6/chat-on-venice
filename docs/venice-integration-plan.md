@@ -509,8 +509,10 @@ unknownは停止理由として返し、新しいcall IDを作ってやり直さ
 - app発行のgrantを `state/venice-grants.json` に永続化してからrunIdを返す。
   このファイルは保存記録であり、再起動時に実行権限として復元しない。app終了時は全grantを失効し、保存をdrainする。
 - パネル停止は `/venice/grant/revoke` で同じ認証済みbrowser/tab/documentのgrantと保留要求を失効する。
-  MV3のsession storageにdocument bindingを保持し、loading/URL変更/タブ閉鎖でも失効を通知する。
-  新documentの起動通知 `/venice/grant/document` も旧documentのgrantを失効させる。
+  MV3のsession storageにdocument bindingとChrome由来の開始URLを保持し、loading/別chatへのURL変更/タブ閉鎖で失効を通知する。
+  例外は、承認済みrunの空の`/chat/agent`が最初の送信で`/chat/agent/<id>`になる初回確定だけ。
+  同じbindingのURLを更新し、次の別chat遷移では失効させる。承認前・開始URL不明・他originにはこの例外を適用しない。
+  新documentの起動通知 `/venice/grant/document` も旧documentのgrantを失効させ、別documentがrunを引き継ぐことはない。
   grantを待つHTTPはtab操作queueを占有せず、Stopが承認待ちの後ろで詰まらない。
 - 保存済みcall結果の同一所有者による再取得は従来契約どおり。失効後に同じrunIdで新しいcallIdを送ると `RUN_REVOKED`。
   readの承認UIは日本語の指定文言を使用する。既定ではshell・書込・Desktopの権限を含まない。独立したwriteの追加同意は§12。
