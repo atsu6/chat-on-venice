@@ -251,11 +251,11 @@ test('diagnostic URL mode displays worker telemetry without a model send or gran
   const h = agentHarness(t);
   h.brain.history.replaceState({}, '', '?cos_venice_diagnostics=1');
   const panel = mount(h);
-  await settled(() => panel.get('message').textContent.includes('initial-chat-document-2'));
+  await settled(() => panel.get('message').textContent.includes('document-loading-3'));
   assert.equal(h.prompts.length, 0);
   assert.equal(h.runtimeMessages.filter(row => row.op === 'localIdentity').length, 1);
   assert.equal(h.runtimeMessages.some(row => row.op === 'requestGrant'), false);
-  assert.equal(JSON.parse(panel.get('message').textContent).workerRevision, 'initial-chat-document-2');
+  assert.equal(JSON.parse(panel.get('message').textContent).workerRevision, 'document-loading-3');
   assert.equal(JSON.parse(panel.get('message').textContent).agentProtocolRevision, 'external-json-1');
 });
 

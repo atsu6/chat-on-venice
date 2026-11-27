@@ -5796,7 +5796,7 @@ async function revokeVeniceGrant(tabId, documentId = null, requestId = null) {
   return Boolean(reply.data?.revoked);
 }
 // Opt-in, one-tab diagnostics only; never an authority or a persistent browser history.
-const VENICE_GRANT_LIFECYCLE_REVISION = 'initial-chat-document-2';
+const VENICE_GRANT_LIFECYCLE_REVISION = 'document-loading-3';
 let veniceNavigationDiagnostics = null;
 function recordVeniceNavigation(tabId, change, tab, decision) {
   if (veniceNavigationDiagnostics?.tabId !== tabId || (!change.status && !change.url)) return;
@@ -5839,8 +5839,11 @@ async function updateVeniceGrantLocation(tabId, change, tab) {
   await load();
   const key = `cosVeniceGrant:${tabId}`, observed = (await chrome.storage.session.get(key))[key];
   if (!observed || observed.cancelled) { record('ignore-no-live-binding'); return; }
+  // Status-only loading also follows the initial id. Read Chrome's actual tab URL,
+  // then require the same document proof; a missing change.url is not a reload.
+  const url = change.url ?? tab?.url;
   // Do not hold the tab queue while Chrome proves identity: Stop must still win.
-  const sameDocument = change.status === 'loading' && await proveVeniceDocumentLocation(tabId, observed, change.url, tab);
+  const sameDocument = change.status === 'loading' && await proveVeniceDocumentLocation(tabId, observed, url, tab);
   const retained = await serializeTab(tabId, async () => {
     const binding = (await chrome.storage.session.get(key))[key];
     if (!binding || binding.cancelled || binding.documentId !== observed.documentId ||
@@ -5848,10 +5851,10 @@ async function updateVeniceGrantLocation(tabId, change, tab) {
       record('ignore-replaced-binding'); return true;
     }
     if (change.status === 'loading' && !sameDocument) { record('revoke-loading'); return false; }
-    if (binding.tabUrl === change.url) { record('retain-same-url'); return true; }
+    if (binding.tabUrl === url) { record(change.url ? 'retain-same-url' : 'retain-proven-document'); return true; }
     if (!binding.runId || !binding.tabUrl) { record('revoke-unbound-url'); return false; }
-    if (!isInitialVeniceChatLocation(binding.tabUrl, change.url)) { record('revoke-other-url'); return false; }
-    await chrome.storage.session.set({[key]: {...binding, tabUrl: change.url}});
+    if (!isInitialVeniceChatLocation(binding.tabUrl, url)) { record('revoke-other-url'); return false; }
+    await chrome.storage.session.set({[key]: {...binding, tabUrl: url}});
     record('retain-initial-chat-id');
     return true;
   });
@@ -5879,6 +5882,11 @@ async function handleVeniceBridge(message, sender) {
   startVeniceGrantLifecycle();
   if (['localIdentity', 'setLocalRun', 'localTool', 'requestGrant', 'revokeLocal', 'localDocument', 'previewPatch', 'execOutput', 'runEvent'].includes(message.op)) {
     if (typeof sender.documentId !== 'string' || !sender.documentId) throw new Error('Venice document identity is missing');
+    // A dying document must be able to revoke its own run even during navigation.
+    if (message.op === 'revokeLocal') {
+      const revoked = await revokeVeniceGrant(sender.tab.id, sender.documentId);
+      return {ok: true, result: {revoked}};
+    }
     const brain = await chrome.tabs.get(sender.tab.id);
     if (!isVeniceBridgeUrl(brain.url) || brain.pendingUrl) throw new Error('Venice brain tab has navigated away');
     await load();
@@ -5905,10 +5913,6 @@ async function handleVeniceBridge(message, sender) {
       if (typeof message.args?.runId !== 'string') throw new Error('runId is required');
       await chrome.storage.session.set({[runKey]: message.args.runId});
       return {ok: true, result: {runId: message.args.runId}};
-    }
-    if (message.op === 'revokeLocal') {
-      const revoked = await revokeVeniceGrant(sender.tab.id, sender.documentId);
-      return {ok: true, result: {revoked}};
     }
     if (message.op === 'requestGrant') {
       await revokeVeniceGrant(sender.tab.id, sender.documentId);

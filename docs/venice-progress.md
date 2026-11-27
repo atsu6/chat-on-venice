@@ -16,11 +16,11 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 - 検証の範囲: 実Veniceモデル経由のreadは先行E2Eで1回成功済み。
   write / exec / stdinは実ファイル・実プロセス・認証HTTPと合成モデルで確認済み。
   read / findは実モデルで各1回を連ね、正解一致まで確認した（read/find試行2件中1件成功）。
-  別枠の新規chat read/done試験1件は再失効・read未実行で不合格。
+  別枠の新規chat read/done試験2件は再失効・read未実行で不合格。最新試験ではモデルのread JSON自体は正しかった。
 - 最新の全体検証（2026-11-27 / `cd966778`）: Vitest **13,001 passed / 0 failed / 218 skipped**、
   ファイル **539 passed / 0 failed / 20 skipped**。通知までの12,984件に接続分離15件・探索診断と実HTTP連結2件を追加した。
   先行した3失敗は、テストの判定を変えずrunnerの並列上限を直して解消した（`7aa17bcb`）。
-  通常経路のCJSは直後の外部プロトコル説明を含め**123 passed / 0 failed / 0 skipped**。対象Vitest24件・typecheck・buildも成功。既存local-read5件の互換検査も成功済み。
+  通常経路のCJSは最新候補を含め**129 passed / 0 failed / 0 skipped**。対象Vitest6ファイル434件・typecheck・buildも成功。既存local-read5件の互換検査も成功済み。
   通知は`848e554c`の接続に加え、判断の純関数・全ウィンドウのフォーカス判定・対象別5分抑制・失敗ログ・クリック順序を補強した。
   2026-11-26は通常パッケージでもバナー表示・OS実クリック・対象sessionと承認画面への復帰・フォーカスを確認。通知設定のOFF復元も利用者が確認した。
 
@@ -47,18 +47,22 @@ canonicalな台帳・session記録でread / find各1回成功、検索1件・2�
 完了後はStopを押し、パネルの失効済みとappのactive=falseを確認した。
 通常版と開発版は起動したまま。手順・証拠は`venice-mvp-check.md`。
 
-ソースの対象検証は433件、送信上限のCJS110件・対象i18n/拡張パッケージ17件、typecheck・buildが成功済み。
-初回の空chat→ID確定の修正候補は合成回帰で成功したが、その後の新規chat実機試験では再失効した。修正完了とは扱わない。
-利用者はもう1件の新規チャットとread → doneの2送信を追加許可した。モデルはreadなしの終了を返し、runは開始359ms後に停止していた。
-累計は2チャット・6/6送信。全runは3試行・1完走・2停止だが、read/find試験と初回URL試験は課題別に記録する。
-予算を使い切ったため実送信は保留。送信なしの診断でworker版`initial-chat-url-1`と、既存チャットへのhistoryApi遷移がloading+URLとして`revoke-loading`に入ることを確認した。
-これは現在の同種遷移の観測で、過去の失敗時のchangeInfoの直接記録ではない。
-Chrome由来のdocument IDとURLを照合する候補`initial-chat-document-2`を追加した。別chat・新document・未確認のloadingは失効する。
-追加7件を含むCJS121件と全体Vitest13,001件、既存local-read5件、typecheck・buildは成功した。
-修正候補の実モデル経由の受け入れと、モデルの外部実行プロトコル認識は未完了。既存チャットの成功を新規開始の成功へ数え替えない。
-利用者の継続指示を、直前に提示した追加2送信・新規chat1件の枠で受けた。旧6送信は消費済み、追加枠は未消費（累計上限8）。
-CONTRACTへ外部JSON実行であることを明記し、agent版も診断表示へ追加した。worker / agentの反映後にread → doneを実測する。
-実Chromeの事前確認ではworkerがまだ旧版、agent版も未表示だった。送信・grant要求を始めず診断OFFにし、開発拡張の手動再読み込み待ち。追加枠は未消費。
+初回URLの修正候補は一度の合成回帰だけでは解消せず、新規chatで失効を再現した。
+実Chrome診断でhistoryApiのloading+URLを特定し、Chrome由来document IDとURLの照合を追加した（`cd966778`）。
+外部JSON実行の説明も明記した（`a9dae156`）。旧6送信を消費後、利用者の継続指示を追加2送信・新規chat1件の枠で受けた。
+
+最新の実測では両版の反映と無料モデルを確認し、同じ合成root・write / shell OFFで実行した。
+モデルは1送信で正しいcore/read JSONを返し、初回IDのURLも一度は保持された。
+しかし43ms後のURLなしloadingで再失効した。read未実行、canonicalはstarted → stoppedのみで開始549ms後に停止。完走の受け入れは不合格。
+Stopの失効済み・grantのactive=false・診断OFFを確認し、専用タブを閉じた。証拠は`attempt-06-observed.json` / `attempt-06-result.json`。
+
+現行候補`document-loading-3`はURLなしloadingもChromeのtab URLと同一documentの証明で判定する。
+実離脱のpagehideで所有documentのrunだけを失効させ、別chat・別document・pending navigation・証明失敗の拒否を維持する。
+追加6件を含むCJS129件、対象Vitest434件、既存local-read5件、typecheck・buildが成功した。候補の実Chrome反映・新規chat完走は未確認。
+
+現在は3チャット・累計7/8送信。read/find課題は2試行中1完走、別枠の新規chat read/done課題は2試行とも不合格。
+残る1送信だけでは新規chatのread → doneを確認できず、新規chat1件の追加枠も使ったため、次の実モデル試験の範囲は別途確認する。
+既存チャットの成功を新規開始の成功へ数え替えず、patch / execの実測より先にこの入口を完了させる。
 
 Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確認する。
 今回のread / find実測以外への送信・write / shellの権限拡大は、別途利用者の承認を得て行う。

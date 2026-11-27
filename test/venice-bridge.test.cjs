@@ -324,7 +324,7 @@ test('navigation diagnostics are opt-in, bounded, query-free and separate from g
   const plainIdentity = (await h.request('localIdentity')).result;
   assert.deepEqual(clone(plainIdentity), {browserId: 'a'.repeat(32), tabId: 1, documentId: 'synthetic-document-1'});
   const initial = await h.request('localIdentity', {diagnostics: true});
-  assert.equal(initial.result.workerRevision, 'initial-chat-document-2');
+  assert.equal(initial.result.workerRevision, 'document-loading-3');
   assert.equal(initial.result.recording, true);
   assert.equal(initial.result.navigationDiagnostics, null);
   for (let i = 0; i < 20; i++) {
@@ -428,6 +428,8 @@ test('plain reload, pending navigation, unapproved and legacy bindings never get
     const h = await documentGrant(t);
     if (scenario === 'unapproved') delete h.binding().runId;
     if (scenario === 'legacy') delete h.binding().tabUrl;
+    // Real reload includes document departure; loading alone also follows SPA routing.
+    if (scenario === 'reload-no-url') await h.request('revokeLocal', {}, h.sender);
     await h.update(scenario === 'reload-no-url' ? {status: 'loading'} : {status: 'loading', url},
       scenario === 'pending' ? {pendingUrl: url} : {});
     assert.equal(h.binding().cancelled, true, scenario);
@@ -485,6 +487,101 @@ test('an old failed proof cannot cancel a newer approval in the same document', 
 test('malformed URLs revoke instead of leaving an active grant after a parser error', async t => {
   const h = await draftGrant(t);
   await h.update({url: 'not an absolute URL'});
+  assert.equal(h.binding().cancelled, true);
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
+});
+
+
+test('the live initial-id sequence retains a proven document through status-only loading', async t => {
+  const h = await documentGrant(t), before = clone(h.binding());
+  await h.request('localIdentity', {diagnostics: true}, h.sender);
+  const url = 'https://venice.ai/chat/agent/created-chat';
+  await h.update({status: 'complete'});
+  await h.update({status: 'loading', url});
+  await h.update({status: 'complete'});
+  await h.update({status: 'loading'});
+  assert.deepEqual(clone(h.binding()), {...before, tabUrl: url});
+  assert.equal(h.probes.length, 2);
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 0);
+  const diagnostic = await h.request('localIdentity', {diagnostics: false}, {...h.sender, url});
+  assert.deepEqual(clone(diagnostic.result.navigationDiagnostics.events.map(row => row.decision)),
+    ['ignore-no-url', 'retain-initial-chat-id', 'ignore-no-url', 'retain-proven-document']);
+  assert.equal(diagnostic.result.navigationDiagnostics.events[3].changedPath, null);
+  assert.equal((await h.request('runEvent', {event: {type: 'failed', reason: 'synthetic'}}, {...h.sender, url})).ok, true);
+  assert.equal(h.historyRequests[0].runId, before.runId);
+});
+
+test('status-only loading still revokes on a pending, replaced, missing or moved document', async t => {
+  const url = 'https://venice.ai/chat/agent/created-chat';
+  for (const scenario of ['pending', 'wrong-document', 'missing', 'wrong-location', 'different-chat']) {
+    const h = await documentGrant(t);
+    await h.update({status: 'loading', url});
+    h.chrome.scripting.executeScript = async injection => {
+      const rows = await h.prove(injection);
+      if (scenario === 'wrong-document') rows[0].documentId = 'replacement-document';
+      if (scenario === 'missing') return [];
+      if (scenario === 'wrong-location') rows[0].result = 'https://venice.ai/chat/agent';
+      return rows;
+    };
+    await h.update({status: 'loading'}, scenario === 'pending' ? {pendingUrl: url} :
+      scenario === 'different-chat' ? {url: 'https://venice.ai/chat/agent/another-chat'} : {});
+    assert.equal(h.binding().cancelled, true, scenario);
+    assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1, scenario);
+  }
+});
+
+test('pagehide sends an owned revoke even while the real document is navigating away', async t => {
+  const requests = [];
+  const h = agentHarness(t, {localTransport: async (path, init) => {
+    requests.push({path, body: JSON.parse(init.body)});
+    return path === '/venice/grant/request'
+      ? {ok: true, data: {runId: '11111111-1111-4111-8111-111111111111'}}
+      : {ok: true, data: {revoked: true}};
+  }});
+  await h.api.requestGrant('synthetic root only');
+  const binding = clone(h.store['cosVeniceGrant:1']);
+  h.tabs.get(1).pendingUrl = 'https://other.test/destination';
+  h.brain.dispatchEvent(new h.brain.Event('pagehide'));
+  await tick();
+  assert.equal(h.store['cosVeniceGrant:1'].cancelled, true);
+  const revokes = requests.filter(row => row.path.endsWith('/revoke'));
+  assert.equal(revokes.length, 1);
+  assert.deepEqual(revokes[0].body, {sender: {tabId: 1, documentId: binding.documentId}, runId: binding.runId});
+  assert.equal(h.runtimeMessages.filter(row => row.op === 'revokeLocal').length, 1);
+  assert.equal(h.prompts.length, 0);
+});
+
+test('a delayed old pagehide cannot revoke the replacement document approval', async t => {
+  const h = await documentGrant(t);
+  const next = {...h.sender, documentId: 'replacement-document'};
+  await h.request('localDocument', {}, next);
+  assert.equal((await h.send({type: 'cos-venice-bridge', id: 'replacement-approval', op: 'requestGrant', args: {}}, next)).ok, true);
+  const before = clone(h.binding()), revokes = h.requests.filter(row => row.path.endsWith('/revoke')).length;
+  const old = await h.request('revokeLocal', {}, h.sender);
+  assert.equal(old.result.revoked, false);
+  assert.deepEqual(clone(h.binding()), before);
+  assert.equal(h.binding().cancelled, false);
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, revokes);
+});
+
+test('MV3 restart retains the same document proof without restoring cancelled authority', async t => {
+  const h = await documentGrant(t), url = 'https://venice.ai/chat/agent/created-chat';
+  await h.update({status: 'loading', url});
+  const before = clone(h.binding());
+  const restarted = worker(t, {storage: h.store, tabs: h.tabs});
+  restarted.chrome.scripting.executeScript = h.prove;
+  await restarted.request('localIdentity', {}, {...h.sender, url});
+  await Promise.all([...restarted.updates].map(fn => fn(1, {status: 'loading'}, {...h.tabs.get(1)})));
+  assert.deepEqual(clone(h.binding()), before);
+  await restarted.request('revokeLocal', {}, {...h.sender, url});
+  await Promise.all([...restarted.updates].map(fn => fn(1, {status: 'loading'}, {...h.tabs.get(1)})));
+  assert.equal(h.binding().cancelled, true);
+});
+
+test('status-only loading without a Chrome tab snapshot remains unproved and revokes', async t => {
+  const h = await draftGrant(t);
+  await h.update({url: 'https://venice.ai/chat/agent/created-chat'});
+  await h.update({status: 'loading'});
   assert.equal(h.binding().cancelled, true);
   assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
 });

@@ -142,7 +142,7 @@ write / exec / stdinへの実送信は今回の範囲外として残す。通常
 開発拡張を反映した後、既存テストタブだけで行う。「実行」は押さず、grantも作らない。
 
 1. `https://venice.ai/chat/agent?cos_venice_diagnostics=1`を開く。空画面を開くだけで送信しない。
-2. パネルのメッセージ欄でworkerRevisionが検証対象の版（現行ソースは`initial-chat-document-2`）、agentProtocolRevision=`external-json-1`、recording=trueであることを確認する。版や表示がなければ未確認として止める。
+2. パネルのメッセージ欄でworkerRevisionが検証対象の版（現行ソースは`document-loading-3`）、agentProtocolRevision=`external-json-1`、recording=trueであることを確認する。版や表示がなければ未確認として止める。
 3. サイドバーから既存のテストチャットを開く。実際の対象URLはGit除外の`attempt-05-observed.json`のendUrlにある。新しい会話は送信して作らない。
 4. その同じテストURLに`?cos_venice_diagnostics=off`を付けて開く。
    workerRevision、直前16件までのstatus / changedPath / currentPath / pendingPath / decision、recording=falseを確認する。
@@ -178,7 +178,24 @@ loading+URLでも初回確定と同一URL通知だけを保持する。通常CoS
    doneだけの拒否回答や、grantの接続成功だけを受け入れ成功へ数えない。
 6. Stopで失効を確認し、診断OFFでイベントを回収して専用タブを閉じる。追加2送信に達したら、成否にかかわらず再送しない。
 
-この試験はまだ未実施。CONTRACTの外部実行説明は合成テストで確認済みだが、実モデルの認識改善は実測待ち。
+この試験の準備時点では未実施だった。反映後の実測結果は下の節を参照。
 
 送信前の実Chrome確認ではworker=`initial-chat-url-1`、agent版は未表示だったため、手順1で停止した。
 診断OFFを確認し、送信・grant要求なし。`attempt-06-preflight.json`へ保存し、開発拡張だけの手動再読み込み後に再開する。
+
+
+### 追加枠の実測: 1送信で再失敗
+
+両版（worker=`initial-chat-document-2`、agent=`external-json-1`）の反映と、最新カタログのGLM 5.3 FlashのusesCredits=false / active=trueを確認した。
+実pickerで同じrootを選び、write / shell OFF・maxSteps=2・maxSends=2で実行した。
+
+- モデルは1送信・HTTP 200で指定どおりcore/readのJSONを返した。JSON再試行は0。
+- 実runのrecord 4は初回IDを保持したが、43ms後のrecord 6はURLなしloadingで失効した。
+  canonicalはstarted → stoppedだけで開始549ms後に停止、tool台帳0・read未実行・完了なし。受け入れはFAIL。
+- Stopで失効済み、保存grantもactive=falseを確認。診断OFFのrecording=falseを回収し、専用タブを閉じた。
+  実行中の通信観測は欠落・未取得ページなし。Stop後の診断回収区間にはtruncated=trueがあり、そこは完全観測とはしない。
+- 累計7/8送信・3チャット。追加枠は1回残るが、既に新規chat1件を使っているため新しい試験へ勝手に転用しない。
+  証拠はGit除外の`attempt-06-observed.json`・`attempt-06-result.json`。不合格を合成テストの成功へ置き換えない。
+
+修正候補`document-loading-3`はURLなし通知にも同一documentの実URL照合を使い、実離脱はpagehideでも失効する。
+新document・別chat・pending navigation・証明不一致の拒否は維持する。候補の実Chrome反映と新規チャットでの完走は未確認。

@@ -3454,3 +3454,38 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
   証拠はGit除外の`attempt-06-preflight.json`。専用タブは手動の拡張再読み込み後の継続用に保持した。
 - Chromeの拡張管理画面への自動操作は利用できないため、利用者による開発拡張だけの再読み込みを待つ。
   通常版を終了したり、別の操作経路でこの制限を迂回したりしない。反映後は同じ追加2送信枠で再開する。
+
+
+## 2026-11-27 — 実runでURLなしloadingも観測し、document離脱と分離
+
+### 分かったこと
+
+- 継続指示後に専用タブを再読み込みすると、worker=`initial-chat-document-2`、agent=`external-json-1`を確認できた。
+  通常画面の最新HTTP 200カタログ2件でGLM 5.3 FlashのusesCredits=false / active=trueを照合し、Autoではなく明示選択した。
+- 実承認UIとpickerで同じ合成rootだけを選び、write / shell OFFを確認した。maxSteps=2・maxSends=2で新規チャット1件を実行した。
+  モデルは1送信・HTTP 200で正しいcore/read JSONを返した。JSON再試行0。外部実行の説明後にread要求が成立した観測であり、一般的な成功率には広げない。
+- 実runの診断record 4では`retain-initial-chat-id`を通り、その43ms後のrecord 6でchangedPath=nullのloadingが`revoke-loading`へ入った。
+  初回URLの例外は通っていたが、「URLなしloadingはreload」という残る仮定が反証された。
+  canonicalはstarted → stoppedだけ、開始549ms後に停止していた。tool台帳・canonical tool_call・completedはいずれも0。受け入れはFAIL。
+- Stopの失効済み、保存grantのactive=false、診断OFFのrecording=falseを確認し、専用タブを閉じた。
+  実行中のNetworkはtruncated=false / hasMore=falseで1POSTだった。Stop後の診断回収区間にはtruncated=trueがあり、そこは完全観測とはしない。
+  証拠と不合格判定はGit除外の`attempt-06-observed.json` / `attempt-06-result.json`。累計7/8送信・3チャット。
+- 新候補`document-loading-3`は、URLなしloadingでもChromeのtab URLと、所有documentを指定したInjectionResultを照合する。
+  保存済みURLだけで保持せず、Chrome側のdocument / frame / locationと、照合後のtab URL・pending navigationを検査する。
+  別chat・別document・pending navigation・証明不一致・不明なtabは引き続き失効する。
+- 実ページ離脱はISOLATEDのpagehideでもrevokeLocalを送る。離脱中のStop / pagehideを拒否しないよう、所有documentの失効だけはpending navigationの検査より前で受け付ける。
+  Chrome由来senderのorigin / frame / documentとbindingの一致は維持し、遅い旧documentの通知は新しい承認を取り消せない。
+  pagehide通知が届かない場合のpending / document不一致 / 新document通知による失効も残す。
+- 実測順序、URLなし通知での否認、実bridgeのpagehide、旧documentの遅延通知、MV3再起動、不明なtabを追加6件で検査した。
+  既存reloadケースには、実際の離脱に対応する失効通知を入力へ補った。失効・実行拒否のassertは同じままで、loading単独をreloadとみなすfixtureの仮定を訂正した。
+  他の既存変更はworker版の期待値3箇所のみ。テスト削除・skip追加・assert / timeoutの緩和はない。
+- Node 22.23.5でCJS129 passed / 0 failed / 0 skipped、既存local-read5件、対象Vitest6ファイル434 passed / 0 failed、typecheck・build・JS構文検査・diff checkが成功した。
+  追加テスト1件の初回失敗はVM配列のprototype差で、既存cloneヘルパーを通して厳密比較を維持して直した。ログは`status-only-loading-*.log`。
+  全体の直近結果は`cd966778`の13,001成功・失敗0・218skipで、今回の候補に対する全体再実行ではない。
+  通常版PID54151 / 8765と開発版PID54637 / 8766は維持し、公開pushは行っていない。
+
+### 不明なこと / 次に確認したいこと
+
+- 新候補のChrome反映と、新規chatでのread → done完走は未確認。実測で失敗した入口を完了扱いにしない。
+- 追加枠は1送信残るが新規chat1件を使っている。新しい2ステップ試験へ勝手に転用せず、次の範囲と上限を利用者へ示してから実送信する。
+  write / shellの実測、Desktop、認証 / attestation、pushには進めない。

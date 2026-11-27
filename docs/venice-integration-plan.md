@@ -531,10 +531,12 @@ query・hash・credential・指示・回答は記録しない。診断モード�
 - パネル停止は `/venice/grant/revoke` で同じ認証済みbrowser/tab/documentのgrantと保留要求を失効する。
   MV3のsession storageにdocument bindingとChrome由来の開始URLを保持し、未確認のloading・別chatへのURL変更・タブ閉鎖で失効を通知する。
   例外は、承認済みrunの空の`/chat/agent`が最初の送信で`/chat/agent/<id>`になる初回確定だけ。
-  ChromeはhistoryApiでもloading+URLを発火するため、その場合は既存scripting権限で承認時のdocument IDを指定し、
-  ISOLATEDで`location.href`だけを読む。ChromeのInjectionResultがframeId=0・同一documentId・変更先URLを返し、
-  イベント時と照合後のtab URLも一致しpendingUrlが無い場合だけ、初回確定または同じURLの重複通知を保持する。
-  URLなしのloading・証明失敗・新document・別chatは失効する。承認前・開始URL不明・他originにはこの例外を適用しない。
+  ChromeはhistoryApiでloading+URLに続けてURLなしのloadingも発火する。そのどちらも、既存scripting権限で承認時のdocument IDを指定し、
+  ISOLATEDで`location.href`だけを読む。変更URLが無い時はイベントに含まれるChromeのtab URLを照合対象に使い、保存済みURLだけで同一と判断しない。
+  ChromeのInjectionResultがframeId=0・同一documentId・対象URLを返し、イベント時と照合後のtab URLも一致しpendingUrlが無い場合だけ、
+  初回確定または同じdocument / URLを保持する。証明失敗・新document・別chatは失効する。承認前・開始URL不明・他originには例外を適用しない。
+  ISOLATEDのpagehideも同じdocumentのrunを失効させる。これは離脱中でも受け付け、遅延した旧documentから新documentの承認は取り消せない。
+  pagehideの通知が届かない場合もpending navigation・document不一致・新documentの起動通知を失効の根拠にする。
   照合中はtab queueを占有せず、Stopや新しい承認を優先し、古い照合結果でbindingを復活・失効させない。
   新documentの起動通知 `/venice/grant/document` も旧documentのgrantを失効させ、別documentがrunを引き継ぐことはない。
   grantを待つHTTPはtab操作queueを占有せず、Stopが承認待ちの後ろで詰まらない。
