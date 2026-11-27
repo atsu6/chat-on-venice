@@ -274,3 +274,38 @@ volta run --node 22.23.5 node outputs/venice-mvp/write-exec-20261127-147df9e76f/
 
 全assert・結果保存の後に機能PASS。functionalAccepted=true / httpCaptureComplete=false、終了コード0。
 次の実測では、継続ターンごとにNetwork.enable / Page.enableを行い、既知の通常ページ応答を観測してから実行区間のcursorを切る。
+
+
+## 2026-11-27: stdin / 空poll / 実行中Stop（4送信を明示承認）
+
+専用rootは`outputs/venice-mvp/stdin-stop-20261127-1087db218b/root`。
+利用者が今回だけ最大4送信とこのrunのshell実行を明示承認した。write OFF / shell ON、新規chat1件、maxSteps=4 / maxSends=4。
+
+1. 専用workerとchallenge.txtだけを準備し、指示にreceiptを入れない。workerは通信・書き込みなし、5分の安全終了付き。
+2. 継続ターンでもNetwork.enable / Page.enableを再実行。通常ページの既知のHTTP応答を確認し、無料GLM 5.3 Flashを照合した後、新しいcursorを切る。
+3. 実承認UI・ネイティブpickerで専用rootだけを許可する。debug grantで代用しない。
+4. exec(stdin_open=true) → 非空write_stdin → 空write_stdin → doneを実モデルへ依頼する。
+   processIdをそのまま引き継ぎ、1行入力は1回だけ。入力時にないreceiptが空pollで届くことを確認する。
+5. done後もrunning=trueのworkerについて、stdoutが示すOS PIDと実スクリプトをpsで確認する。managerのprocessIdをOS PIDとして扱わない。
+6. パネルのStopで失効を確認し、OS PIDの消滅とgrantのactive=falseを照合する。生存確認から終了確認までが安全終了時刻より前であることも確認する。
+7. HTTPを途中とStop後に回収し、cursorの連続性・欠落の有無・POST数・status・SSE終端を確認する。診断OFFで専用タブを閉じる。
+
+### 結果: 機能とHTTPは成功、最終回答形式は不合格
+
+- 実台帳・canonicalはexec1件 / 入力1件 / 空poll1件。引数一致・同じ所有者・host_admitted / outcome=ok。
+- ACKのinputCount=1と入力行が一致。入力時にないreceiptを空pollで取得し、stdout / stderrも分離表示された。ファイル2個は変更なし。
+- 全ツール応答はrunning=true / exitCode=null。done後の実OS生存を確認してからStopし、対象PID消滅・grant失効を確認した。
+- HTTP4件は全200・response.completed、実行〜Stop後の5観測区間に欠落なし。終了処理への移動前までの追加モデルPOST0。
+  初期ページ読込の欠落は別区間であり、実行区間のログに混ぜない。ログは認証情報を含まないmetadataだけを保存した。
+- doneのsummaryは値だけではなく説明文になった。正解を含んでいても完全一致条件は不合格とし、試行全体をPASSにしない。
+  開始からdoneまで9,307ms、今回4/4送信。過去分を含め累計17回（前回固定execの2回はHTTPではなく論理数）。通常版を維持、pushなし。
+
+証拠は同ディレクトリのauthorization.json、http-log.json、observed.json、store-evidence.json、process-before-stop.json、process-after-stop.json、result.json。
+checkout直下から、送信・プロセス実行なしで再照合できる。元のdev runtimeと合成rootが存在することが前提。
+
+```sh
+volta run --node 22.23.5 node outputs/venice-mvp/stdin-stop-20261127-1087db218b/verify-result.cjs
+```
+
+この試行の正しい結果は**非0終了**とaccepted=false / mechanicsAccepted=true / httpCaptureComplete=true / summaryExact=false。
+検証器は全照合と結果保存の後に判定を出す。最終回答の完全一致条件を緩めたり、4送信を超えて再試行したりしない。

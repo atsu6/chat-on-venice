@@ -3591,3 +3591,45 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - write / 固定execの機能実測は完了。stdin / poll、生存中プロセスのStop、長時間の自由課題は未実測。
 - 次の実測では継続ターンごとにNetwork.enable / Page.enableを実行し、通常ページの既知の応答が観測できてから実行区間のcursorを切る。
   今回のHTTP不足は結果に残し、次の試験の通信観測と混ぜない。今回の最大4送信枠は消費済み。
+
+
+## 2026-11-27 — stdin入力・空poll・生存プロセスStopとHTTPを実測
+
+### 分かったこと
+
+- 利用者は合成データのstdin / pollと実行中Stop、HTTPログ取得・通常版維持・pushなしを指示した。
+  exec → 入力 → 空poll → doneに最小4送信が必要なため確認し、「今回だけ最大4送信・このrunのshell実行を許可する」と明示承認を受けた。
+  新規chat1件・maxSteps=4 / maxSends=4。ソースは`50b1a500`で製品コード変更なし。
+- 専用rootの合成workerとchallenge.txtだけを準備し、Node 22.23.5でworkerの構文を確認した。正解receiptは指示に含めない。
+  workerはstdinを1行受けてACK、1.5秒後にreceiptを出し、その後も生存する。通信・ファイル書き込みはなく、5分後の安全終了を持つ。
+- 継続承認後にもNetwork.enable / Page.enableを実行し、通常ページのモデル一覧・選択肢のHTTP 200を観測した。
+  GLM 5.3 FlashのusesCredits=false / active=trueと選択表示、worker=`document-loading-3` / agent=`external-json-1`を確認した。
+  ページ初期読込のtruncated=trueは実行区間から分離し、新しいcursorを切ってから実行した。
+- 実承認UIとネイティブpickerで専用rootだけを選び、write OFF / shell ONでこのrunだけ許可した。
+  実台帳・canonicalはexec1件、非空stdin1件、空poll1件。全て引数一致・host_admitted / outcome=ok、同じrun / 所有documentだった。
+  managerのprocessIdとOS PIDは別の数値であり、stdin / pollは元のmanager ID、OS生存確認はworkerが出したOS PIDを使った。
+- execはstdin_open=trueでrunning=trueを返し、入力結果はinputCount=1と指定行の一致を示した。
+  入力時のstdoutにはまだreceiptがなく、後続の空pollで初めて正解receiptを取得した。3応答ともrunning=true / exitCode=null。
+  累積stdout / stderrはパネルにも分離表示され、合成2ファイルの内容は変化しなかった。
+- モデルのdone後も専用workerが開発アプリの子として生存していることをpsで確認し、パネルのStopを押した。
+  Stop後のpsは対象OS PIDなし、保存grantはactive=false、パネルは失効済み。5分の安全終了前だったため、既に終了したプロセスへのStopとは区別できた。
+  履歴はstarted → completedを保持した。done完了と残存プロセスの停止は別の事実であり、履歴をstoppedへ書き換えていない。
+- **今回のHTTP観測は成功。** 実行からStop後・診断OFFへの移動直前まで5区間を連続回収し、全区間truncated=false / hasMore=false。
+  inference POSTは4件、全てHTTP 200 / text/event-stream / loadingFinished / event: response.completedを確認した。JSON再試行0。
+  Stop後から終了処理開始までの観測では追加モデルPOST0。ヘッダ・cookie・トークン・無関係URLは保存していない。
+  前回の固定execのHTTP不足を過去へ遡って成功扱いにはしない。
+- **最終回答の形式は不合格。** 指示はsummaryをreceipt値だけとしたが、モデルは正しいreceiptを含む説明文を返した。
+  stdin / poll / Stopの機能成功と、値だけの指示遵守を分ける。判定を完全一致から包含へ緩めず、この試行の総合accepted=falseを維持した。
+  開始からモデルdoneまでは9,307ms、今回4/4送信で累計17回・テストchat累計6件。上限後の修正送信・再実行はしていない。
+- 証拠はGit除外の`outputs/venice-mvp/stdin-stop-20261127-1087db218b/`。
+  http-log / observed / store-evidence / process-before-stop / process-after-stopを保存した。
+  `verify-result.cjs`は送信なしで実store・実ファイル・実引数・累積出力・OS生存記録・HTTPログを照合する。
+  result.jsonはmechanicsAccepted=true / httpCaptureComplete=true / summaryExact=false / accepted=false、検証コマンドは非0終了。
+- 診断OFFのrecording=falseを確認して専用タブを閉じた。通常版PID54151 / 8765、開発版PID54637 / 8766は起動を維持した。
+  製品コード・既存テストの変更なし。対象テスト・typecheck / buildの既存証拠を再利用し、全体テストは重ねていない。push・PR操作もしていない。
+
+### 不明なこと / 次に確認したいこと
+
+- stdin / 空poll / 生存プロセスStopの小さな機能課題は1試行で成功したが、最終回答形式まで含む厳格な課題は1試行中0合格。
+  モデルの指示追従を機能成功に混ぜず、自由課題の成功率にも広げない。値のみの出力制約は今後の指示設計の課題として残す。
+- 長時間・複数プロセスの実モデル課題、Desktop AX / vision、Windows / Linuxの実機受け入れは未実施。今回の4送信枠は消費済み。

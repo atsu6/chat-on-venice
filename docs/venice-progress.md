@@ -9,14 +9,15 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-27
 
-**read / find、新規チャット開始、合成rootへのpatchと固定execまで実モデル経由で完走。次はstdin / pollと生存中プロセスのStop。execのHTTP記録不足は機能成功と分けて残す。**
+**stdin入力・空poll・生存プロセスのStopまで実測済み。今回のHTTP4件は全200、観測欠落なし。ただし最終回答の形式違反があり、厳格な試験判定は不合格。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
 - 検証の範囲: 実Veniceモデル経由のreadは先行E2Eで1回成功済み。
   write / exec / stdinは実ファイル・実プロセス・認証HTTPと合成モデルで確認済み。
   実モデルのapply_patchは新規合成rootへ1件作成し、固定execは内容検査・stdout/stderr分離・答え一致まで成功した（各1試行中1完走）。
-  両runとも完了履歴・Stop失効を確認。execのHTTP ID / statusは未採取、stdinと生存中プロセスのStopは未実測。
+  両runとも完了履歴・Stop失効を確認。前回固定execのHTTP ID / statusは未採取のまま保持する。
+  別のstdin / 空poll / 生存プロセスStop課題は実機成功。今回はHTTP4件全200・欠落なしだが、値だけの最終回答指定に違反し、総合判定は不合格。
   read / findは実モデルで各1回を連ね、正解一致まで確認した（read/find試行2件中1件成功）。
   別枠の新規chat read/done試験は3件中、今回1件が完走・以前2件は失効停止。今回の実read1件・正解一致を実台帳とcanonical履歴で確認した。
 - 最新の全体検証（2026-11-27 / `cd966778`）: Vitest **13,001 passed / 0 failed / 218 skipped**、
@@ -84,12 +85,22 @@ Stopで失効済み・grantのactive=falseを確認し、完了履歴は保持�
 終了処理のHTTP観測も欠落があり、Stop後のPOST総数0とは断定しない。機能受け入れと通信記録の不足を分ける。
 証拠と送信なし再照合は`venice-mvp-check.md`の追加実測節。通常版・開発版は起動を維持し、pushなし。
 
+### stdin / 空poll / 生存中Stop — 機能成功、厳格な回答形式は不合格
+
+今回だけ最大4送信・このrunのshell実行を利用者が明示承認した。新規chat1件・専用合成root・write OFF / shell ONで実測した。
+実台帳・canonicalのexec1件 / 入力1件 / 空poll1件が成功。1回の入力をACKし、空pollで遅延receiptを取得した。
+done後も実OSプロセスが生存していることを確認してからStopし、対象PIDの消滅とgrant失効を確認した。
+HTTPは4POST全200・response.completed、実行開始からStop後の5区間は欠落なし。開始からdoneまで9,307ms。
+一方、summaryはreceiptだけでなく説明文になったため、機能成功とは別に厳格な試行をaccepted=falseとして保存した。条件を緩めず、追加送信もしない。
+今回4/4回・累計17回、診断OFF・専用タブ閉鎖済み。通常版・開発版は維持、pushなし。
+証拠と送信なし再照合は`venice-mvp-check.md`のstdin / poll / Stop節。最終回答形式の指示追従は残課題。
+
 Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確認する。
-今回のwrite / execの最大4送信枠は消費済み。次の実測の送信上限と対象を切り分け、write / shellは各runの必要範囲だけを許可する。
+今回のstdin / poll / Stopの最大4送信枠は消費済み。後続試験の送信上限と対象を切り分け、write / shellは各runの必要範囲だけを許可する。
 
 1. 完了: 読む・探す。read / findの結果に基づいて回答する。
 2. 完了: 合成rootへのpatch作成と、独立したshell許可の固定execによる検査・結果返却を実測した。
-3. 継続・停止する: 長いexecをpoll / stdinで続行し、Stopでそのrunだけを終了する。
+3. 機能確認済み: 合成execへのstdin入力・空poll・生存中Stop。最終回答の値だけ指定は未達で、試行全体は不合格。
 
 試行数・成功数・失敗した段階・復旧可否を記録する。合成テストの件数とは別に集計する。
 この確認を挟む理由は、ツール単体の成功と、モデルが正しくツールを選んで作業を完遂することが別だから。
