@@ -3385,3 +3385,38 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 実際に動くworkerの版と、初回失効のChromeイベントは依然未観測。表示が空というだけで旧workerが原因と断定しない。
 - 利用者に開発拡張だけを再読み込みしてもらい、上の送信しない診断手順を実施する。
   取れたイベントと版を既存ライフサイクルへ突き合わせてから修正を選ぶ。許可範囲や6送信の上限は広げない。
+
+
+## 2026-11-27 — historyApiのloading誤判定を実測し、document照合へ修正
+
+### 分かったこと
+
+- 利用者が開発拡張を再読み込みした後、専用タブの空agent画面でworkerRevision=`initial-chat-url-1`・recording=trueを確認した。
+  旧版混在を推測する段階から、現に動く処理の版を照合できる段階へ進んだ。
+- サイドバーで既存の合成テストチャットへ移動すると、CDPのhistoryApi遷移とworkerのloading+URLを観測した。
+  回収5件のrecord 3はchangedPath=currentPathのID付きchat・pendingPath=null・decision=`revoke-loading`。
+  URL例外より先にloadingで失効処理へ入る現行コードの穴が、モデル送信なしの同種遷移で確認できた。
+  この試験に有効なgrantはなく、過去の失敗時のchangeInfoを回収したわけではない。
+- 診断OFFのrecording=falseと5件の記録を回収し、専用タブを閉じた。新しいgrant、実行ボタン、モデル送信は使っていない。
+  Networkの観測分のinference POSTは0件だが、truncated=trueの区間があり完全観測とはしない。累計の実送信は6/6のまま。
+  実イベントとcleanupはGit除外の`navigation-diagnostic-observed.json`へ保存した。
+- 修正候補のworker版は`initial-chat-document-2`。通常CoSの既存route listenerと同じく、承認時document IDを指定した
+  ISOLATEDの`location.href`読取と、Chrome由来InjectionResultのframeId / documentIdでloading+URLを判定する。
+  [Chrome scripting仕様](https://developer.chrome.com/docs/extensions/reference/api/scripting#type-InjectionResult)のdocument指定・結果IDを使い、新しい権限は追加しない。
+  初回ID確定と同じURLの重複だけを保持し、別chat・新document・pending navigation・URLなしloading・証明不一致は失効させる。
+- 照合はtab queueの外で行い、Stopや再承認を待たせない。完了後に同じrequest / document / runかを再検査し、
+  遅い照合結果が失効済みrunを復活させたり、新しい承認を取り消したりしない。通常CoSのlistenerは変更していない。
+- 追加7テストで観測パターン・重複通知・所有者保持・証明失敗・別chat / document・reload・Stop競合・再承認競合・不正URLを検査した。
+  既存テストの変更は診断版文字列の期待値3箇所だけで、assert / timeoutの緩和、削除、skip追加はない。
+  Node 22.23.5で全体`npm test`を1回実行し、Vitestは13,001 passed / 0 failed / 218 skipped、
+  ファイル539 passed / 0 failed / 20 skipped、先行CJSは121 passed / 0 failed / 0 skippedだった。
+  直前の全体12,999件との差2件は、既存の`8d93f935`が追加した専用hello実HTTP連結と探索失敗診断の2テスト。
+  今回の7件はCJS114→121の増分であり、Vitestと混ぜない。別実行の既存local-read5件、typecheck・build・JS構文検査・diff checkも成功した。
+  検証ログは同じGit除外ディレクトリの`document-proof-*.log`。
+
+### 不明なこと / 次に確認したいこと
+
+- この候補のChrome反映と、新規チャットでの実モデルread → doneの受け入れは未完了。
+  前の失敗に含まれたモデルの外部実行プロトコル認識も別の問題として残る。既存チャットのread / find成功は有効なまま。
+- 6送信を使い切っているため、実モデルへの再送は新しい範囲・回数の承認まで実施しない。write / shellの実測へも広げない。
+  通常版PID54151 / 8765と開発版PID54637 / 8766は維持し、公開pushは行っていない。

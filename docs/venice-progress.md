@@ -17,10 +17,10 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
   write / exec / stdinは実ファイル・実プロセス・認証HTTPと合成モデルで確認済み。
   read / findは実モデルで各1回を連ね、正解一致まで確認した（read/find試行2件中1件成功）。
   別枠の新規chat read/done試験1件は再失効・read未実行で不合格。
-- 最新の全体検証（2026-11-26）: Vitest **12,999 passed / 0 failed / 218 skipped**、
-  ファイル **539 passed / 0 failed / 20 skipped**。通知までの12,984件に接続分離の15件を追加した。
+- 最新の全体検証（2026-11-27）: Vitest **13,001 passed / 0 failed / 218 skipped**、
+  ファイル **539 passed / 0 failed / 20 skipped**。通知までの12,984件に接続分離15件・探索診断と実HTTP連結2件を追加した。
   先行した3失敗は、テストの判定を変えずrunnerの並列上限を直して解消した（`7aa17bcb`）。
-  通常経路のCJSは**100 passed / 0 failed / 0 skipped**。
+  通常経路のCJSは**121 passed / 0 failed / 0 skipped**。既存local-read5件の単独実行・typecheck・buildも成功。
   通知は`848e554c`の接続に加え、判断の純関数・全ウィンドウのフォーカス判定・対象別5分抑制・失敗ログ・クリック順序を補強した。
   2026-11-26は通常パッケージでもバナー表示・OS実クリック・対象sessionと承認画面への復帰・フォーカスを確認。通知設定のOFF復元も利用者が確認した。
 
@@ -51,8 +51,11 @@ canonicalな台帳・session記録でread / find各1回成功、検索1件・2�
 初回の空chat→ID確定の修正候補は合成回帰で成功したが、その後の新規chat実機試験では再失効した。修正完了とは扱わない。
 利用者はもう1件の新規チャットとread → doneの2送信を追加許可した。モデルはreadなしの終了を返し、runは開始359ms後に停止していた。
 累計は2チャット・6/6送信。全runは3試行・1完走・2停止だが、read/find試験と初回URL試験は課題別に記録する。
-予算を使い切ったため実送信は保留。Chromeの失効直前イベントと稼働worker版は未観測で、原因をloadingと断定しない。
-モデル送信やgrantなしでworker版とChromeイベントを確認する任意の診断を追加した（CJS114件・互換read5件・対象Vitest410件・型・build成功）。実Chromeの診断表示はまだ空で、開発拡張への反映待ち。
+予算を使い切ったため実送信は保留。送信なしの診断でworker版`initial-chat-url-1`と、既存チャットへのhistoryApi遷移がloading+URLとして`revoke-loading`に入ることを確認した。
+これは現在の同種遷移の観測で、過去の失敗時のchangeInfoの直接記録ではない。
+Chrome由来のdocument IDとURLを照合する候補`initial-chat-document-2`を追加した。別chat・新document・未確認のloadingは失効する。
+追加7件を含むCJS121件と全体Vitest13,001件、既存local-read5件、typecheck・buildは成功した。
+修正候補の実モデル経由の受け入れと、モデルの外部実行プロトコル認識は未完了。既存チャットの成功を新規開始の成功へ数え替えない。
 
 Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確認する。
 今回のread / find実測以外への送信・write / shellの権限拡大は、別途利用者の承認を得て行う。

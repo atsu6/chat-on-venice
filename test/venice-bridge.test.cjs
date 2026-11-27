@@ -324,7 +324,7 @@ test('navigation diagnostics are opt-in, bounded, query-free and separate from g
   const plainIdentity = (await h.request('localIdentity')).result;
   assert.deepEqual(clone(plainIdentity), {browserId: 'a'.repeat(32), tabId: 1, documentId: 'synthetic-document-1'});
   const initial = await h.request('localIdentity', {diagnostics: true});
-  assert.equal(initial.result.workerRevision, 'initial-chat-url-1');
+  assert.equal(initial.result.workerRevision, 'initial-chat-document-2');
   assert.equal(initial.result.recording, true);
   assert.equal(initial.result.navigationDiagnostics, null);
   for (let i = 0; i < 20; i++) {
@@ -353,5 +353,138 @@ test('diagnostics show the actual loading branch without preventing revocation',
   assert.equal(result.result.navigationDiagnostics.events[0].decision, 'revoke-loading');
   assert.equal(result.result.navigationDiagnostics.events[1].decision, 'ignore-no-url');
   assert.equal(result.result.navigationDiagnostics.events[1].status, 'complete');
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
+});
+
+
+// Reproduce Chrome's observed historyApi loading+URL with browser-owned document proof.
+async function documentGrant(t) {
+  const h = await draftGrant(t);
+  const {JSDOM} = require('jsdom');
+  const dom = new JSDOM('<main>unchanged</main>', {url: h.sender.url, runScripts: 'outside-only'});
+  t.after(() => dom.window.close());
+  const probes = [];
+  const documentId = h.sender.documentId;
+  const prove = async injection => {
+    probes.push(injection);
+    assert.deepEqual(clone(injection.target), {tabId: 1, documentIds: [h.sender.documentId]});
+    assert.equal(injection.world, 'ISOLATED');
+    assert.equal(injection.injectImmediately, true);
+    const readLocation = dom.window.eval('(' + injection.func.toString() + ')');
+    return [{frameId: 0, documentId, result: readLocation()}];
+  };
+  h.chrome.scripting.executeScript = prove;
+  const update = async (change, extra = {}) => {
+    const tab = h.tabs.get(1);
+    if (change.url) { tab.url = change.url; dom.reconfigure({url: change.url}); }
+    Object.assign(tab, {status: change.status ?? tab.status}, extra);
+    await Promise.all([...h.updates].map(fn => fn(1, change, {...tab})));
+  };
+  return {...h, probes, prove, update, dom};
+}
+
+test('browser-proven loading+URL keeps only the initial id and duplicate notifications', async t => {
+  const h = await documentGrant(t);
+  const before = clone(h.binding()), html = h.dom.window.document.body.innerHTML;
+  const url = 'https://venice.ai/chat/agent/created-chat';
+  await h.update({status: 'loading', url});
+  await h.update({status: 'complete'});
+  await h.update({status: 'loading', url});
+  assert.deepEqual(clone(h.binding()), {...before, tabUrl: url});
+  assert.equal(h.probes.length, 2);
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 0);
+  assert.equal(h.dom.window.document.body.innerHTML, html);
+  assert.equal((await h.request('runEvent', {event: {type: 'failed', reason: 'synthetic'}}, {...h.sender, url})).ok, true);
+  assert.equal(h.historyRequests[0].runId, before.runId);
+  const next = {...h.sender, url, documentId: 'replacement-document'};
+  await h.request('localDocument', {}, next);
+  assert.equal(h.binding().cancelled, true);
+  assert.equal((await h.request('localTool', {surface: 'core', tool: 'read', args: {}}, next)).ok, false);
+});
+
+test('loading fails closed for missing, wrong-frame, wrong-document or stale-location proof', async t => {
+  const url = 'https://venice.ai/chat/agent/created-chat';
+  for (const scenario of ['missing', 'wrong-frame', 'wrong-document', 'wrong-location', 'denied', 'moved-during-proof']) {
+    const h = await documentGrant(t);
+    h.chrome.scripting.executeScript = async injection => {
+      const rows = await h.prove(injection);
+      if (scenario === 'missing') return [];
+      if (scenario === 'wrong-frame') rows[0].frameId = 1;
+      if (scenario === 'wrong-document') rows[0].documentId = 'replacement-document';
+      if (scenario === 'wrong-location') rows[0].result = h.sender.url;
+      if (scenario === 'denied') throw new Error('synthetic scripting rejection');
+      if (scenario === 'moved-during-proof') h.tabs.get(1).url = 'https://venice.ai/chat/agent/elsewhere';
+      return rows;
+    };
+    await h.update({status: 'loading', url});
+    assert.equal(h.binding().cancelled, true, scenario);
+    assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1, scenario);
+  }
+});
+
+test('plain reload, pending navigation, unapproved and legacy bindings never get a proof exception', async t => {
+  const url = 'https://venice.ai/chat/agent/created-chat';
+  for (const scenario of ['reload-no-url', 'pending', 'unapproved', 'legacy']) {
+    const h = await documentGrant(t);
+    if (scenario === 'unapproved') delete h.binding().runId;
+    if (scenario === 'legacy') delete h.binding().tabUrl;
+    await h.update(scenario === 'reload-no-url' ? {status: 'loading'} : {status: 'loading', url},
+      scenario === 'pending' ? {pendingUrl: url} : {});
+    assert.equal(h.binding().cancelled, true, scenario);
+    assert.equal(h.probes.length, 0, scenario);
+    assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1, scenario);
+  }
+});
+
+test('same-document proof never permits another chat or origin', async t => {
+  for (const url of ['https://venice.ai/chat/agent/another-chat', 'https://other.test/chat/agent/created-chat']) {
+    const h = await documentGrant(t);
+    await h.update({status: 'loading', url: 'https://venice.ai/chat/agent/created-chat'});
+    const probes = h.probes.length;
+    await h.update({status: 'loading', url});
+    assert.equal(h.binding().cancelled, true);
+    assert.equal(h.probes.length, probes);
+    assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
+  }
+});
+
+test('Stop can revoke during a delayed Chrome proof and proof completion cannot revive it', async t => {
+  const h = await documentGrant(t);
+  let release, started;
+  const entered = new Promise(resolve => { started = resolve; });
+  h.chrome.scripting.executeScript = injection => new Promise(resolve => {
+    release = () => resolve(h.prove(injection)); started();
+  });
+  const updating = h.update({status: 'loading', url: 'https://venice.ai/chat/agent/created-chat'});
+  await entered;
+  const stopped = await h.request('revokeLocal', {}, {...h.sender, url: h.tabs.get(1).url});
+  assert.equal(stopped.result.revoked, true);
+  assert.equal(h.binding().cancelled, true);
+  release(); await updating;
+  assert.equal(h.binding().cancelled, true);
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
+});
+
+test('an old failed proof cannot cancel a newer approval in the same document', async t => {
+  const h = await documentGrant(t);
+  let release, started;
+  const entered = new Promise(resolve => { started = resolve; });
+  h.chrome.scripting.executeScript = () => new Promise(resolve => { release = () => resolve([]); started(); });
+  const url = 'https://venice.ai/chat/agent/created-chat';
+  const updating = h.update({status: 'loading', url});
+  await entered;
+  const approval = await h.send({type: 'cos-venice-bridge', id: 'new-approval', op: 'requestGrant', args: {}}, {...h.sender, url});
+  assert.equal(approval.ok, true);
+  const newer = clone(h.binding());
+  release(); await updating;
+  assert.deepEqual(clone(h.binding()), newer);
+  assert.equal(h.binding().cancelled, false);
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1); // Explicit re-approval revoked the prior run.
+});
+
+test('malformed URLs revoke instead of leaving an active grant after a parser error', async t => {
+  const h = await draftGrant(t);
+  await h.update({url: 'not an absolute URL'});
+  assert.equal(h.binding().cancelled, true);
   assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
 });

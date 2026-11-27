@@ -501,7 +501,7 @@ unknownは停止理由として返し、新しいcall IDを作ってやり直さ
 パネルの既存メッセージ欄にworkerRevision・recording・直前のnavigationDiagnosticsを表示する。
 既存のlocalIdentityは引数なしなら従来のbrowserId / tabId / documentIdの3項目だけを返す。
 診断指定時だけ付加情報を返し、1タブ・直近16件・workerメモリ内に限ってChromeイベントのstatus / path / pendingPathと通った分岐を記録する。
-query・hash・credential・指示・回答は記録しない。失効判断そのものは変えない。
+query・hash・credential・指示・回答は記録しない。診断モードのON/OFFは失効判断を変えない。
 `?cos_venice_diagnostics=off`で直前の記録を表示してrecording=falseにし、最後に通常URLへ戻す。
 タブを閉じた時も記録を消す。worker再起動で消えた記録を、観測済みとは扱わない。
 
@@ -524,9 +524,13 @@ query・hash・credential・指示・回答は記録しない。失効判断そ�
 - app発行のgrantを `state/venice-grants.json` に永続化してからrunIdを返す。
   このファイルは保存記録であり、再起動時に実行権限として復元しない。app終了時は全grantを失効し、保存をdrainする。
 - パネル停止は `/venice/grant/revoke` で同じ認証済みbrowser/tab/documentのgrantと保留要求を失効する。
-  MV3のsession storageにdocument bindingとChrome由来の開始URLを保持し、loading/別chatへのURL変更/タブ閉鎖で失効を通知する。
+  MV3のsession storageにdocument bindingとChrome由来の開始URLを保持し、未確認のloading・別chatへのURL変更・タブ閉鎖で失効を通知する。
   例外は、承認済みrunの空の`/chat/agent`が最初の送信で`/chat/agent/<id>`になる初回確定だけ。
-  同じbindingのURLを更新し、次の別chat遷移では失効させる。承認前・開始URL不明・他originにはこの例外を適用しない。
+  ChromeはhistoryApiでもloading+URLを発火するため、その場合は既存scripting権限で承認時のdocument IDを指定し、
+  ISOLATEDで`location.href`だけを読む。ChromeのInjectionResultがframeId=0・同一documentId・変更先URLを返し、
+  イベント時と照合後のtab URLも一致しpendingUrlが無い場合だけ、初回確定または同じURLの重複通知を保持する。
+  URLなしのloading・証明失敗・新document・別chatは失効する。承認前・開始URL不明・他originにはこの例外を適用しない。
+  照合中はtab queueを占有せず、Stopや新しい承認を優先し、古い照合結果でbindingを復活・失効させない。
   新documentの起動通知 `/venice/grant/document` も旧documentのgrantを失効させ、別documentがrunを引き継ぐことはない。
   grantを待つHTTPはtab操作queueを占有せず、Stopが承認待ちの後ろで詰まらない。
 - 保存済みcall結果の同一所有者による再取得は従来契約どおり。失効後に同じrunIdで新しいcallIdを送ると `RUN_REVOKED`。

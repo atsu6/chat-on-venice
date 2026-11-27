@@ -5779,11 +5779,12 @@ function waitForVeniceWorkTab(id) {
 }
 
 // Stored document binding survives MV3 sleep; cancellation does not wait behind a tool/grant HTTP call.
-async function revokeVeniceGrant(tabId, documentId = null) {
+async function revokeVeniceGrant(tabId, documentId = null, requestId = null) {
   const binding = await serializeTab(tabId, async () => {
     await load();
     const key = `cosVeniceGrant:${tabId}`, current = (await chrome.storage.session.get(key))[key];
-    if (!current || (documentId && current.documentId !== documentId)) return null;
+    if (!current || (documentId && current.documentId !== documentId) ||
+        (requestId && current.requestId !== requestId)) return null;
     await chrome.storage.session.set({[key]: {...current, cancelled: true}});
     return current;
   });
@@ -5795,7 +5796,7 @@ async function revokeVeniceGrant(tabId, documentId = null) {
   return Boolean(reply.data?.revoked);
 }
 // Opt-in, one-tab diagnostics only; never an authority or a persistent browser history.
-const VENICE_GRANT_LIFECYCLE_REVISION = 'initial-chat-url-1';
+const VENICE_GRANT_LIFECYCLE_REVISION = 'initial-chat-document-2';
 let veniceNavigationDiagnostics = null;
 function recordVeniceNavigation(tabId, change, tab, decision) {
   if (veniceNavigationDiagnostics?.tabId !== tabId || (!change.status && !change.url)) return;
@@ -5807,27 +5808,54 @@ function recordVeniceNavigation(tabId, change, tab, decision) {
     currentPath: pathname(tab?.url), pendingPath: pathname(tab?.pendingUrl), decision});
   if (events.length > 16) events.shift();
 }
-// The first UI send assigns an id to the empty agent chat without replacing its document.
-// Keep only that one transition; reloads, other chats and new documents still lose the grant.
+function isInitialVeniceChatLocation(beforeUrl, afterUrl) {
+  try {
+    const before = new URL(beforeUrl), after = new URL(afterUrl);
+    return before.origin === 'https://venice.ai' && after.origin === before.origin &&
+      before.pathname.replace(/\/$/, '') === '/chat/agent' && /^\/chat\/agent\/[^/]+$/.test(after.pathname);
+  } catch { return false; }
+}
+// Chrome also reports loading+URL for history.replaceState. Like the ChatGPT route
+// listener, prove the exact document's location instead of treating loading as a reload.
+async function proveVeniceDocumentLocation(tabId, binding, url, tab) {
+  if (!binding.runId || !binding.documentId || typeof url !== 'string' ||
+      tab?.url !== url || tab.pendingUrl ||
+      (binding.tabUrl !== url && !isInitialVeniceChatLocation(binding.tabUrl, url))) return false;
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: {tabId, documentIds: [binding.documentId]}, world: 'ISOLATED',
+      injectImmediately: true, func: () => location.href
+    });
+    if (!Array.isArray(results) || !results.some(row => row.frameId === 0 &&
+        row.documentId === binding.documentId && row.result === url)) return false;
+    const current = await chrome.tabs.get(tabId);
+    return current.url === url && !current.pendingUrl;
+  } catch { return false; }
+}
+// Only the first empty-chat -> id transition is retained, never another chat/document.
 async function updateVeniceGrantLocation(tabId, change, tab) {
   const record = decision => recordVeniceNavigation(tabId, change, tab, decision);
-  if (change.status === 'loading') { record('revoke-loading'); return revokeVeniceGrant(tabId); }
-  if (!change.url) { record('ignore-no-url'); return; }
+  if (change.status !== 'loading' && !change.url) { record('ignore-no-url'); return; }
+  await load();
+  const key = `cosVeniceGrant:${tabId}`, observed = (await chrome.storage.session.get(key))[key];
+  if (!observed || observed.cancelled) { record('ignore-no-live-binding'); return; }
+  // Do not hold the tab queue while Chrome proves identity: Stop must still win.
+  const sameDocument = change.status === 'loading' && await proveVeniceDocumentLocation(tabId, observed, change.url, tab);
   const retained = await serializeTab(tabId, async () => {
-    await load();
-    const key = `cosVeniceGrant:${tabId}`, binding = (await chrome.storage.session.get(key))[key];
-    if (!binding || binding.cancelled) { record('ignore-no-live-binding'); return true; }
+    const binding = (await chrome.storage.session.get(key))[key];
+    if (!binding || binding.cancelled || binding.documentId !== observed.documentId ||
+        binding.requestId !== observed.requestId || binding.runId !== observed.runId) {
+      record('ignore-replaced-binding'); return true;
+    }
+    if (change.status === 'loading' && !sameDocument) { record('revoke-loading'); return false; }
     if (binding.tabUrl === change.url) { record('retain-same-url'); return true; }
     if (!binding.runId || !binding.tabUrl) { record('revoke-unbound-url'); return false; }
-    const before = new URL(binding.tabUrl), after = new URL(change.url);
-    if (before.origin !== 'https://venice.ai' || after.origin !== before.origin ||
-        before.pathname.replace(/\/$/, '') !== '/chat/agent' ||
-        !/^\/chat\/agent\/[^/]+$/.test(after.pathname)) { record('revoke-other-url'); return false; }
-    await chrome.storage.session.set({[key]: {...binding, tabUrl: after.href}});
+    if (!isInitialVeniceChatLocation(binding.tabUrl, change.url)) { record('revoke-other-url'); return false; }
+    await chrome.storage.session.set({[key]: {...binding, tabUrl: change.url}});
     record('retain-initial-chat-id');
     return true;
   });
-  if (!retained) return revokeVeniceGrant(tabId);
+  if (!retained) return revokeVeniceGrant(tabId, observed.documentId, observed.requestId);
 }
 // Bootstrap follows the ChatGPT listeners; standalone bridge use shares the same registration.
 let veniceGrantLifecycleStarted = false;

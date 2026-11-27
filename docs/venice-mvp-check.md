@@ -139,12 +139,27 @@ write / exec / stdinへの実送信は今回の範囲外として残す。通常
 開発拡張を反映した後、既存テストタブだけで行う。「実行」は押さず、grantも作らない。
 
 1. `https://venice.ai/chat/agent?cos_venice_diagnostics=1`を開く。空画面を開くだけで送信しない。
-2. パネルのメッセージ欄でworkerRevisionが`initial-chat-url-1`、recording=trueであることを確認する。版や表示がなければ未確認として止める。
+2. パネルのメッセージ欄でworkerRevisionが検証対象の版（現行ソースは`initial-chat-document-2`）、recording=trueであることを確認する。版や表示がなければ未確認として止める。
 3. サイドバーから既存のテストチャットを開く。実際の対象URLはGit除外の`attempt-05-observed.json`のendUrlにある。新しい会話は送信して作らない。
 4. その同じテストURLに`?cos_venice_diagnostics=off`を付けて開く。
    workerRevision、直前16件までのstatus / changedPath / currentPath / pendingPath / decision、recording=falseを確認する。
 5. 記録はoutputsへ保存し、通常のURLへ戻す。記録停止を確認できない場合は診断専用タブを閉じ、workerのtab removed処理でも消す。
 
 同じタブのNetworkでinference POSTが増えていないことも確認する。通信記録が欠落した区間を完全観測とは記録しない。
-初期段階の表示確認では診断メッセージがまだ空だったため、この手順のChrome実観測は未完了。
+初期段階の表示確認では診断メッセージがまだ空で、Chrome実観測は未完了だった。反映後の結果は次節を参照。
 OFF用URLへ移動した後に自分の診断専用タブを閉じ、追加のモデル実行やgrantは行っていない。
+
+
+### 2026-11-27: loading+URLの実イベントを確認
+
+利用者が開発拡張を再読み込みした後、送信せずに上記手順を実施した。
+パネルは`initial-chat-url-1` / recording=trueを返した。空画面から既存の合成テストチャットへサイドバーで遷移すると、
+CDPはhistoryApiを、workerはloading+URL・currentPathとchangedPathが同じ・pendingPath=null・`revoke-loading`を記録した。
+OFF時に5イベントとrecording=falseを回収し、専用タブを閉じた。grantは作らず、実行・送信操作も行っていない。
+Networkは観測分のinference POSTが0件だったが、truncated=trueなので完全観測とはしない。累計6/6は変わらない。
+記録はGit除外の`navigation-diagnostic-observed.json`。これは既存チャットへの遷移観測で、過去の失敗時のchangeInfoではない。
+
+この観測を受け、現行候補`initial-chat-document-2`はChrome由来のdocument IDと実URLを照合してから、
+loading+URLでも初回確定と同一URL通知だけを保持する。通常CoSに既にあるdocument指定の照合方式をVenice分岐へ適用した。
+別chat・別document・pending navigation・証明の不一致は拒否し、Stopを待たせず、古い証明で新しい承認を取り消さない。
+この候補の実モデル経由の受け入れは未完了。モデルの外部実行プロトコル認識も未解決で、再送には別途送信枠の承認が必要。
