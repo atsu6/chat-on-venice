@@ -3703,3 +3703,46 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
   `venice-send.js`はbody完了か90秒期限まで待つため、今回の約90.6秒待ちと一致する。新しい待機層ではなく、この既存の失敗伝播を修正する。
 - 失敗時に残るgrantの扱いは、正常done後の生存プロセス継続とは分けて整理する。今回の試験は手動Stopの失効までを確認した。
   Electronへの接続断・生存shellを伴う通信断・復元後のモデル再送は未実施。追加の送信枠は使わず、専用部分の大規模削除とDesktop追加はまだ行わない。
+
+## 2026-11-27 — 通信失敗の早期伝播と失敗runの自動失効
+
+### 分かったこと
+
+- 直前の実測で90,626ms待った原因は、reconが保存したfetch拒否を`chatProgress`が返さず、senderが本文完了／90秒期限だけを見ていたこと。
+  元fetchのPromise・元Response・送信回数は変えず、拒否／clone不可／本文読取失敗を進捗へ伝えるようにした。
+  baselineより新しいchatだけを判定し、過去の失敗とhelperの拒否は今回の失敗にしない。
+- senderは既存の500ms pollの次回で`VENICE_UI_NETWORK_ERROR`にする。仮想時計の回帰で最初のpollでの失敗を固定した。
+  拒否後のnudge・JSON再試行・別経路への再送はしない。正常SSEの終端要件、応答が来ないだけの場合の90秒期限は維持した。
+- パネルは履歴保存ACKを待たず通信エラーを表示し、新しいrunの開始は保留する。出力pollを止め、failed履歴を保存してから所有runだけを失効させる。
+  実gateway／session storeの合成回帰でも、失効後にfailed理由がstoppedへ置き換わらず、新しい報告を拒否することを確認した。
+  正常done後のgrant保持・生存execのpoll・stdin継続は変えない。
+- 自動失効は`revoked: true`のACKを受けて初めて失効済みとする。例外・ACKなしではStopを残す。
+  その回復先の既存StopもACKなしを成功扱いにしていたため、同じ確認を加えた。失効再試行で追加のモデル送信はしない。
+  履歴ACKが2回とも確認できなくても失効は試み、履歴未確認を別に表示する。失敗履歴を保存できなければ、失効側のstoppedだけが残り得る。
+- ja/enの6キーを既存拡張i18nへ追加した。その他のカタログ・権限既定値・通常版との接続分離・通知・private輸送は変えていない。
+- headlessで製品のrecon / SSE / sender / agent / ISOLATEDパネルと合成workerを連結した。全通信はローカル応答／abortで、実Veniceへの追加送信は0。
+  最終候補の描画確認では実行クリックから通信エラーまでja 837ms、en 824ms。これは実Veniceの所要時間ではなく、合成の入力・描画・pollを含む値。
+  PC幅1280ライト／幅390ダークで文言、履歴ACK前の実行不可・Stop可、失効ACK後の実行可・Stop不可、画面内の配置を確認した。
+- 正のharnessは`test/venice-network.visual.cjs`。実行ごとに新しい出力ディレクトリを作り、ja/enのbefore / after PNGとresult.jsonの実在、
+  非0サイズ、前後PNGの非同一、履歴→失効の順序、余分な推論試行0を検査してからPASSを出す。手順は`venice-mvp-check.md`、契約は統合計画§19。
+
+### 検証結果
+
+- 実装・回帰・手順の根拠commitは`d940239c`。追加はCJS13件＋Vitest2件の計15件で、既存テストの削除・skip追加・assert／timeoutの緩和はない。
+- 最終候補を固定した`npm test`はCJS **142 passed / 0 failed / 0 skipped**、Vitest **13,003 passed / 0 failed / 218 skipped**。
+  Vitestファイルは **539 passed / 0 failed / 20 skipped**。全体実行中にStopのACK確認と回帰追加が入った最初のログは中間記録へ分離し、最終候補で全体を1回取り直した。
+- Node 22.23.5で`npm run typecheck`、`npm run build`、`node test/venice-network.visual.cjs`が全て終了コード0。
+  最終画面のja通信エラーとen失効後表示を目視し、折返し・状態色・ボタンの状態・画面内配置を確認した。
+- 最終描画証拠は`outputs/venice-network-failure/2026-11-27T14-37-28-193Z/`のja/en各before / afterとresult.json。
+  PNG4件は全て非0・各前後は非同一、JSONはaccepted=true。サイズも同JSONへ保存した。
+  コマンドの全ログとhealth-after.jsonは同親ディレクトリの`checks/`。中間全体ログは`npm-test-intermediate.log`、最終全体は`npm-test.log`。
+- 通常版PID54151 / 8765と開発版PID54637 / 8766は維持した。両`/hello`はapp=chat-on-steroids / version=2.1.55 / bridge=15 / paired=true。
+  実送信は追加せず、push・PR操作もしていない。
+
+### 不明なこと / 次に確認したいこと
+
+- 修正済み拡張を実Chromeへ再読み込みして行う早期表示・保存grantのactive=false・HTTPの照合はまだ未実施。
+  先のUI送信1回枠は消費済みで、累計UI送信試行は23のまま。今回の合成成功を実機の修正確認としては数えない。
+- 次は追加1回の承認後、同じ合成chat・root、readのみ・write / shell OFF、専用タブの推論HTTPだけの遮断で再確認し、遮断を空へ戻す。
+  Electron接続自体が切れる場合と、実shellを伴う通信断は未実施。appが応答しない場合は自動失効のACKを保証せず、パネルへ未確認を残す。
+- 通常版と開発版の再起動、push、PR操作はしない。ChatGPT専用部分の大規模削除とDesktop追加も、この再確認の前には進めない。
