@@ -166,8 +166,9 @@ ChatGPTを明示登録した標準manifestでは従来の回復処理を維持�
 `0e1cd976`のコード棚卸しでは、worker bootstrapのload → ensurePaired / reportPresenceと、onInstalled / onStartupのretry / maintenanceが残っている。
 reportPresence → askChatGptSignedInにはVenice-only判定がなく、条件を満たすChatGPTタブで`/api/auth/session`を読み、ログイン有無を通常bridgeへ送る到達経路がある。
 これはrecorder / fiberの回復再注入とは別のページ内処理。保存フラグと実際の通常bridge接続は未調査で、今回ユーザーのChatGPTページへ観測処理を実行したわけではない。
-この通常bridgeの起動・所有境界を整理候補にする。削除前のread → find → patch → exec → done基準は5送信で成功したが、通信断の別確認はまだ未実施。
-先に通信断を確認し、共有の承認・IPC・kernel・プロセス管理・履歴・通知を残して専用処理を切り分ける。単なる文字列一致でファイルやテストを削らない。
+この通常bridgeの起動・所有境界を整理候補にする。削除前のread → find → patch → exec → done基準は5送信で成功した。
+その後の推論HTTP失敗試験はread-only・UI送信1回で手動Stopと設定復元を確認したが、パネルの失敗表示が約90.6秒遅れ、許可もStopまで残った。
+先に既存の失敗伝播を早め、共有の承認・IPC・kernel・プロセス管理・履歴・通知を残して専用処理を切り分ける。単なる文字列一致でファイルやテストを削らない。
 根拠は`outputs/venice-mvp/workflow-20261127-870176bd5a/interference-audit.json`と`result.json`。再照合手順は`venice-mvp-check.md`の通し基準節。
 
 ## 旧b8688e12の全変更ファイル

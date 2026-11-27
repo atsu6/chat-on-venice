@@ -332,3 +332,29 @@ volta run --node 22.23.5 node outputs/venice-mvp/workflow-20261127-870176bd5a/ve
 
 全照合・結果保存後にPASS。accepted=true・終了コード0。通し課題は1試行中1成功で、成功率の反復測定や通信断の検証とは区別する。
 この結果を削除前の基準にし、通信断の別確認後に専用処理を単位ごとに整理する。先行stdin試験の最終回答形式FAILは書き換えない。
+
+
+## 2026-11-27: 推論HTTPの故障注入と手動復旧（同じchat・UI送信1回）
+
+ユーザー承認は同じ合成chat・UI送信最大1回・readのみ・write / shell OFF・専用タブだけの通信断と復元。
+同じ合成rootを実承認UIで許可し、maxSteps=1 / maxSends=1、ツールを使わずdoneを返す合成指示で試験した。
+
+1. Network / Page観測を有効にし、通常ページのHTTP 200と無料モデルを確認する。
+2. 専用タブの推論HTTPだけをNetwork.setBlockedURLsで遮断する。OS全体や通常CoSの通信を切らない。
+3. UI送信は1回だけ。inference POST試行1件のloadingFailed / blockedReason=inspectorを観測した。HTTP応答・ツール実行・ファイル変更は0。
+4. Venice画面のエラーと、パネルのエラー・failed履歴を確認した。ただしパネルの失敗表示まで90,626msかかり、read許可はStopまでactive=trueだった。
+5. Stopで失効済み・grantのactive=falseを確認。failed履歴と、先行した成功runの履歴を保持した。
+6. 遮断リストを空に戻し、同じchatを診断OFFで読み直す。モデル一覧等のHTTP 200、recording=false、通常版・開発版の稼働を確認して専用タブを閉じた。
+
+故障区間4観測窓は欠落なし。復元ページの初期読込は欠落ありとして別記し、追加モデルPOST総数0とは断定しない。
+モデル再送で復元を試さず、1回の上限を維持した。端末全体のオフライン、Electron接続断、復元後のモデル往復はこの試験には含まない。
+
+証拠は`outputs/venice-mvp/connection-loss-20261127-d1dc9bc755/`のexpected / authorization / preflight / observed / failure-store-observed / store-evidence / http-log / health-after / resultの各JSON。
+送信なしの再照合はcheckout直下で実行する。元のdev runtimeと合成rootを保持していることが前提。
+
+```sh
+volta run --node 22.23.5 node outputs/venice-mvp/connection-loss-20261127-d1dc9bc755/verify-connection-loss.cjs
+```
+
+結果はaccepted=true・終了コード0。合格範囲は故障の観測・副作用なし・手動失効・設定と通常ページHTTPの復元。
+次は90秒を待つ既存の失敗伝播を直してから専用化へ進む。

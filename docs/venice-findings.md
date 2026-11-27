@@ -3671,3 +3671,35 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - 通し基準は取れたが、通信断の別試験はまだ未実施。次に、専用タブのVenice側通信だけを失敗させるread-onlyの1回のUI送信試験を提案した。
   今回の5送信枠から追加送信はしない。通信断・復旧の確認後に、削除対象と共通依存を単位ごとに確定する。大規模削除とDesktop追加は未着手。
+
+
+## 2026-11-27 — 同じ合成chatの推論HTTP失敗と手動復旧を確認
+
+### 分かったこと
+
+- 利用者が、同じ合成chat・UI送信最大1回・readのみ・write / shell OFF・専用タブだけの通信断と復元を明示承認した。
+  ソースは`cd531a3d`。通し検証と同じrootを実承認UI・pickerで選び、read scope（read / find）だけをこのrunへ許可した。
+- 正常時のHTTP 200と無料GLM 5.3 Flashを確認してから、専用タブの推論HTTPだけを`Network.setBlockedURLs`でローカル遮断した。
+  Mac全体・通常CoS・loopback接続をオフラインにはしていない。方式は[CDP Networkの定義](https://github.com/ChromeDevTools/devtools-protocol/blob/master/pdl/domains/Network.pdl#L1092)を参照。
+- UI送信1回でinference POST試行1件を観測し、loadingFailedのblockedReason=inspector、HTTP応答なしを確認した。
+  HTTP 0や200として記録しない。試行開始〜Stopまで4区間のcursorは連続し、truncated=false / hasMore=falseだった。
+  追加UI送信・再生成はせず、ツール台帳とcanonical tool_callはいずれも0、合成3ファイルは原本から変化なし。
+- Venice画面は一般的なエラーを表示したが、パネルは実行中のまま待ち、開始90,626ms後に90秒タイムアウトをエラー表示した。
+  canonical履歴はstarted → failed。失敗時点ではread grantがactive=trueのままで、自動失効ではなかった。
+  パネルのStopで失効済み・保存grantのactive=falseを確認し、failed履歴を保持した。前の成功した通しrunの履歴も保存記録と完全一致した。
+- 遮断リストを空へ戻すAPIのACK後、同じchatを診断OFFで読み直し、通常ページのモデル一覧・選択肢のHTTP 200を3件確認した。
+  recording=falseで専用タブを閉じた。モデルの再送はしておらず、復元後のモデル往復は未検証。
+  復元ページの初期読込はtruncated=trueで、観測された追加inference POSTは0件だが完全な総数0とは断定しない。故障区間の完全ログとは分離する。
+- UI送信は今回1/1回、推論HTTP試行1件・成功応答0。累計UI送信試行は23回で、最後の1回はローカル遮断であり成功送信に加えない。新規chatは増やしていない。
+  通常版PID54151 / 8765、開発版PID54637 / 8766は維持した。push・PR操作・製品コード変更はしていない。
+- 証拠はGit除外の`outputs/venice-mvp/connection-loss-20261127-d1dc9bc755/`。
+  `verify-connection-loss.cjs`で実store・原本・失敗履歴・Stop失効・HTTP・復元・通常版稼働を送信なしで照合した。
+  全assertと結果保存後にPASS、accepted=true・終了コード0。合格範囲は故障の観測・副作用なし・手動Stopと設定復元。
+  既存テストと製品コードは無変更。同じ製品コードに対する既存テスト / typecheck / buildの証拠を再利用し、全体を重ねていない。
+
+### 次に直すべきこと
+
+- 大規模削除の前に、通信失敗をパネルへ早く伝える。`venice-recon.js`はfetch拒否をnetworkErrorへ保存するが、chatProgressはその失敗情報を返していない。
+  `venice-send.js`はbody完了か90秒期限まで待つため、今回の約90.6秒待ちと一致する。新しい待機層ではなく、この既存の失敗伝播を修正する。
+- 失敗時に残るgrantの扱いは、正常done後の生存プロセス継続とは分けて整理する。今回の試験は手動Stopの失効までを確認した。
+  Electronへの接続断・生存shellを伴う通信断・復元後のモデル再送は未実施。追加の送信枠は使わず、専用部分の大規模削除とDesktop追加はまだ行わない。
