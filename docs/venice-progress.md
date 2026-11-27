@@ -9,13 +9,14 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-27
 
-**通常版を維持したまま、実Veniceモデルのread → find → doneが完走した。次はpatch / execの最小実測（別途送信・write / shellの許可が必要）。**
+**既存チャットでのread → find → doneは完走済み。一方、新規チャットは初回URL確定後に再失効し、受け入れ未完了。patch / execの実測より先に、この入口を切り分ける。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
 - 検証の範囲: 実Veniceモデル経由のreadは先行E2Eで1回成功済み。
   write / exec / stdinは実ファイル・実プロセス・認証HTTPと合成モデルで確認済み。
-  read / findは実モデルで各1回を連ね、正解一致まで確認した。修正後の指定ツール接続試験は1/1成功、全run試行は1/2成功。
+  read / findは実モデルで各1回を連ね、正解一致まで確認した（read/find試行2件中1件成功）。
+  別枠の新規chat read/done試験1件は再失効・read未実行で不合格。
 - 最新の全体検証（2026-11-26）: Vitest **12,999 passed / 0 failed / 218 skipped**、
   ファイル **539 passed / 0 failed / 20 skipped**。通知までの12,984件に接続分離の15件を追加した。
   先行した3失敗は、テストの判定を変えずrunnerの並列上限を直して解消した（`7aa17bcb`）。
@@ -47,7 +48,10 @@ canonicalな台帳・session記録でread / find各1回成功、検索1件・2�
 通常版と開発版は起動したまま。手順・証拠は`venice-mvp-check.md`。
 
 ソースの対象検証は433件、送信上限のCJS110件・対象i18n/拡張パッケージ17件、typecheck・buildが成功済み。
-初回の空chat→ID確定の修正自体は合成回帰で確認。今回は既存の同じテストチャットで再開したため、新規chat作成時の実機再確認は別途残る。
+初回の空chat→ID確定の修正候補は合成回帰で成功したが、その後の新規chat実機試験では再失効した。修正完了とは扱わない。
+利用者はもう1件の新規チャットとread → doneの2送信を追加許可した。モデルはreadなしの終了を返し、runは開始359ms後に停止していた。
+累計は2チャット・6/6送信。全runは3試行・1完走・2停止だが、read/find試験と初回URL試験は課題別に記録する。
+予算を使い切ったため実送信は保留。Chromeの失効直前イベントと稼働worker版は未観測で、原因をloadingと断定しない。
 
 Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確認する。
 今回のread / find実測以外への送信・write / shellの権限拡大は、別途利用者の承認を得て行う。

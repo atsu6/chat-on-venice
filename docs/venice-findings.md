@@ -3325,3 +3325,37 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - read / findの指定接続試験は完了。次は合成フォルダーのpatch / exec、その後stdin / Stopの小さな実測へ進める。
   今回のread / find承認をwrite / shellや追加送信の許可へ拡大せず、実施範囲と上限を別途利用者へ示して承認を得る。
+
+
+## 2026-11-27 — 初回URL確定の実機受け入れは再失敗
+
+### 分かったこと
+
+- 利用者が、新規テストチャットをもう1件・同じ合成ファイルのread → doneを最大2送信、累計6以内で確認することを追加承認した。
+  write / shellはOFF、通常版維持、pushなしの境界は変えていない。
+- 通常UIが取得した最新モデル一覧を受動観測し、GLM 5.3 FlashのusesCredits=false / active=trueとHTTP 200を再確認した。
+  パネルを最大ステップ数2・最大送信数2に設定し、実承認UIとネイティブpickerで専用rootだけを許可した。
+- 空の`/chat/agent`から新規ID付きURLへ進むhistoryApiイベントが2回あり、同じURLだった。
+  モデルPOSTは2件とも200、Networkの欠落・未取得ページなし。DOMでJSON再出力要求の存在を確認した。
+- モデルはreadを実行せず、ツールがこのチャット環境に存在しない旨のdoneを返した。
+  パネルは履歴保存エラーで終了し、canonical記録はstarted → stoppedのみ、開始から停止まで359msだった。
+  このrunにtool台帳・completed記録はなく、受け入れ照合はFAIL・終了コード1。
+- Stopを押して失効済みを確認し、appのgrantもactive=false。Stop後の送信は0件。
+  累計6/6送信・新規チャット2件なので、実送信はここで停止した。証拠はGit除外の`attempt-05-observed.json`と`attempt-05-result.json`。
+- 既存チャットのread / find完走という先の成功は有効だが、初回chat開始の成功ではない。
+  read/find課題は2試行中1完走、別枠の初回URL read/done課題は1試行で不合格。課題を混ぜて一般的成功率にはしない。
+  製品コードは今回変更しておらず、合成テストを重ねてPASSで上書きしていない。
+
+### 不明なこと
+
+- 失効を起こした実際のChrome changeInfoと、稼働workerが持つlifecycle処理の版は未観測。
+  現行ソースにはloading時の無条件失効が残るが、それが今回通ったとまでは証明していない。
+  [Chrome tabs.onUpdated](https://developer.chrome.com/docs/extensions/reference/api/tabs#event-onUpdated)のstatus / URLと、document IDの同一性は別の観測である。
+- モデルは外部実行ツールをVeniceネイティブのツールと混同した可能性がある。拒否文は観測したが、プロンプト変更で解消するかは未検証。
+- `47288b30`の合成回帰成功は残すが、「初回URL誤失効が直った」という実機の受け入れは成立していない。
+
+### 次に確認したいこと
+
+- 認証情報を出さず、失効直前のChromeイベントと稼働worker版を照合し、通った分岐を特定する。
+  URLの例外を推測で増やしたり、別chat / 別documentの拒否を外したりしない。外部実行プロトコルの説明は別の論点として確認する。
+- 送信予算は使い切った。修正後の実送信には新しい範囲・回数の承認が必要。patch / execの実測へはまだ進めない。
