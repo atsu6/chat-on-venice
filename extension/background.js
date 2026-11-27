@@ -5794,22 +5794,37 @@ async function revokeVeniceGrant(tabId, documentId = null) {
   if (!reply.ok) throw new Error('runの失効を確認できませんでした。');
   return Boolean(reply.data?.revoked);
 }
+// Opt-in, one-tab diagnostics only; never an authority or a persistent browser history.
+const VENICE_GRANT_LIFECYCLE_REVISION = 'initial-chat-url-1';
+let veniceNavigationDiagnostics = null;
+function recordVeniceNavigation(tabId, change, tab, decision) {
+  if (veniceNavigationDiagnostics?.tabId !== tabId || (!change.status && !change.url)) return;
+  const pathname = value => {
+    try { return new URL(value).pathname.slice(0, 180); } catch { return null; }
+  };
+  const events = veniceNavigationDiagnostics.events;
+  events.push({time: Date.now(), status: change.status ?? null, changedPath: pathname(change.url),
+    currentPath: pathname(tab?.url), pendingPath: pathname(tab?.pendingUrl), decision});
+  if (events.length > 16) events.shift();
+}
 // The first UI send assigns an id to the empty agent chat without replacing its document.
 // Keep only that one transition; reloads, other chats and new documents still lose the grant.
-async function updateVeniceGrantLocation(tabId, change) {
-  if (change.status === 'loading') return revokeVeniceGrant(tabId);
-  if (!change.url) return;
+async function updateVeniceGrantLocation(tabId, change, tab) {
+  const record = decision => recordVeniceNavigation(tabId, change, tab, decision);
+  if (change.status === 'loading') { record('revoke-loading'); return revokeVeniceGrant(tabId); }
+  if (!change.url) { record('ignore-no-url'); return; }
   const retained = await serializeTab(tabId, async () => {
     await load();
     const key = `cosVeniceGrant:${tabId}`, binding = (await chrome.storage.session.get(key))[key];
-    if (!binding || binding.cancelled) return true;
-    if (binding.tabUrl === change.url) return true;
-    if (!binding.runId || !binding.tabUrl) return false;
+    if (!binding || binding.cancelled) { record('ignore-no-live-binding'); return true; }
+    if (binding.tabUrl === change.url) { record('retain-same-url'); return true; }
+    if (!binding.runId || !binding.tabUrl) { record('revoke-unbound-url'); return false; }
     const before = new URL(binding.tabUrl), after = new URL(change.url);
     if (before.origin !== 'https://venice.ai' || after.origin !== before.origin ||
         before.pathname.replace(/\/$/, '') !== '/chat/agent' ||
-        !/^\/chat\/agent\/[^/]+$/.test(after.pathname)) return false;
+        !/^\/chat\/agent\/[^/]+$/.test(after.pathname)) { record('revoke-other-url'); return false; }
     await chrome.storage.session.set({[key]: {...binding, tabUrl: after.href}});
+    record('retain-initial-chat-id');
     return true;
   });
   if (!retained) return revokeVeniceGrant(tabId);
@@ -5819,8 +5834,11 @@ let veniceGrantLifecycleStarted = false;
 function startVeniceGrantLifecycle() {
   if (veniceGrantLifecycleStarted) return;
   veniceGrantLifecycleStarted = true;
-  chrome.tabs.onUpdated.addListener((id, change) => updateVeniceGrantLocation(id, change).catch(() => {}));
-  chrome.tabs.onRemoved.addListener(id => { void revokeVeniceGrant(id).catch(() => {}); });
+  chrome.tabs.onUpdated.addListener((id, change, tab) => updateVeniceGrantLocation(id, change, tab).catch(() => {}));
+  chrome.tabs.onRemoved.addListener(id => {
+    if (veniceNavigationDiagnostics?.tabId === id) veniceNavigationDiagnostics = null;
+    void revokeVeniceGrant(id).catch(() => {});
+  });
 }
 
 async function handleVeniceBridge(message, sender) {
@@ -5840,7 +5858,15 @@ async function handleVeniceBridge(message, sender) {
     const source = {tabId: sender.tab.id, documentId: sender.documentId};
     const runKey = `cosVeniceLocalRun:${sender.tab.id}:${sender.documentId}`;
     const bindingKey = `cosVeniceGrant:${sender.tab.id}`;
-    if (message.op === 'localIdentity') return {ok: true, result: identity};
+    if (message.op === 'localIdentity') {
+      if (typeof message.args?.diagnostics !== 'boolean') return {ok: true, result: identity};
+      const result = {...identity, workerRevision: VENICE_GRANT_LIFECYCLE_REVISION, recording: message.args.diagnostics,
+        navigationDiagnostics: veniceNavigationDiagnostics?.tabId === sender.tab.id
+          ? {documentId: veniceNavigationDiagnostics.documentId, events: veniceNavigationDiagnostics.events.slice()} : null};
+      if (message.args.diagnostics) veniceNavigationDiagnostics = {tabId: sender.tab.id, documentId: sender.documentId, events: []};
+      else if (veniceNavigationDiagnostics?.tabId === sender.tab.id) veniceNavigationDiagnostics = null;
+      return {ok: true, result};
+    }
     if (message.op === 'localDocument') {
       const previous = (await chrome.storage.session.get(bindingKey))[bindingKey];
       if (previous && previous.documentId !== sender.documentId) await revokeVeniceGrant(sender.tab.id, previous.documentId);

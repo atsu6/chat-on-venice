@@ -252,10 +252,21 @@ if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
     try { return await once(); }
     catch { return await once(); }
   };
+  let readinessDiagnostic;
+  const announceReady = () => {
+    const mode = new URLSearchParams(location.search).get('cos_venice_diagnostics');
+    if (mode !== '1' && mode !== 'off') { postPanel(null, 'ready', {sendLimit: true}); return; }
+    // Only the panel handshake runs this, after the ISOLATED bridge is listening.
+    readinessDiagnostic ??= callVeniceBridge('localIdentity', {diagnostics: mode === '1'})
+      .then(identity => JSON.stringify({workerRevision: identity.workerRevision ?? null, recording: identity.recording ?? null,
+        navigationDiagnostics: identity.navigationDiagnostics ?? null}, null, 2))
+      .catch(() => JSON.stringify({error: 'local_identity_unavailable'}));
+    void readinessDiagnostic.then(diagnostic => postPanel(null, 'ready', {sendLimit: true, diagnostic}));
+  };
   window.addEventListener('message', event => {
     if (event.source !== window || event.origin !== origin || event.data?.type !== 'cos-venice-panel-request') return;
     const message = event.data;
-    if (message.op === 'ready') { postPanel(null, 'ready', {sendLimit: true}); return; }
+    if (message.op === 'ready') { announceReady(); return; }
     if (typeof message.id !== 'string' || !message.id) return;
     if (message.op === 'patchPreviewRendered') {
       if (typeof message.previewId === 'string' && message.id === panelTask?.id && message.previewId === panelTask?.preview?.id) panelTask.preview.resolve();

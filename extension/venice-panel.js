@@ -25,7 +25,7 @@
     const data = event.data;
     if (data.event === 'ready') {
       ready = true; supportsSendLimit = data.sendLimit === true;
-      if (ui && !activeId) { ui.state.textContent = '待機中'; message(''); }
+      if (ui && !activeId) { ui.state.textContent = '待機中'; message(typeof data.diagnostic === 'string' ? data.diagnostic.slice(0, 16000) : ''); }
       sync(); return;
     }
     if (!ui || data.id !== (activeId ?? lastId)) return;

@@ -52,6 +52,7 @@ canonicalな台帳・session記録でread / find各1回成功、検索1件・2�
 利用者はもう1件の新規チャットとread → doneの2送信を追加許可した。モデルはreadなしの終了を返し、runは開始359ms後に停止していた。
 累計は2チャット・6/6送信。全runは3試行・1完走・2停止だが、read/find試験と初回URL試験は課題別に記録する。
 予算を使い切ったため実送信は保留。Chromeの失効直前イベントと稼働worker版は未観測で、原因をloadingと断定しない。
+モデル送信やgrantなしでworker版とChromeイベントを確認する任意の診断を追加した（CJS114件・互換read5件・対象Vitest410件・型・build成功）。実Chromeの診断表示はまだ空で、開発拡張への反映待ち。
 
 Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確認する。
 今回のread / find実測以外への送信・write / shellの権限拡大は、別途利用者の承認を得て行う。

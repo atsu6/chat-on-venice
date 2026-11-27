@@ -497,6 +497,15 @@ unknownは停止理由として返し、新しいcall IDを作ってやり直さ
 上限到達は終了理由として履歴とパネルに残す。ツール実行や権限の上限とは別であり、grantを広げない。
 旧agentが上限を黙って無視しないよう、readyの対応表明がないと指定上限での実行を拒否する。
 
+送信しないナビゲーション診断は、テストタブだけで`?cos_venice_diagnostics=1`を指定して使う。
+パネルの既存メッセージ欄にworkerRevision・recording・直前のnavigationDiagnosticsを表示する。
+既存のlocalIdentityは引数なしなら従来のbrowserId / tabId / documentIdの3項目だけを返す。
+診断指定時だけ付加情報を返し、1タブ・直近16件・workerメモリ内に限ってChromeイベントのstatus / path / pendingPathと通った分岐を記録する。
+query・hash・credential・指示・回答は記録しない。失効判断そのものは変えない。
+`?cos_venice_diagnostics=off`で直前の記録を表示してrecording=falseにし、最後に通常URLへ戻す。
+タブを閉じた時も記録を消す。worker再起動で消えた記録を、観測済みとは扱わない。
+
+
 
 - 拡張は `/venice/grant/request` へ `{tools:['core/read'],instructionSummary}` を送り、backgroundが
   requestIdとChrome MessageSender由来のtab/document/URLを付ける。browser IDは既存認証headerを使う。

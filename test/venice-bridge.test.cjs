@@ -317,3 +317,41 @@ test('a new document cannot inherit a run retained during first-chat creation', 
   assert.equal(tool.ok, false);
   assert.match(tool.error, /grant/);
 });
+
+
+test('navigation diagnostics are opt-in, bounded, query-free and separate from grant authority', async t => {
+  const h = worker(t);
+  const plainIdentity = (await h.request('localIdentity')).result;
+  assert.deepEqual(clone(plainIdentity), {browserId: 'a'.repeat(32), tabId: 1, documentId: 'synthetic-document-1'});
+  const initial = await h.request('localIdentity', {diagnostics: true});
+  assert.equal(initial.result.workerRevision, 'initial-chat-url-1');
+  assert.equal(initial.result.recording, true);
+  assert.equal(initial.result.navigationDiagnostics, null);
+  for (let i = 0; i < 20; i++) {
+    const url = `https://venice.ai/chat/agent/created?secret=never-record-${i}`;
+    await Promise.all([...h.updates].map(fn => fn(1, {url, status: 'complete'}, {url, pendingUrl: url})));
+  }
+  await Promise.all([...h.updates].map(fn => fn(99, {status: 'loading'}, {url: 'https://private.test/not-ours'})));
+  const result = (await h.request('localIdentity', {diagnostics: false})).result;
+  assert.equal(result.recording, false);
+  assert.equal(result.navigationDiagnostics.events.length, 16);
+  assert.ok(result.navigationDiagnostics.events.every(row => row.decision === 'ignore-no-live-binding'));
+  assert.equal(result.navigationDiagnostics.events[0].currentPath, '/chat/agent/created');
+  assert.equal(JSON.stringify(result).includes('never-record'), false);
+  assert.equal(JSON.stringify(result).includes('not-ours'), false);
+  assert.equal(h.store['cosVeniceGrant:1'], undefined);
+  assert.equal((await h.request('localIdentity', {diagnostics: true})).result.navigationDiagnostics, null);
+});
+
+test('diagnostics show the actual loading branch without preventing revocation', async t => {
+  const h = await draftGrant(t);
+  await h.request('localIdentity', {diagnostics: true}, h.sender);
+  await h.update({status: 'loading', url: 'https://venice.ai/chat/agent/created-chat'});
+  await h.update({status: 'complete'});
+  const result = await h.request('localIdentity', {diagnostics: false}, {...h.sender, url: h.tabs.get(1).url});
+  assert.equal(h.binding().cancelled, true);
+  assert.equal(result.result.navigationDiagnostics.events[0].decision, 'revoke-loading');
+  assert.equal(result.result.navigationDiagnostics.events[1].decision, 'ignore-no-url');
+  assert.equal(result.result.navigationDiagnostics.events[1].status, 'complete');
+  assert.equal(h.requests.filter(row => row.path.endsWith('/revoke')).length, 1);
+});

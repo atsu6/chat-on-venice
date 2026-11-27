@@ -131,3 +131,20 @@ write / exec / stdinへの実送信は今回の範囲外として残す。通常
 実際のchrome.tabs changeInfoと稼働workerの版は未観測。URL/historyApiの観測だけでloading分岐または古いworkerと断定しない。
 `47288b30`は合成回帰を通った修正候補だが、実機での解消は撤回する。まず失効直前のイベントとworker版を認証情報なしで照合する。
 モデルのツール認識と外部実行プロトコルの説明も別に見直す。再送は予算追加の承認まで行わない。
+
+
+## 送信しない初回URL診断
+
+現時点の6/6送信を増やさず、拡張のworker版と実際のChromeイベントを確認する。
+開発拡張を反映した後、既存テストタブだけで行う。「実行」は押さず、grantも作らない。
+
+1. `https://venice.ai/chat/agent?cos_venice_diagnostics=1`を開く。空画面を開くだけで送信しない。
+2. パネルのメッセージ欄でworkerRevisionが`initial-chat-url-1`、recording=trueであることを確認する。版や表示がなければ未確認として止める。
+3. サイドバーから既存のテストチャットを開く。実際の対象URLはGit除外の`attempt-05-observed.json`のendUrlにある。新しい会話は送信して作らない。
+4. その同じテストURLに`?cos_venice_diagnostics=off`を付けて開く。
+   workerRevision、直前16件までのstatus / changedPath / currentPath / pendingPath / decision、recording=falseを確認する。
+5. 記録はoutputsへ保存し、通常のURLへ戻す。記録停止を確認できない場合は診断専用タブを閉じ、workerのtab removed処理でも消す。
+
+同じタブのNetworkでinference POSTが増えていないことも確認する。通信記録が欠落した区間を完全観測とは記録しない。
+初期段階の表示確認では診断メッセージがまだ空だったため、この手順のChrome実観測は未完了。
+OFF用URLへ移動した後に自分の診断専用タブを閉じ、追加のモデル実行やgrantは行っていない。

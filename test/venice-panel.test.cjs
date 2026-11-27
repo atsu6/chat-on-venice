@@ -245,3 +245,25 @@ test('an old agent cannot silently ignore an explicit send limit', async t => {
   assert.match(panel.get('message').textContent, /再読み込み/);
   assert.equal(h.runtimeMessages.some(row => row.op === 'requestGrant'), false);
 });
+
+
+test('diagnostic URL mode displays worker telemetry without a model send or grant', async t => {
+  const h = agentHarness(t);
+  h.brain.history.replaceState({}, '', '?cos_venice_diagnostics=1');
+  const panel = mount(h);
+  await settled(() => panel.get('message').textContent.includes('initial-chat-url-1'));
+  assert.equal(h.prompts.length, 0);
+  assert.equal(h.runtimeMessages.filter(row => row.op === 'localIdentity').length, 1);
+  assert.equal(h.runtimeMessages.some(row => row.op === 'requestGrant'), false);
+  assert.equal(JSON.parse(panel.get('message').textContent).workerRevision, 'initial-chat-url-1');
+});
+
+test('diagnostic off mode disarms rather than starting a model task', async t => {
+  const h = agentHarness(t);
+  h.brain.history.replaceState({}, '', '?cos_venice_diagnostics=off');
+  const panel = mount(h);
+  await settled(() => panel.get('message').textContent.includes('workerRevision'));
+  assert.equal(h.runtimeMessages.find(row => row.op === 'localIdentity').args.diagnostics, false);
+  assert.equal(JSON.parse(panel.get('message').textContent).recording, false);
+  assert.equal(h.prompts.length, 0);
+});
