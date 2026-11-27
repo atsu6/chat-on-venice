@@ -492,6 +492,12 @@ unknownは停止理由として返し、新しいcall IDを作ってやり直さ
 「フォルダを選ぶ」から読み取り対象を選び、「このrunだけ許可」を押す。拒否・時間切れならステップ欄に理由が出て、モデル送信は始まらない。
 完了後も「停止」を押すと、このrunの新しいreadを拒否する。runIdと実行済みステップは保持する。
 
+パネルの「最大送信数」は任意。空欄は従来どおり最大ステップ数×2（JSON形式の再試行を含む）。
+指定した場合は1〜80回で、初回送信とJSON再試行を同じ予算で数え、次の送信前に上限を検査する。
+上限到達は終了理由として履歴とパネルに残す。ツール実行や権限の上限とは別であり、grantを広げない。
+旧agentが上限を黙って無視しないよう、readyの対応表明がないと指定上限での実行を拒否する。
+
+
 - 拡張は `/venice/grant/request` へ `{tools:['core/read'],instructionSummary}` を送り、backgroundが
   requestIdとChrome MessageSender由来のtab/document/URLを付ける。browser IDは既存認証headerを使う。
   appは承認までHTTP応答を保留し、`{runId}` または `{error:拒否理由}` を返す。

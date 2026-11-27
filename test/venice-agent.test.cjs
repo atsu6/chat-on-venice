@@ -168,3 +168,28 @@ test('bad or missing selectors return ok:false instead of escaping as DOM except
   }
   for (const name of ['query', 'click_selector']) assert.equal((await h.api.executeTool(name)).ok, false);
 });
+
+
+test('a send budget includes JSON retries and blocks the next turn before transport', async t => {
+  const h = harness(t, ['invalid', tool('now'), done('must not send')]);
+  await assert.rejects(h.api.runTask('bounded', {maxSteps: 3, maxSends: 2}), error => error.code === 'VENICE_SEND_LIMIT_REACHED');
+  assert.equal(h.prompts.length, 2);
+  assert.equal((await h.api.runTask('fresh', {maxSends: 1})).summary, 'must not send');
+});
+
+test('the last permitted send may complete, but an unbudgeted JSON retry cannot start', async t => {
+  const exact = harness(t, ['invalid', done('at budget')]);
+  assert.equal((await exact.api.runTask('bounded', {maxSends: 2})).summary, 'at budget');
+  assert.equal(exact.prompts.length, 2);
+  const limited = harness(t, ['invalid', done('must not retry')]);
+  await assert.rejects(limited.api.runTask('bounded', {maxSends: 1}), error => error.code === 'VENICE_SEND_LIMIT_REACHED');
+  assert.equal(limited.prompts.length, 1);
+});
+
+test('invalid send budgets fail before transport', async t => {
+  const h = harness(t);
+  for (const maxSends of [0, -1, 1.5, NaN, Infinity, 81, '5']) {
+    await assert.rejects(h.api.runTask('bounded', {maxSends}), /maxSends/);
+  }
+  assert.equal(h.prompts.length, 0);
+});

@@ -213,3 +213,35 @@ test('document_start waits for a body and does not enable run before MAIN is rea
   assert.equal(root.getElementById('run').disabled, true);
   assert.equal(root.getElementById('state').textContent, '接続待ち');
 });
+
+
+test('panel forwards an optional send limit, counts retries, and shows the localized stopping reason', async t => {
+  const h = agentHarness(t, {replies: ['invalid', tool('now'), done('must not send')]}), panel = mount(h);
+  await settled(() => panel.get('state').textContent === '待機中');
+  instruct(h, panel);
+  assert.equal(panel.get('maxSends').value, '');
+  panel.get('maxSteps').value = '3'; panel.get('maxSends').value = '2';
+  panel.get('run').click();
+  assert.equal(panel.get('maxSends').disabled, true);
+  await settled(() => panel.get('state').textContent === 'エラー');
+  assert.equal(h.prompts.length, 2);
+  assert.equal(panel.get('maxSends').disabled, false);
+  assert.equal(panel.get('steps').children.length, 1);
+  assert.match(panel.get('message').textContent, /送信上限/);
+  for (const lang of ['ja', 'en']) {
+    const catalog = JSON.parse(read(`_locales/${lang}/messages.json`));
+    for (const key of ['venice_max_sends', 'venice_send_limit_auto', 'venice_send_limit_reached', 'venice_send_limit_reload']) {
+      assert.ok(catalog[key].message.trim(), `${lang}/${key}`);
+    }
+  }
+});
+
+test('an old agent cannot silently ignore an explicit send limit', async t => {
+  const h = agentHarness(t), panel = mount(h);
+  await settled(() => panel.get('state').textContent === '待機中');
+  h.brain.postMessage({type: 'cos-venice-panel-event', event: 'ready'}, 'https://venice.ai');
+  await tick(); instruct(h, panel); panel.get('maxSends').value = '5'; panel.get('run').click();
+  assert.equal(h.prompts.length, 0);
+  assert.match(panel.get('message').textContent, /再読み込み/);
+  assert.equal(h.runtimeMessages.some(row => row.op === 'requestGrant'), false);
+});

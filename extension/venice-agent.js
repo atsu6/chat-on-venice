@@ -46,11 +46,13 @@ function createAgent(sendViaUi) {
     taskState.running = false;
     return true;
   }
-  async function runTurn(instruction, toolResult, beforeRetry = () => {}) {
+  async function runTurn(instruction, toolResult, beforeRetry = () => {}, beforeSend = () => {}) {
+    beforeSend();
     let raw = await sendViaUi(buildTurn(instruction, toolResult));
     let parsed = parseAction(raw);
     if (parsed === null) {
       beforeRetry();
+      beforeSend();
       raw = await sendViaUi(buildTurn(instruction, toolResult) + '\n今すぐ実行してください。JSONのみで再出力してください。');
       parsed = parseAction(raw);
     }
@@ -69,6 +71,9 @@ function createAgent(sendViaUi) {
     if (options.onPatchPreview !== undefined && typeof options.onPatchPreview !== 'function') throw new TypeError('onPatchPreview must be a function');
     if (taskState) throw new Error('タスクは既に実行中です。');
     const maxSteps = Math.min(requested, 40), steps = [];
+    const maxSends = options.maxSends ?? maxSteps * 2;
+    if (!Number.isInteger(maxSends) || maxSends < 1 || maxSends > 80) throw new TypeError('maxSends must be an integer from 1 to 80');
+    let sends = 0;
     const state = {running: true};
     taskState = state;
     const checkRunning = () => {
@@ -87,7 +92,10 @@ function createAgent(sendViaUi) {
     try {
       for (let i = 0; i < maxSteps; i++) {
         checkRunning();
-        lastAction = await runTurn(instruction, previous, checkRunning);
+        lastAction = await runTurn(instruction, previous, checkRunning, () => {
+          if (sends >= maxSends) throw Object.assign(new Error('VENICE_SEND_LIMIT_REACHED'), {code: 'VENICE_SEND_LIMIT_REACHED'});
+          sends++;
+        });
         // Let an in-flight send finish, but do not begin its tool after a stop request.
         checkRunning();
         if (lastAction.action === 'done') {
@@ -247,7 +255,7 @@ if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
   window.addEventListener('message', event => {
     if (event.source !== window || event.origin !== origin || event.data?.type !== 'cos-venice-panel-request') return;
     const message = event.data;
-    if (message.op === 'ready') { postPanel(null, 'ready'); return; }
+    if (message.op === 'ready') { postPanel(null, 'ready', {sendLimit: true}); return; }
     if (typeof message.id !== 'string' || !message.id) return;
     if (message.op === 'patchPreviewRendered') {
       if (typeof message.previewId === 'string' && message.id === panelTask?.id && message.previewId === panelTask?.preview?.id) panelTask.preview.resolve();
@@ -278,7 +286,7 @@ if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
       postPanel(message.id, 'granted', {runId:grant.runId});
       postPanel(message.id, 'started');
       return window.__cosVeniceAgent.runTask(message.instruction, {
-        maxSteps: message.maxSteps,
+        maxSteps: message.maxSteps, maxSends: message.maxSends,
         onStep: (step, preview) => postPanel(message.id, 'step', {step, preview}),
         onHistoryStep: async step => {
           if (state.cancelled) return;
@@ -311,5 +319,5 @@ if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
       postPanel(message.id, state.cancelled || error.code === 'VENICE_TASK_STOPPED' ? 'stopped' : 'error', {error:error.message});
     }).catch(error => postPanel(message.id, state.cancelled ? 'stopped' : 'error', {error:error.message})).finally(() => { if (panelTask === state) panelTask = null; });
   });
-  postPanel(null, 'ready');
+  postPanel(null, 'ready', {sendLimit: true});
 }

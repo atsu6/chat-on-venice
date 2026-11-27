@@ -4,7 +4,7 @@
   const ORIGIN = 'https://venice.ai';
   const t = (key, fallback) => (typeof chrome !== 'undefined' && chrome.i18n?.getMessage(key)) || fallback;
   if (location.origin !== ORIGIN) return;
-  let ready = false, activeId = null, lastId = null, runId = null, stopping = false, revoked = false, ui;
+  let ready = false, supportsSendLimit = false, activeId = null, lastId = null, runId = null, stopping = false, revoked = false, ui;
   const post = (op, extra = {}) => window.postMessage({type: 'cos-venice-panel-request', op, ...extra}, ORIGIN);
   function sync() {
     if (!ui) return;
@@ -12,8 +12,10 @@
     ui.stop.disabled = (!activeId && (!runId || revoked)) || stopping;
     ui.instruction.disabled = Boolean(activeId);
     ui.maxSteps.disabled = Boolean(activeId);
+    ui.maxSends.disabled = Boolean(activeId);
   }
   function message(text) {
+    if (text === 'VENICE_SEND_LIMIT_REACHED') text = t('venice_send_limit_reached', '送信上限に達したため停止しました。');
     if (text === 'VENICE_HISTORY_SAVE_FAILED') text = t('venice_history_save_failed', '履歴を保存できなかったため、次のステップには進みません。停止ボタンでrunを終了できます。');
     ui.message.textContent = text;
     ui.message.hidden = !text;
@@ -22,7 +24,7 @@
     if (event.source !== window || event.origin !== ORIGIN || event.data?.type !== 'cos-venice-panel-event') return;
     const data = event.data;
     if (data.event === 'ready') {
-      ready = true;
+      ready = true; supportsSendLimit = data.sendLimit === true;
       if (ui && !activeId) { ui.state.textContent = '待機中'; message(''); }
       sync(); return;
     }
@@ -177,6 +179,9 @@
             element('div', {class: 'limit'},
               element('label', {for: 'maxSteps'}, '最大ステップ数'),
               element('input', {id: 'maxSteps', type: 'number', min: '1', max: '40', step: '1', value: '10', required: ''})),
+            element('div', {class: 'limit'},
+              element('label', {for: 'maxSends'}, t('venice_max_sends', '最大送信数')),
+              element('input', {id: 'maxSends', type: 'number', min: '1', max: '80', step: '1', placeholder: t('venice_send_limit_auto', '自動')})),
             element('button', {id: 'run', type: 'submit', disabled: ''}, '実行'),
             element('button', {id: 'stop', type: 'button', disabled: ''}, '停止'))),
         element('div', {role: 'log', 'aria-label': '実行ステップ', 'aria-live': 'polite'},
@@ -184,10 +189,13 @@
         element('p', {id: 'message', role: 'status'}, 'エージェントに接続しています…')));
     shadow.replaceChildren(style, section);
     document.body.appendChild(host);
-    ui = Object.fromEntries(['instruction', 'maxSteps', 'run', 'stop', 'steps', 'state', 'message'].map(id => [id, shadow.getElementById(id)]));
+    ui = Object.fromEntries(['instruction', 'maxSteps', 'maxSends', 'run', 'stop', 'steps', 'state', 'message'].map(id => [id, shadow.getElementById(id)]));
     shadow.querySelector('form').addEventListener('submit', event => {
       event.preventDefault();
       if (activeId || !ready || !ui.instruction.value.trim() || !event.target.reportValidity()) return;
+      if (ui.maxSends.value !== '' && !supportsSendLimit) {
+        message(t('venice_send_limit_reload', '送信上限を使うには開発用拡張を再読み込みしてください。')); return;
+      }
       activeId = crypto.randomUUID();
       lastId = activeId; runId = null; revoked = false; delete ui.state.dataset.runId;
       stopping = false;
@@ -196,7 +204,8 @@
       ui.state.dataset.error = 'false';
       message('');
       sync();
-      post('run', {id: activeId, instruction: ui.instruction.value, maxSteps: ui.maxSteps.valueAsNumber});
+      post('run', {id: activeId, instruction: ui.instruction.value, maxSteps: ui.maxSteps.valueAsNumber,
+        ...(ui.maxSends.value === '' ? {} : {maxSends: ui.maxSends.valueAsNumber})});
     });
     ui.instruction.addEventListener('input', sync);
     ui.stop.addEventListener('click', () => {
