@@ -650,7 +650,7 @@ async function renameEntry(
   const destination = await resolveTarget(projectId, relative, { allowMissing: true, allowRoot: false });
   const lexicalDestination = path.join(path.dirname(source.real), name);
   if (!isContained(source.projectReal, lexicalDestination)) throw new SandboxError('Path leaves the selected project folder');
-  if (!sameRealPath(source.real, lexicalDestination)) {
+  if (!sameRealPath(source.real, destination.real)) {
     try {
       await fs.lstat(lexicalDestination);
       throw new Error('A file or folder with that name already exists');
@@ -665,8 +665,8 @@ async function renameEntry(
       !sameRealPath(currentDestination.real, destination.real)) {
     throw new Error('The project folder changed location. Reload it before continuing.');
   }
-  // The sandbox resolution above validates the new spelling even when a Windows case-only
-  // rename resolves back to the existing file identity. Use the sibling spelling for rename so
+  // The sandbox resolution above validates the new spelling even when a case-insensitive
+  // filesystem resolves it back to the existing file identity. Use the sibling spelling for rename so
   // the requested case is not lost to realpath canonicalisation.
   await fs.rename(source.real, lexicalDestination);
   return { projectId, path: relative, kind: source.kind };

@@ -633,13 +633,33 @@ it('releases the entry mutation queue after a failed rename', async () => {
   expect(await fs.readFile(path.join(root, 'second.txt'), 'utf8')).toBe('original');
 });
 
-it.skipIf(process.platform !== 'win32')('keeps Windows case-only renames usable', async () => {
+it('keeps case-only renames usable on the current filesystem', async () => {
   const root = path.join(approved, 'project');
   const project = await addProject(root);
   await fs.writeFile(path.join(root, 'name.txt'), 'same file');
   await renameProjectEntry(project.id, 'name.txt', 'NAME.txt');
   expect(await fs.readdir(root)).toContain('NAME.txt');
   expect(await fs.readFile(path.join(root, 'NAME.txt'), 'utf8')).toBe('same file');
+});
+
+it('keeps directory case-only renames usable without losing their contents', async () => {
+  const root = path.join(approved, 'project');
+  const project = await addProject(root);
+  await fs.mkdir(path.join(root, 'notes'));
+  await fs.writeFile(path.join(root, 'notes', 'child.txt'), 'retained');
+  await renameProjectEntry(project.id, 'notes', 'NOTES');
+  expect(await fs.readdir(root)).toContain('NOTES');
+  expect(await fs.readFile(path.join(root, 'NOTES', 'child.txt'), 'utf8')).toBe('retained');
+});
+
+it('does not treat a separate hard link as a case-only rename', async () => {
+  const root = path.join(approved, 'project');
+  const project = await addProject(root);
+  await fs.writeFile(path.join(root, 'source.txt'), 'retained');
+  await fs.link(path.join(root, 'source.txt'), path.join(root, 'occupied.txt'));
+  await expect(renameProjectEntry(project.id, 'source.txt', 'occupied.txt')).rejects.toThrow(/already exists/);
+  expect(await fs.readFile(path.join(root, 'source.txt'), 'utf8')).toBe('retained');
+  expect(await fs.readFile(path.join(root, 'occupied.txt'), 'utf8')).toBe('retained');
 });
 
 it('logs a queued namespace mutation and keeps directory name collisions non-destructive', async () => {
