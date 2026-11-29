@@ -7275,6 +7275,15 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
 - shell の権限を、ファイルツールの権限説明と混同しない。
 - 最初の実装は read のみ。apply_patch、exec_command、write_stdin、find、Desktop は段階的に追加する。
 
+### Venice Electronのprovider境界
+- 現行フォークのmain entry pointはready前に`configureChatProvider('venice')`を選び、AppState経由でUIへ渡す。
+  `src/main/chat-provider.ts`が実行可否の所有者。旧ライブラリ呼出しの既定契約はChatGPTのまま保持する。
+- mainとbridge両方で旧Goal / worker / commandの復元・自動起動を休止する。保存値の削除や既存設定のOFF化で代用しない。
+  実行所有者・IPC・認証後HTTPも旧送信を拒否する。共通bridge listener、Venice grant / kernel / 履歴 / 通知は残す。
+- rendererは旧composer・Goal / worker等の専用操作を隠し、ページ内パネルへの導線を出す。共通承認・Tools & access・履歴・ファイル・プロセス停止は維持する。
+  対象と残す境界は`docs/venice-chatgpt-cleanup.md`、契約は統合計画§18。専用コードの物理削除は次のまとまり。
+- 回帰は`venice-electron-provider` / `venice-electron-ipc` / `venice-provider-workspace`、実Electronは`npm run verify:ui -- venice-workspace`。
+
 ## Venice: 言語
 言語方針は `docs/venice-i18n-decision.md` に従う。
 必須カタログはjaとen。他言語の不足キーは英語へフォールバックする。

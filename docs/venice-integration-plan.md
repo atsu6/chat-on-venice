@@ -880,6 +880,18 @@ worker起動・install / startup / alarm・ChatGPTタブイベント・旧runtim
 `cos-venice-status`は自拡張の`venice-popup.html`だけに公開し、専用helloで識別する。popupを開くだけでpair / grantは送らない。
 Veniceのgrantライフサイクル・作業タブDOM・kernel・履歴・通知は維持する。詳細は`venice-chatgpt-cleanup.md`。
 
+### 2026-11-29: Electronの専用起動を休止
+
+実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。
+旧ライブラリ呼出し・profileの無い古いfixtureの契約はChatGPTのまま。rendererはmainの選択に従い、保存設定から逆算しない。
+旧Goal / worker / command / continuationの保存値は消さず、復元・再送・モデル探索・予約実行を開始しない。
+実行所有者とIPCも旧送信・Goal / worker起動を拒否し、旧HTTP routeは認証・protocol検証後に410を返す。
+`/hello`・`/venice/hello`・`/pair`・`/venice/*`・汎用browser-controlはそれぞれ既存の認証・権限検証へ進む。
+共通設定保存でもVenice bridgeを維持する。フォルダー追加はChatGPT Project作成を伴わない。
+
+Electronのcomposer・Goal / worker / compact再開UIは非表示にし、ページ内パネルから指示する「Veniceを開く」に置き換える。
+履歴・Tools & access・承認・背景プロセス停止・通知は維持する。詳細と再実行は`venice-chatgpt-cleanup.md`第二段階。
+
 ## 19. 推論応答の通信失敗を早期に終了する
 
 - reconは元fetchのPromiseをそのまま返し、cloneだけを読む。新しいチャットrecordの`fetch-rejected` / `response-not-readable`、

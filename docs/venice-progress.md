@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-29
 
-**文字作業MVPの通し基準と、推論HTTP失敗の早期伝播・自動失効・設定復元を実Chromeで確認済み。ChatGPT専用部分を整理中。拡張の起動・復旧境界は切り離し、次はElectron側。Desktopはその後。**
+**文字作業MVPの通し基準と、推論HTTP失敗の早期伝播・自動失効・設定復元を実Chromeで確認済み。ChatGPT専用部分を整理中。拡張とElectronの送信・Goal / worker起動・UI境界を切り離した。次は未参照の専用ソースの物理削除。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -50,12 +50,30 @@ ChatGPTの復旧・ログインwatcher・旧messageを休止した。旧storage�
 最終候補の全体は**13,100 passed / 0 failed / 218 skipped**（540 passed / 20 skippedファイル）。
 CJSは別に**142 passed / 0 failed / 0 skipped**。typecheck / build / 標準verifyも成功。
 Chromeに読まれている版への反映は開発用拡張の再読み込みが必要で、実機受け入れは未実施。
-次はElectron側の専用起動とUI導線、その後に未参照コードの物理削除。詳細は`venice-chatgpt-cleanup.md`。
+第一段階の詳細は`venice-chatgpt-cleanup.md`。Electron側の整理結果は次節。
+
+### ChatGPT整理 — Electronの送信・Goal / worker起動と対応UIを切り離し
+
+実装`60bb72f2`、実機で残っていたHomeのworker公開スイッチと読取証明の追補`bc9284da`。
+mainがready前にVeniceを選び、旧send / Goal / plan / workerの実行所有者・IPC・認証後HTTPを拒否する。
+mainとbridgeの両方で旧command / Goal / swarm / continuationの復元と自動起動を休止する。
+保存済み設定・旧台帳・履歴を消さず、共通設定保存とプロジェクトフォルダー追加は維持した。
+rendererはChatGPT専用composer・起動設定・compact再開等を隠し、「Veniceを開く」に置き換える。
+共通承認・ツール・ファイル・背景プロセス停止・履歴・通知は残す。ソースと専用テストの全削除はまだ行っていない。
+
+`60bb72f2`の標準verifyは**13,135 passed / 0 failed / 218 skipped**、
+**543 passed / 0 failed / 20 skippedファイル**。前回13,100件へ新規35件を追加し、skip件数は不変。
+最終追補は影響する6ファイル・196件、通常入口のCJS142件、typecheck / build、実Electron UI checkがすべて成功した。
+全体検証後の追補はUIのHomeスイッチ非表示と検査強化だけで、起動・承認・ツールの製品コードは変わらない。
+
+開発版だけを同じuserData・8766で再起動した。通常版はPID25120・8765のまま維持し、両方paired=true、active grant=0。
+実アプリで旧Venice履歴の表示、Tools & access、旧Goal / workerメニューとHomeスイッチの非表示を確認した。
+実Veniceへの追加送信、push・PR操作はしていない。詳細・証拠は`venice-chatgpt-cleanup.md`とfindingsの同日第二段階。
 
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-通し基準に続き、修正版の推論HTTP失敗・自動失効・設定復元も実Chromeで確認した。拡張の起動・復旧境界は切り離した。次にElectron側を単位ごとに整理する。承認・IPC・ツール実行・履歴・通知の共通基盤は残す。
+通し基準に続き、修正版の推論HTTP失敗・自動失効・設定復元も実Chromeで確認した。拡張とElectronの起動・実行・UI境界は切り離した。次に未参照のChatGPT専用ソースを単位ごとに物理削除する。承認・IPC・ツール実行・履歴・通知の共通基盤は残す。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |

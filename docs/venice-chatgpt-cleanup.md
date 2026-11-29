@@ -1,6 +1,6 @@
 # ChatGPT専用部分の整理
 
-## まず、拡張の起動と接続をVeniceだけにする
+## 第一段階: 拡張の起動と接続をVeniceだけにする
 
 通常版CoSとVenice開発版を同時に使う際、開発用拡張がChatGPTの観測や復旧を始めないようにする。
 文字作業MVPの通し基準と通信失敗経路が確認できたため、2026-11-29に最初の実行境界を整理した。
@@ -47,7 +47,7 @@ manifestのdefault_popupを`venice-popup.html`へ変更した。
 - 汎用のbrowser-control実装、共通ファイル・Git・プロセス管理のソースは削除しない。
   旧ChatGPT bridgeに属する自動制御ループは休止するが、Veniceの作業タブDOM経路とは別である。
 
-今回は`src/`の変更、既存履歴の形式変更、通常版アプリの操作、既存テストの削除・skip・assert変更はない。
+第一段階では`src/`の変更、既存履歴の形式変更、通常版アプリの操作、既存テストの削除・skip・assert変更はない。
 既存の部分worker harnessにだけ、実際のprovider判定と明示的なChatGPT対応manifestを与えた。
 その従来dispatcherのassertは保持し、現在のVenice専用ビルドは別の全workerテストで検査する。
 
@@ -97,9 +97,63 @@ ripgrep / typecheck / Electron解決も成功し、`npm run build`は終了コ�
 通常版CoSの拡張・アプリは停止しない。再読み込み自体でモデル送信は行わず、runを作る場合は既存の承認から始める。
 この作業では個人用Chromeの拡張管理画面や既存タブは操作していない。
 
+## 第二段階: ElectronのChatGPT送信・Goal / worker起動を休止する
+
+`src/main/index.ts`がready前に`configureChatProvider('venice')`を一度呼ぶ。
+`src/main/chat-provider.ts`がこのプロセスの実行モードを所有し、`AppState.chatProvider`を既存IPC経由でrendererへ渡す。
+ブランド名、保存済みGoal設定、rendererの独自フラグでは判定しない。
+既存のライブラリ呼出し・古いAppState fixtureはChatGPT契約のまま残し、このアプリのentry pointだけがVeniceを選ぶ。
+
+- main起動では、Goalの保存状態、swarm / worker / continuation / worker worktreeの復元、worker archive、
+  予約実行のtimer・resume監視、ウィンドウ表示時のChatGPTモデル探索、CoS browserの自動起動、autoConnectを開始しない。
+- bridge自体は起動するが、内部の旧command復元、送信・復旧timer、worker再起動listenerも開始しない。
+  mainだけで復元を止めると`startBridge()`が独立に再開するため、両方の所有者で止める。
+  旧outboxのIPCは空配列を返し、保存済みcommandファイルを読み直して書き換えない。
+- send / enqueue / Goal草案・plan / worker spawnの実行所有者と、関連IPCを実行前に拒否する。
+  HTTPはorigin / token / protocolの検証後、旧`/input/`・`/goal/`・`/commands/`・`/worker-archive/`等を
+  `410 {error: "chatgpt_provider_disabled"}`で拒否する。認証前の情報は増やさない。
+- プロジェクトのフォルダー追加は維持し、ChatGPT Projectの作成要求だけを作らない。
+  その選択・リンク・再作成用IPCは拒否する。共通設定の保存でworker休止の永続化sinkを要求せず、Venice bridgeを停止しない。
+- composer、新規ChatGPTチャット、Goal / model / worker / browser設定、Setup・Scheduled、compact再開・質問編集・回答分岐・ChatGPTのpersonality / writing style設定を表示しない。
+  設定検索にも出さず、古い描画処理でhiddenが解除されても復活させない。
+  代わりに「Veniceを開く」を表示し、既存の外部リンクAPIでVeniceのページへ進む。指示はページ内パネルから送る。
+- Tools & access、共通承認・read / write / shell同意、kernelと5種のファイル・プロセスツール、
+  ファイル・履歴の読取り、背景プロセスの停止、Venice通知・クリック経路は残す。
+  旧履歴のコピー・保存・bookmarkも維持する。記録を開いても再送しない。
+
+保存済みGoal / multiAgent / autoConnectの設定、旧送信キュー、swarm・continuation・履歴を削除しない。
+今回の処置は実行とUIの境界であり、専用ソースや専用テストの全削除ではない。
+Tools内のpersonality / writing styleは非表示にして保存値を残す。共通設定そのものをVeniceの指示設定へ転用しない。
+
+### 第二段階の再実行
+
+Node 22.23.5、正本ディレクトリで次を実行する。独立worktreeでは、そのworktreeで個別に`npm ci`する。
+
+```sh
+npm test -- test/venice-electron-provider.test.ts test/venice-electron-ipc.test.ts test/venice-provider-workspace.test.ts
+npm run verify
+npm run build
+npm run verify:ui -- venice-workspace
+```
+
+新規35件は実行前の拒否、実登録IPC、認証HTTP、旧設定・キューの保持、共通設定保存、履歴とrenderer導線を検査する。
+画面の正本は`scripts/verify-venice-workspace.cjs`。実Electronのproduction rendererに合成backendを与え、
+1280pxの英語と800pxの日本語、旧履歴の可視表示、Tools & accessへの遷移、旧編集・分岐の非表示、外部リンクの引数を確認する。
+本物のVeniceや通常アプリは操作しない。hidden windowのcaptureを一度flushしてからPNGを保存し、
+可視本文・選択タイトル、PNG3件とresults.jsonの非0サイズ、page error=0を検査した後だけPASSを出す。
+
+### 第二段階の受け入れ結果
+
+実装は`60bb72f2`。標準verifyは13,135 passed / 0 failed / 218 skipped、543 passed / 20 skippedファイル。
+実機のHomeに残ったworker公開スイッチを隠す追補`bc9284da`では、対象6ファイル196件、CJS142件、typecheck / build / 実Electron UI checkが成功した。
+この追補はUIと検査強化だけで、共有ツール等の製品コードは変えない。全体と追補の証拠をfindingsで分けている。
+
+正本の開発版だけを同じuserData・8766で再起動し、通常版PID25120・8765を維持した。
+実アプリで保持したVenice履歴、共通権限、Tools & access、新しい導線、Homeの旧workerスイッチ非表示を確認した。
+実runtimeのworker設定trueをOFFへ書き換えていない。実Veniceへの追加送信、push・PRは行っていない。
+
 ## 次のまとまり
 
-次はElectron側のChatGPT送信・Goal / worker / compact復旧の起動入口と、対応するrendererの操作導線を一緒に整理する。
-共有のbridge listener自体を消すとVenice gatewayも消えるので、provider専用の呼び出し元から切り分ける。
-その後、参照元がなくなったcontent / fiber / ChatGPT DOM / 旧popup等を、必要な共通部を残して物理削除する。
-Desktop AX / visionへの拡張より先に行う。実Veniceの追加送信は今回行わない。
+参照元がなくなったcontent / fiber / ChatGPT DOM / 旧popup等を、必要な共通部を残して物理削除する。
+保存だけ残す旧ChatGPT向け指示設定も、その実行所有者と一緒に整理する。
+Desktop AX / visionへの拡張より先に行う。追加の実Venice送信、push・PRはこの作業に含めない。

@@ -3902,3 +3902,67 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 次はElectron側のChatGPT専用送信・Goal / worker / compact復旧の起動入口とrendererの操作導線を一緒に整理する。
   共有のbridge listener、承認、kernel、履歴、通知は残す。参照が消えた専用コードの物理削除はその後に行う。
   Desktop AX / visionはこの整理より後。push・PR作成はしない。
+
+## 2026-11-29 — ElectronのChatGPT送信・Goal / worker起動とUIを切り離す
+
+### 分かったこと
+
+- mainの起動復元だけを止めても、`startBridge()`が別に旧commandを復元し、Goal / worker / 停滞入力の回復listenerとtimerを登録していた。
+  両所有者で休止し、共有HTTP listenerとVenice gatewayは残した。不正形式の合成旧commandファイルがあってもVenice bridgeは起動し、ファイルを変更しない回帰を追加した。
+- `src/main/chat-provider.ts`がプロセスのmodeを所有し、実entry pointがready前にVeniceを選ぶ。
+  IPCのAppStateでrendererへ渡す。旧ライブラリと古いsnapshotの契約は維持し、ブランド名や保存Goal設定から推測しない。
+  直接send / enqueue / Goal / spawn、実登録IPC、認証後HTTPで旧送信を拒否する。
+- 未許可の要求は今までどおり401。認証・protocol確認後の旧provider routeは410。
+  `/hello`・`/venice/hello`・`/pair`・Venice tools・汎用browser-controlは、それぞれの既存検証へ進む。
+  フォルダー追加は残し、ChatGPT Project作成・選択だけは始めない。
+- 旧設定のGoal / multiAgent / autoConnectをOFFへ書き換える方式は採用しなかった。
+  共有設定保存で、休止中workerの永続化sinkを要求したり、Venice bridgeを停止したりしない回帰も追加した。
+  履歴・grant同意・kernel・ツール・背景プロセス停止・通知の既存所有者は変更していない。
+- UIは旧composer・新規ChatGPT chat・Goal / worker / model / browser・予約・compact再開・質問編集・回答分岐を隠し、
+  設定検索からも外した。旧履歴は読め、コピー・保存・bookmarkは残る。
+  既存の色・文字・レイアウトを維持し、「Veniceを開く」だけを新しい実行入口として出す。
+- 新規35テストが成功。最初の新規テストではTS7のcompiler API廃止と、既存renderer fixtureで必要なPTY / pet mockの不足を切り分けた。
+  既存テストの例と同じfixture境界を使い、TSの構文消去には既存esbuildを使った。
+  実装側では後続の`showView()`がcomposerのhiddenを解除する問題と、予約IPCがprovider拒否を汎用エラーへ変える問題を修正した。
+  既存テストの削除・skip追加・assert／timeout緩和はない。
+- 初回の標準verifyは通常群13,125 passed / 4 failed / 194 skippedで停止し、直列群には進まなかった。
+  失敗は`renderer-i18n.test.ts`の日本語Goal名、`renderer-layout.test.ts`のcard直下6行契約、
+  `window-lifecycle.test.ts`の2件（native処理を切り出す境界とshow listenerの既存呼出し契約）。
+  日本語を既存の「ゴール・ワーカー」に揃え、案内欄は共有dockの子へ移し、モデル探索はlistener登録時、旧finish通知はcallback実行時に休止する構造へ直した。
+  元のテストは変えず、失敗対象と新規3ファイルの計6ファイル・196件が成功した。
+  実描画でcomposerの負の重なり余白が残って案内欄の下端を切ることも確認し、Veniceだけdock下端を確保して800pxで再検査した。
+- `scripts/verify-venice-workspace.cjs`を通常の`verify:ui`探索経路へ追加した。
+  実Electron・production renderer・合成backendで、1280px英語と800px日本語の旧履歴表示、旧編集・分岐の非表示、
+  Tools & accessへの実遷移、Open Veniceの外部リンク引数、page error=0を確認した。
+  初回はSettingsを開かずにnavigationの可視性を検査して失敗した。導線を直した後、hidden windowの初回captureが古いフレームだったため、
+  可視本文と選択タイトルの検査、既存画面checkと同じcapture flushを加えて再採取した。成功画像3件を実際に開き、履歴・導線・日本語の折返しを目視した。
+  PNG3件とresults.jsonの実在・非0サイズを検査してからPASSを出す。証拠はGit除外の`outputs/venice-electron-cleanup-checks/`。
+
+### 最終結果と反映
+
+- 実装`60bb72f2`の標準`npm run verify`は終了コード0。
+  通常群13,129 passed / 194 skipped（542 passed / 19 skippedファイル）と、直列群6 passed / 24 skipped（1 passed / 1 skippedファイル）の合計は
+  **13,135 passed / 0 failed / 218 skipped、543 passed / 0 failed / 20 skippedファイル**。
+  既存13,100成功から新規35件の増加で、skip総数は218のまま。CJSは別集計で142 passed / 0 failed / 0 skipped。
+- 全体成功後の実アプリ確認で、Homeに旧worker公開スイッチが残ることを発見した。
+  追補`bc9284da`はそのグループの非表示と検査強化だけ。起動・承認・kernel・ツール等の製品コードは変更していない。
+  不正JSONが残るだけでは「未読」を証明できないため、実durable readerの呼出し0も検査し、旧ChatGPT所有者では同じ計装が反応する正の対照を追加した。
+  影響する6ファイル・196 passed / 0 failed / 0 skipped、CJS142件、typecheck・build・実Electron UI check 1件が成功した。
+  全体テストの証拠は`60bb72f2`、最終追補の証拠は`final-ui-followup.log` / `ui-final.log` / `typecheck-final.log` / `build-final.log`として区別する。
+- 正本へfast-forward反映し、開発版だけをPID25622から89081へ再起動した。8766・従来の明示userDataは同じ。
+  通常版はPID25120・8765・2.1.56のまま、開発版2.1.55と両paired=true、active grant=0。
+  保存設定のgoal=false / workers=true / autoConnect=falseも不変。実runtimeには比較対象の旧Goal / swarm / command台帳は0件で、
+  旧台帳保持と未読の検証は合成データの回帰テストによるもの。実データで多数の旧workerを復旧したとは扱わない。
+- 実際の開発アプリのAXと画面で、過去のVenice通信失敗履歴を開いて読めること、送信composer・旧Goal / workerメニューの非表示、
+  Tools & accessと共通の権限一覧を確認した。追補はrendererの再読み込み後に確認し、Homeのworkerスイッチも消えた。
+  設定スイッチの変更・モデル送信・追加同意は0。最後は既存履歴を開いた状態へ戻した。
+- 証拠は`outputs/venice-electron-cleanup-checks/`。`verify-first.log`を残し、成功結果へ上書きしていない。
+  `verify.log`、`final-ui-followup.log`、`before-health.json` / `after-health.json`、`resume-dev.log`と、画面PNG3件・results.jsonを保存する。
+  正の画面harnessは追跡対象の`scripts/verify-venice-workspace.cjs`。実送信、通常版の停止、push、PR操作は0。
+
+### 不明なこと / 次に確認したいこと
+
+- 実Veniceモデルへの追加送信は行っていない。今回の画面backendは合成であり、grantやモデル実行の成功率を測るものではない。
+- 旧ChatGPTソース・専用テストの物理削除は次の単位。Tools内の旧personality / writing styleは非表示にして保存値を残し、
+  Veniceの指示を変える設定へ転用しない。共通承認・ツール・履歴・通知を残して参照所有者と一緒に整理する。
+- 通常版は維持し、追加の実送信・push・PR操作はしない。今回の改修とChat On Steroidsへ提出済みPRは別で、PR側には触れない。
