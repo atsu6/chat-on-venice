@@ -34,7 +34,7 @@ export function createVeniceAppTransport({ports, hello, fetchBounded, headers, s
         return failure('venice_app_disconnected', 401);
       }
       if (connection?.port !== port) await save({port, token: null});
-      return {ok: true, connection};
+      return {ok: true, connection, version: typeof body.version === 'string' ? body.version.slice(0, 32) : null, bridge: body.bridge};
     }
     await save(null);
     return failure('venice_app_not_found' + (failures.length ? ` (/venice/hello: ${failures.join(', ')})` : ''));
@@ -92,5 +92,13 @@ export function createVeniceAppTransport({ports, hello, fetchBounded, headers, s
       return failure(error.message);
     }
   }
-  return {call};
+  // Read-only endpoint discovery for the extension popup: opening it never pairs or grants access.
+  async function status() {
+    try {
+      const found = await discover();
+      return found.ok ? {connected: true, port: found.connection.port, version: found.version, bridge: found.bridge}
+        : {connected: false, error: found.error};
+    } catch { return {connected: false, error: 'venice_app_unavailable'}; }
+  }
+  return {call, status};
 }

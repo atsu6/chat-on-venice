@@ -1296,5 +1296,13 @@
   "venice_network_revoke_failed": {"message": "Could not receive the Venice response or confirm revocation. Use Stop to retry revoking this run."},
   "venice_network_history_failed": {"message": "Saving the failure history could not be confirmed either."},
   "venice_network_error_state": {"message": "Network error"},
-  "venice_revoke_failed": {"message": "Run revocation could not be confirmed. Use Stop to retry."}
+  "venice_revoke_failed": {"message": "Run revocation could not be confirmed. Use Stop to retry."},
+  "venice_popup_checking": {"message": "Looking for the Venice app…"},
+  "venice_popup_found": {"message": "Venice app found"},
+  "venice_popup_missing": {"message": "Venice app not found"},
+  "venice_popup_incompatible": {"message": "App and extension versions do not match"},
+  "venice_popup_disconnected": {"message": "Disconnected in the app"},
+  "venice_popup_endpoint": {"message": "Port $port$ · v$version$", "placeholders": {"port": {"content": "$1"}, "version": {"content": "$2"}}},
+  "venice_popup_run_help": {"message": "Open venice.ai and use its page panel. Folder access and tools are approved separately for each run."},
+  "venice_popup_refresh": {"message": "Check again"}
 }

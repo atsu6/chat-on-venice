@@ -1245,5 +1245,13 @@
   "venice_network_revoke_failed": {"message": "Veniceの応答を受信できず、runの失効も確認できませんでした。停止ボタンで再度失効してください。"},
   "venice_network_history_failed": {"message": "失敗履歴の保存も確認できませんでした。"},
   "venice_network_error_state": {"message": "通信エラー"},
-  "venice_revoke_failed": {"message": "runの失効を確認できませんでした。停止ボタンで再試行してください。"}
+  "venice_revoke_failed": {"message": "runの失効を確認できませんでした。停止ボタンで再試行してください。"},
+  "venice_popup_checking": {"message": "Venice開発版を確認中…"},
+  "venice_popup_found": {"message": "Venice開発版が見つかりました"},
+  "venice_popup_missing": {"message": "Venice開発版が見つかりません"},
+  "venice_popup_incompatible": {"message": "アプリと拡張のバージョンが対応していません"},
+  "venice_popup_disconnected": {"message": "アプリ側で切断されています"},
+  "venice_popup_endpoint": {"message": "ポート $port$ · v$version$", "placeholders": {"port": {"content": "$1"}, "version": {"content": "$2"}}},
+  "venice_popup_run_help": {"message": "venice.aiのページ内パネルから実行します。フォルダーとツールの利用はrunごとに承認します。"},
+  "venice_popup_refresh": {"message": "再確認"}
 }

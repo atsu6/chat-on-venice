@@ -12,7 +12,10 @@ const section = (start, end) => {
   assert.ok(from >= 0 && to > from, 'Shipped background section must exist');
   return background.slice(from, to);
 };
-const workerSource = section('// Venice work-tab bridge.', '/**\n * Best current conversation identity') +
+// This fragment also checks the retained ChatGPT-capable dispatcher. The full-worker
+// Venice-only lifecycle is covered separately with the shipped manifest.
+const workerSource = section('function chatgptBridgeEnabled()', 'function blockVeniceChatgptInjection()') +
+  section('// Venice work-tab bridge.', '/**\n * Best current conversation identity') +
   section('function serializeTab(tab, operation)', '\n/** Best-effort telemetry');
 const keyFor = id => `cosVeniceWorkTab:${id}`;
 const senderFor = id => ({id: 'synthetic-extension', tab: {id}, frameId: 0,
@@ -35,7 +38,7 @@ function worker(t, {html = '', owned = false, storage = {}, tabs, slowNavigation
   let nextId = 10, listener;
   const event = listeners => ({addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn)});
   const api = {
-    runtime: {id: 'synthetic-extension', onMessage: {addListener(fn) { listener = fn; }}},
+    runtime: {id: 'synthetic-extension', getManifest: () => ({content_scripts: [{matches: ['https://chatgpt.com/*']}]}), onMessage: {addListener(fn) { listener = fn; }}},
     storage: {session: {
       async get(key) { return {[key]: store[key]}; },
       async set(value) { calls.push(['save', clone(value)]); Object.assign(store, value); },
@@ -79,6 +82,7 @@ function worker(t, {html = '', owned = false, storage = {}, tabs, slowNavigation
     }}
   };
   vm.runInNewContext(workerSource, {
+    CHATGPT_TAB_URLS: ['https://chatgpt.com/*', 'https://chat.openai.com/*'],
     browserId: 'a'.repeat(32), load: async () => {},
     call: async (path, ...args) => {
       if (path === '/venice/grant/document') return {ok:true,data:{ok:true}};

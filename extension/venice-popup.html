@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title data-i18n="extension_name"></title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <img class="glyph" src="icons/icon48.png" alt="" width="34" height="34" />
+        <h1 data-i18n="extension_name"></h1>
+      </header>
+      <p class="pill off" id="pill"><span class="dot" aria-hidden="true"></span><span id="state" role="status" aria-live="polite"></span></p>
+      <p class="hint" id="endpoint"></p>
+      <p class="hint" data-i18n="venice_popup_run_help"></p>
+      <div class="actions"><button id="refresh" type="button" data-i18n="venice_popup_refresh"></button></div>
+    </main>
+    <script src="i18n.js"></script>
+    <script src="venice-popup.js"></script>
+  </body>
+</html>

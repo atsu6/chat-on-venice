@@ -354,13 +354,7 @@ function load() {
   return loading;
 }
 
-async function loadOnce() {
-  const stored = await chrome.storage.local.get(['port', 'token', 'disconnected', 'deferredRevivals', 'commandAckOutbox', 'inputOpenings', 'desktopInputTabs', 'stopOpenings', 'browserId', 'connectorNames', 'ownCoreApp', 'connectorApps', 'backgroundPlacement']);
-  port = typeof stored.port === 'number' ? stored.port : null;
-  connectorNames = cleanConnectorNames(stored.connectorNames);
-  setBackgroundPlacement(stored.backgroundPlacement);
-  ownCoreApp = cleanOwnCoreApp(stored.ownCoreApp);
-  connectorApps = cleanConnectorApps(stored.connectorApps);
+async function loadBrowserIdentity(stored) {
   // Tells this browser apart from another one paired with the same app, so a new chat is opened
   // and sent in one browser only. Random, local, and never tied to the profile or the user.
   browserId = typeof stored.browserId === 'string' && /^[a-z0-9]{16,64}$/.test(stored.browserId) ? stored.browserId : '';
@@ -368,6 +362,21 @@ async function loadOnce() {
     browserId = [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
     await chrome.storage.local.set({ browserId });
   }
+}
+
+async function loadOnce() {
+  if (!chatgptBridgeEnabled()) {
+    await loadBrowserIdentity(await chrome.storage.local.get(['browserId']));
+    loaded = true;
+    return;
+  }
+  const stored = await chrome.storage.local.get(['port', 'token', 'disconnected', 'deferredRevivals', 'commandAckOutbox', 'inputOpenings', 'desktopInputTabs', 'stopOpenings', 'browserId', 'connectorNames', 'ownCoreApp', 'connectorApps', 'backgroundPlacement']);
+  port = typeof stored.port === 'number' ? stored.port : null;
+  connectorNames = cleanConnectorNames(stored.connectorNames);
+  setBackgroundPlacement(stored.backgroundPlacement);
+  ownCoreApp = cleanOwnCoreApp(stored.ownCoreApp);
+  connectorApps = cleanConnectorApps(stored.connectorApps);
+  await loadBrowserIdentity(stored);
   token = typeof stored.token === 'string' ? stored.token : null;
   // Deliberately in `local` rather than `session`: a choice to disconnect that a browser
   // restart undoes is not a choice, it is a delay.
@@ -1078,6 +1087,7 @@ function retryWanted() {
 }
 
 function scheduleRetry() {
+  if (!chatgptBridgeEnabled()) return;
   if (!retryWanted()) return;
   if (retryAlarmScheduled) return;
   try {
@@ -1178,6 +1188,7 @@ function discover(force = false) {
 }
 
 async function discoverNow(force) {
+  if (!chatgptBridgeEnabled()) return null;
   await load();
   if (port !== null && !force) {
     if (Date.now() - portCheckedAt < PORT_TRUST_MS) return { port, paired: token !== null, compatible: portCompatible !== false, version: appVersion, bridge: appProtocol };
@@ -1241,12 +1252,7 @@ let veniceAppTransport = null;
 async function call(path, init = {}, retried = false) {
   await load();
   if (path.startsWith('/venice/')) {
-    veniceAppTransport ??= createVeniceAppTransport({
-      ports: [8766, ...PORTS.filter(candidate => candidate !== 8766)],
-      hello: candidate => hello(candidate, '/venice/hello'),
-      fetchBounded, headers: versionHeaders, storage: chrome.storage.session, protocol: BRIDGE_PROTOCOL
-    });
-    return veniceAppTransport.call(path, init);
+    return getVeniceAppTransport().call(path, init);
   }
   const found = await discover();
   if (!found) return { ok: false, status: 0, error: 'app_not_found' };
@@ -1308,6 +1314,15 @@ async function call(path, init = {}, retried = false) {
     forgetPort();
     return { ok: false, status: 0, error: detail };
   }
+}
+
+function getVeniceAppTransport() {
+  veniceAppTransport ??= createVeniceAppTransport({
+    ports: [8766, ...PORTS.filter(candidate => candidate !== 8766)],
+    hello: candidate => hello(candidate, '/venice/hello'),
+    fetchBounded, headers: versionHeaders, storage: chrome.storage.session, protocol: BRIDGE_PROTOCOL
+  });
+  return veniceAppTransport;
 }
 
 /**
@@ -3013,9 +3028,11 @@ function getBrowserController() {
 }
 function pumpBrowserControl() { return getBrowserController().then(controller => controller?.pump()); }
 globalThis.chrome?.debugger?.onEvent.addListener((source, method, params) => {
+  if (!chatgptBridgeEnabled()) return;
   void getBrowserController().then(controller => controller?.event(source, method, params)).catch(() => undefined);
 });
 globalThis.chrome?.debugger?.onDetach.addListener(source => {
+  if (!chatgptBridgeEnabled()) return;
   void activeTabs?.detached(source).catch(() => undefined);
   void getBrowserController().then(controller => controller?.detached(source)).catch(() => undefined);
 });
@@ -3329,6 +3346,7 @@ async function pruneManagedTabs(tabs, policy, protectedChats, closable) {
  * recorders back, since they had nothing to report to until now.
  */
 async function ensurePaired() {
+  if (!chatgptBridgeEnabled()) return false;
   if (token !== null || disconnected) return false;
   const result = await provision();
   if (!result || !result.ok) return false;
@@ -6025,6 +6043,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ok: false, error: String(error?.message ?? error)}));
     return true;
   }
+  if (message?.type === 'cos-venice-status') {
+    if (sender?.id !== chrome.runtime.id || sender.tab || sender.url !== chrome.runtime.getURL('venice-popup.html')) {
+      sendResponse({ok: false, error: 'forbidden_status'});
+      return false;
+    }
+    getVeniceAppTransport().status().then(sendResponse, () => sendResponse({connected: false, error: 'venice_app_unavailable'}));
+    return true;
+  }
+  if (!chatgptBridgeEnabled() && message?.type !== 'i18n_catalog') {
+    sendResponse({ok: false, error: 'unsupported_provider'});
+    return false;
+  }
   const handler = message && typeof message.type === 'string' ? HANDLERS[message.type] : null;
   if (!handler) {
     sendResponse({ ok: false, error: 'unknown_message' });
@@ -6107,6 +6137,7 @@ function conversationForTab(tab) {
 // Document unload is not conversation lifetime. A real tab close is: reload keeps the
 // same tab id, while closing it wakes the service worker and retires only that tab's claim.
 chrome.tabs.onRemoved.addListener((id) => {
+  if (!chatgptBridgeEnabled()) return;
   void activeTabs?.navigation(id).catch(() => undefined);
   clearDeferredRevivalOffersForTab(id);
   if (discardProtectedTabs[String(id)]) {
@@ -6138,6 +6169,7 @@ chrome.tabs.onRemoved.addListener((id) => {
 // carries A's own URL and stays ambiguous until the replacement document binds. Chrome also
 // emits loading+URL for history.replaceState; only its exact document can prove that route.
 chrome.tabs.onUpdated.addListener((id, changeInfo, tab) => {
+  if (!chatgptBridgeEnabled()) return;
   if (!changeInfo) return;
   const documentId = tabDocuments[String(id)];
   // Chrome's InjectionResult owns document identity. Reading the new location in
@@ -6681,10 +6713,13 @@ async function reloadErrorPage(id) {
 }
 
 let veniceChatgptWarningShown = false;
-function blockVeniceChatgptInjection() {
-  // The manifest owns the build's hosts; recovery must not undo its Venice-only static scope.
+/** The manifest owns provider support, including autonomous startup and recovery work. */
+function chatgptBridgeEnabled() {
   const matches = (chrome.runtime.getManifest().content_scripts ?? []).flatMap(entry => entry.matches);
-  if (!matches.includes('https://venice.ai/*') || matches.some(url => CHATGPT_TAB_URLS.includes(url))) return false;
+  return !matches.includes('https://venice.ai/*') || matches.some(url => CHATGPT_TAB_URLS.includes(url));
+}
+function blockVeniceChatgptInjection() {
+  if (chatgptBridgeEnabled()) return false;
   if (!veniceChatgptWarningShown) {
     veniceChatgptWarningShown = true;
     void globalThis.CLF_I18N.ready.then(() => {
@@ -6811,6 +6846,7 @@ async function replaceUsageObserver(tabId, attempt = 0) {
 }
 
 async function restoreOpenChatgptTabs() {
+  if (!chatgptBridgeEnabled()) return;
   let tabs = [];
   try {
     tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
@@ -6826,6 +6862,7 @@ async function restoreOpenChatgptTabs() {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
+  if (!chatgptBridgeEnabled()) return;
   void restoreOpenChatgptTabs().then(() => recoverDeferredRevivals()).catch(() => undefined);
   void load()
     .then(() => ensurePaired())
@@ -6835,6 +6872,7 @@ chrome.runtime.onInstalled.addListener(() => {
 
 if (chrome.runtime.onStartup && typeof chrome.runtime.onStartup.addListener === 'function') {
   chrome.runtime.onStartup.addListener(() => {
+    if (!chatgptBridgeEnabled()) return;
     // A new browser session numbers its windows afresh; an old background window id means nothing.
     void chrome.storage.local.remove(BACKGROUND_WINDOW_MIRROR).catch(() => undefined);
     // Tab-group ids are per browser session too (#128).
@@ -6880,6 +6918,7 @@ async function drainWorkerArchive() {
 
 if (chrome.alarms && chrome.alarms.onAlarm && typeof chrome.alarms.onAlarm.addListener === 'function') {
   chrome.alarms.onAlarm.addListener((alarm) => {
+    if (!chatgptBridgeEnabled()) return;
     if (!alarm || alarm.name !== RETRY_ALARM) return;
     // Independent of the command passes below: a failure in either never holds up the other.
     void drainWorkerArchive().catch(() => undefined);
@@ -6944,13 +6983,13 @@ function chatGptSignedIn(tabId, { fresh = false } = {}) {
   return answer;
 }
 
-if (chrome.tabs?.onUpdated && typeof chrome.tabs.onUpdated.addListener === 'function') {
+if (chatgptBridgeEnabled() && chrome.tabs?.onUpdated && typeof chrome.tabs.onUpdated.addListener === 'function') {
   // A navigation is a new page: whatever the last one said no longer holds.
   chrome.tabs.onUpdated.addListener((id, changeInfo) => {
     if (changeInfo.url || changeInfo.status === 'loading') sessionAnswers.delete(id);
   });
 }
-if (chrome.tabs?.onRemoved && typeof chrome.tabs.onRemoved.addListener === 'function') {
+if (chatgptBridgeEnabled() && chrome.tabs?.onRemoved && typeof chrome.tabs.onRemoved.addListener === 'function') {
   chrome.tabs.onRemoved.addListener(id => sessionAnswers.delete(id));
 }
 
@@ -7008,7 +7047,7 @@ async function closeSignInTab(tabId) {
   await chrome.tabs.remove(tabId);
 }
 
-if (!globalThis.__cosBrowserWorker) {
+if (chatgptBridgeEnabled() && !globalThis.__cosBrowserWorker) {
   chrome.tabs.onUpdated.addListener((id, changeInfo, tab) => {
     const url = changeInfo.url || (changeInfo.status === 'complete' ? tab?.url : null);
     if (!url || tab?.incognito) return;
@@ -7047,7 +7086,7 @@ if (!globalThis.__cosBrowserWorker) {
 // development/reload paths. The service worker itself *must* start, though. Ping first, so
 // ordinary worker wake-ups are one cheap message per ChatGPT tab and inject nothing; only a
 // dead or stale recorder pays the scripting cost.
-void restoreOpenChatgptTabs().then(() => recoverDeferredRevivals()).catch(() => undefined);
+if (chatgptBridgeEnabled()) void restoreOpenChatgptTabs().then(() => recoverDeferredRevivals()).catch(() => undefined);
 /**
  * Tells the app this browser has the extension, and whether ChatGPT is signed in here, without
  * asking for work. Setup waits for exactly this, and a browser that was just set up has no chat
@@ -7056,7 +7095,7 @@ void restoreOpenChatgptTabs().then(() => recoverDeferredRevivals()).catch(() => 
  */
 let presenceFlight = null;
 function reportPresence() {
-  if (globalThis.__cosBrowserWorker) return Promise.resolve();
+  if (!chatgptBridgeEnabled() || globalThis.__cosBrowserWorker) return Promise.resolve();
   presenceFlight ??= (async () => {
     let tabs = [];
     try { tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS }); } catch { /* Report presence without a login answer. */ }
@@ -7068,7 +7107,7 @@ function reportPresence() {
   return presenceFlight;
 }
 
-if (!globalThis.__cosBrowserWorker) {
+if (chatgptBridgeEnabled() && !globalThis.__cosBrowserWorker) {
   chrome.tabs.onUpdated.addListener((_id, changeInfo, tab) => {
     if (changeInfo.status === 'complete' && signInStage(tab?.url || '') === 'done') void reportPresence();
   });
@@ -7076,14 +7115,16 @@ if (!globalThis.__cosBrowserWorker) {
 // A tab moved into or out of the app's tab group is told at once: Chrome pauses a collapsed
 // group's tabs within seconds, long before the next maintenance pass (#128).
 chrome.tabs.onUpdated.addListener((_id, changeInfo, tab) => {
+  if (!chatgptBridgeEnabled()) return;
   if (changeInfo.groupId === undefined || !tab || !isChatGptUrl(tab.pendingUrl || tab.url || '')) return;
   void load().then(() => syncKeepAwake([tab], false)).catch(() => undefined);
 });
 
-void load()
+if (chatgptBridgeEnabled()) void load()
   .then(() => ensurePaired())
   .catch(() => undefined)
   .then(() => reportPresence())
   .then(() => scheduleRetry());
+else void Promise.resolve(chrome.alarms?.clear?.(RETRY_ALARM)).catch(() => undefined);
 
 startVeniceGrantLifecycle();
