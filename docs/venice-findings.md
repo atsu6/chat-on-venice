@@ -3830,6 +3830,11 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
   UI刷新は行わず既存のパネルとコントロールを使っている。
 - 全出力はGit除外の`outputs/upstream-2.1.56-checks/`。`imports.json`、各log、`ui/`のPNG3件とJSON。
   関連19ファイルの初回4失敗、Mac改名の初回1失敗もログに残し、成功だけに差し替えていない。
+- 検証済みの`93dd73af`を正本の既存ブランチへfast-forward反映した。
+  mainはdev実行で自動watchされておらず、旧outが残っていたため、active grant=0と停止対象PIDを確認して
+  開発版だけ同じuserData / 8766固定で再起動した。新しいoutにVenice replay修正とstrict診断を確認。
+  開発版PID25622 / 8766はpaired=trueに復帰し、保存grantのactive=0を維持した。
+  通常版PID25120 / 8765は再起動前後で同じまま、2.1.56 / paired=true。証拠は`health-runtime.json`と`dev-runtime.log`。
 - 反映前のhealthでは通常版8765が2.1.56、開発版8766が2.1.55で両paired=true。
   開発版の保存grantはactive=0。通常版の起動・停止・再起動操作、push / PR、Veniceへの追加送信はしていない。
 

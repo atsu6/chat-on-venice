@@ -115,6 +115,11 @@ CJS6ファイルは`npm test`の先頭で実行される。`npm exec --prefix`�
   再保存後の通常preview復帰を確認した。既存レイアウト・色・コントロールを維持している。
   証拠は`outputs/upstream-2.1.56-checks/ui/`のPNG3件と`results.json`。
 
+- 正本へのfast-forward反映後、開発版だけを同じuserData / 8766で再起動して新mainを読込。
+  両helloはpaired=true、通常版PID25120は不変、開発版のactive grantは0。
+  実行時の生成コードに今回の履歴・診断修正があり、sourceより新しいことも確認した。
+  検証用worktreeは反映後に撤去し、採用コミットと選定ブランチ、必要な証拠は残す。
+
 ### 未確認と次
 
 - Windows / Linuxの実機は未確認。Git hook・sparse / split index等はこのMac上の実Gitリポジトリで検証した。
