@@ -58,5 +58,6 @@ npm run extension:firefox:stage
 
 macOS arm64パッケージ・Chromium ZIP・Firefox stageのcatalogとbackgroundを実ソースと突き合わせる。
 macOSのnative起動smokeとja/enのpopup実描画は合成検査であり、個人用Chromeの再読み込みとは別。
-次は残る休止dispatcherとdurable互換の所有者を調べる。settings / journalを名前だけで旧専用とみなして削除しない。
-保存設定・履歴、共通承認・ツール・通知は残す。実Venice送信、通常版の停止、push・PRは行わない。
+この単位では3 RPCとjournalを残した。後続の`venice-composer-rpc-retirement.md`で旧composerと共通設定の所有境界を確認した。
+拡張の3 RPCとGoal専用journal優先待機だけを削除し、mainの設定保存・通常journal・履歴・承認・ツール・通知を残す。
+実Venice送信、通常版の停止、push・PRは行わない。

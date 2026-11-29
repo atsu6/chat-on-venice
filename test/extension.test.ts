@@ -2,8 +2,7 @@
  * Regression tests for the unpacked Chrome companion itself.
  *
  * These execute the shipped JavaScript rather than a TypeScript reimplementation. The
- * DOM adapter runs against tiny structural fakes for the ChatGPT shapes we have seen in
- * the browser, and the service worker runs in a VM with fake Chrome storage so its
+ * service worker runs in a VM with fake Chrome storage so its
  * restart/durability rules are exercised without needing a Chrome process in CI.
  */
 
@@ -2866,26 +2865,6 @@ describe('worker settings authority', () => {
     expect(posted.filter(route => route === '/commands/redeem')).toHaveLength(before);
   });
 
-  it('forwards auto-compaction writes with the source tab conversation so the app can reject worker authority', async () => {
-    const posted: Record<string, unknown>[] = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/settings' && init.method === 'POST') {
-        posted.push(JSON.parse(String(init.body || '{}')));
-        return response(409, { error: 'worker_compaction_disabled' });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-    await worker.registerTab(42);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 42);
-
-    const reply = await worker.send({ type: 'settings_set', conversationId: CHAT, autoCompact: false }, 42);
-    expect(reply).toMatchObject({ ok: false, status: 409, data: { error: 'worker_compaction_disabled' } });
-    expect(posted).toEqual([{ autoCompact: false, conversationId: CHAT }]);
-  });
-
   it('forwards compaction ticket, safe source loss, a deferred automatic attempt, and both irreversible dispatch checkpoints', async () => {
     const posted: Record<string, unknown>[] = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -3277,24 +3256,6 @@ describe('worker settings authority', () => {
     );
 
     expect(worker.tabsCreate).not.toHaveBeenCalled();
-  });
-
-  it('refuses a settings write that names a different conversation than the source tab owns', async () => {
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      return response(200, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-    await worker.registerTab(43);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 43);
-    const other = '11111111-2222-4333-8444-555555555555';
-
-    expect(await worker.send({ type: 'settings_set', conversationId: other, autoCompact: true }, 43)).toMatchObject({
-      ok: false,
-      error: 'stale_conversation'
-    });
-    expect(fetch.mock.calls.some(([input]) => new URL(String(input)).pathname === '/settings')).toBe(false);
   });
 
   /**
@@ -3900,7 +3861,7 @@ describe('extension observation journal', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('delivers another chat and its Goal while a slow chat holds one slot, without overlapping same-chat batches', async () => {
+  it('delivers another chat while a slow chat holds one slot, without overlapping same-chat batches', async () => {
     const a = '11111111-2222-3333-4444-555555555555';
     const b = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
     const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
@@ -3913,7 +3874,6 @@ describe('extension observation journal', () => {
     const active = new Set<string>();
     let maximum = 0;
     let overlaps = 0;
-    let drafts = 0;
     const worker = loadWorker({ local, session, fetch: async (input, init = {}) => {
       const url = new URL(input);
       if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
@@ -3928,7 +3888,6 @@ describe('extension observation journal', () => {
         active.delete(batch.conversationId);
         return response(200, { stored: batch.events.length });
       }
-      if (url.pathname === '/goal/draft') { drafts++; return response(200, { goal: { stage: 'drafting' } }); }
       return response(404, {});
     } });
     const event = (conversationId: string, text: string) => ({
@@ -3943,11 +3902,9 @@ describe('extension observation journal', () => {
       await vi.waitFor(() => expect(active.has(b)).toBe(true));
       await worker.send(event(b, 'B2'), 62);
       expect(posted.filter(batch => batch.conversationId === b)).toHaveLength(1);
-      const goal = worker.send({ type: 'goal_draft', conversationId: b, turnId: 'B-final' }, 62);
       releaseB();
-      await expect(goal).resolves.toMatchObject({ ok: true });
+      await vi.waitFor(() => expect(journalOf(session).map(entry => entry.conversationId)).toEqual([a]));
       expect(aFinished).toBe(false);
-      expect(drafts).toBe(1);
       expect(posted.filter(batch => batch.conversationId === b).flatMap(batch => batch.events.map(row => row.text))).toEqual(['B1', 'B2']);
       expect(maximum).toBe(2);
       expect(overlaps).toBe(0);
@@ -3988,8 +3945,6 @@ describe('extension observation journal', () => {
       await vi.waitFor(() => expect(posted).toContain(d));
       expect(posted).not.toContain(b);
       expect(posted.filter(id => id === c)).toHaveLength(1);
-      await expect(worker.send({ type: 'goal_draft', conversationId: b, turnId: 'blocked' }, 62))
-        .resolves.toMatchObject({ ok: false, error: 'transcript_not_delivered' });
       expect(journalOf(session).map(entry => entry.conversationId)).toEqual([a, b, c]);
     } finally { release(); }
     await pending;
@@ -4472,7 +4427,7 @@ describe('extension observation journal', () => {
     expect(journalOf(session)).toEqual([]);
   });
 
-  it('delivers the triggering conversation journal before asking the app for a Goal draft', async () => {
+  it('retries a final assistant observation through ordinary status without losing the durable row', async () => {
     const conversationId = '11111111-2222-3333-4444-555555555555';
     const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
     const session = new FakeStorageArea();
@@ -4487,18 +4442,11 @@ describe('extension observation journal', () => {
           ? response(200, { sessionId: 'session', stored: 1 })
           : response(503, { error: 'temporarily_unavailable' });
       }
-      if (url.pathname === '/goal/draft') {
-        order.push('/goal/draft');
-        return response(200, { goal: { stage: 'drafting' } });
-      }
       return response(404, {});
     });
     const worker = loadWorker({ local, session, fetch });
 
-    // The page handed the final assistant row to the service worker, but the app was briefly
-    // unavailable, so the row is durable only in the worker journal when Goal asks for its
-    // continuation. Drafting before retrying /events would omit the very answer that triggered
-    // the Goal turn from conversationMessages().
+    // A rejected final observation remains in the worker journal until ordinary retry succeeds.
     await worker.send(
       {
         type: 'events',
@@ -4523,43 +4471,33 @@ describe('extension observation journal', () => {
 
     order.length = 0;
     acceptEvents = true;
-    const drafted = await worker.send(
-      { type: 'goal_draft', conversationId, turnId: 'generation-final' },
-      61
-    );
-
-    expect(drafted).toMatchObject({ ok: true });
-    expect(order).toEqual(['/events', '/goal/draft']);
-    expect(journalOf(session)).toEqual([]);
+    await worker.send({ type: 'status' }, 61);
+    await vi.waitFor(() => {
+      expect(order).toEqual(['/events']);
+      expect(journalOf(session)).toEqual([]);
+    });
   });
 
-  it('carries the browser tab identity through activity and retained draft', async () => {
+  it('carries the browser tab identity through retained activity', async () => {
     const conversationId = '22222222-3333-4444-5555-666666666666';
     const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const seen: Array<{ route: string; client: string | null }> = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
+    const fetch = vi.fn(async (input: string) => {
       const url = new URL(input);
       if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
       if (url.pathname === '/activity') {
         seen.push({ route: url.pathname, client: url.searchParams.get('goalClient') });
         return response(200, { sessionId: 'session', entries: [], stream: [], nextSince: 0 });
       }
-      if (url.pathname === '/goal/draft') {
-        const body = JSON.parse(String(init.body || '{}'));
-        seen.push({ route: url.pathname, client: typeof body.clientId === 'string' ? body.clientId : null });
-        return response(200, { goal: { stage: 'drafting' } });
-      }
       return response(404, {});
     });
     const worker = loadWorker({ local, session, fetch });
 
     await worker.send({ type: 'activity', conversationId, since: 0 }, 73);
-    await worker.send({ type: 'goal_draft', conversationId, turnId: 'generation-owned' }, 73);
 
     expect(seen).toEqual([
-      { route: '/activity', client: '73' },
-      { route: '/goal/draft', client: '73' }
+      { route: '/activity', client: '73' }
     ]);
   });
 
@@ -4623,15 +4561,16 @@ describe('extension observation journal', () => {
     expect(worker.tabsCreate).not.toHaveBeenCalled();
   });
 
-  it('refuses a Goal draft while the triggering transcript is still not deliverable', async () => {
+  it('retains an undeliverable final transcript through ordinary retry without starting Goal', async () => {
     const conversationId = '11111111-2222-3333-4444-555555555555';
     const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
     const session = new FakeStorageArea();
     let drafts = 0;
+    let attempts = 0;
     const fetch = vi.fn(async (input: string) => {
       const url = new URL(input);
       if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/events') return response(503, { error: 'temporarily_unavailable' });
+      if (url.pathname === '/events') { attempts++; return response(503, { error: 'temporarily_unavailable' }); }
       if (url.pathname === '/goal/draft') {
         drafts += 1;
         return response(200, { goal: { stage: 'drafting' } });
@@ -4662,17 +4601,8 @@ describe('extension observation journal', () => {
     );
     expect(journalOf(session)).toHaveLength(1);
 
-    const drafted = await worker.send(
-      { type: 'goal_draft', conversationId, turnId: 'generation-undelivered' },
-      62
-    );
-
-    expect(drafted).toMatchObject({
-      ok: false,
-      status: 503,
-      error: 'transcript_not_delivered',
-      retryable: true
-    });
+    await worker.send({ type: 'status' }, 62);
+    await vi.waitFor(() => expect(attempts).toBe(2));
     expect(drafts).toBe(0);
     expect(journalOf(session)).toHaveLength(1);
   });
@@ -6335,4 +6265,19 @@ it.each(['goal_open', 'goal_objective', 'goal_ack'])('does not forward the retir
   const worker = loadWorker({local: new FakeStorageArea({port: 8765, token: 'paired-token'}), session: new FakeStorageArea(), fetch});
   expect(await worker.send({type}, 73)).toEqual({ok: false, error: 'unknown_message'});
   expect(fetch.mock.calls.some(([url]) => /\/goal\/(?:open|objective|ack)/.test(String(url)))).toBe(false);
+});
+
+it.each(['settings_get', 'settings_set', 'goal_draft'])('rejects the retired composer %s without forwarding or losing the saved language', async type => {
+  const conversationId = '22222222-3333-4444-5555-666666666666';
+  const local = new FakeStorageArea({port: 8765, token: 'paired-token', appLanguage: 'ja'});
+  const session = new FakeStorageArea();
+  const fetch = vi.fn(async (input: string) => new URL(input).pathname === '/hello'
+    ? response(200, {app: 'chat-on-steroids', paired: true}) : response(503, {}));
+  const worker = loadWorker({local, session, fetch});
+  await worker.registerTab(73);
+  await worker.send({type: 'bind', conversationId}, 73);
+  expect(await worker.send({type, conversationId, turnId: 'synthetic-final', autoCompact: true, goal: true}, 73))
+    .toEqual({ok: false, error: 'unknown_message'});
+  expect(fetch.mock.calls.some(([input]) => ['/settings', '/goal/draft'].includes(new URL(input).pathname))).toBe(false);
+  expect(local.data.appLanguage).toBe('ja');
 });

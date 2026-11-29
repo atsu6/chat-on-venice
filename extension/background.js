@@ -164,7 +164,6 @@ const journalWorkers = new Set();
 const journalInFlight = new Map();
 const journalFailed = new Set();
 const journalServed = new Set();
-const journalPreferences = new Set();
 
 /**
  * What the last /events delivery did, kept only so the popup can show it.
@@ -819,16 +818,12 @@ function noteDelivery(result, count, conversationId) {
 }
 
 /** Finds the next deliverable conversation and its first batch in one journal pass. */
-function nextJournalBatch(preferredConversationId = null, excluded = []) {
+function nextJournalBatch(excluded = []) {
   const blocked = new Set(excluded);
   for (const ack of commandAckOutbox) {
     if (ack && ack.conversationId) blocked.add(ack.conversationId);
   }
-  const preferred = cleanConversationId(preferredConversationId);
-  let conversationId =
-    preferred && !blocked.has(preferred) && journal.some((entry) => entry.conversationId === preferred)
-      ? preferred
-      : null;
+  let conversationId = null;
   let agent;
   let agentCommandId;
   let chatgptProject;
@@ -921,14 +916,10 @@ async function deliverJournalBatch(batch) {
 
 function selectJournalBatch() {
   const excluded = new Set([...journalInFlight.keys(), ...journalFailed]);
-  for (const preference of journalPreferences) {
-    const batch = nextJournalBatch(preference.conversationId, excluded);
-    if (batch?.conversationId === preference.conversationId) return batch;
-  }
   // A hot conversation must yield to another ready conversation between batches.
-  let batch = nextJournalBatch(null, [...excluded, ...journalServed]);
+  let batch = nextJournalBatch([...excluded, ...journalServed]);
   if (!batch) {
-    batch = nextJournalBatch(null, excluded);
+    batch = nextJournalBatch(excluded);
     if (batch) journalServed.clear();
   }
   return batch;
@@ -990,37 +981,6 @@ async function drain() {
 
 function journalCountForConversation(conversationId) {
   return journal.reduce((count, entry) => count + (entry.conversationId === conversationId ? 1 : 0), 0);
-}
-
-/** Goal joins its own batches; another conversation's slow request is not its read barrier. */
-async function deliverConversationJournal(conversationId) {
-  const preference = { conversationId };
-  journalPreferences.add(preference);
-  try {
-    // Covers the bounded 4,000-row journal, including slot handoffs and split batches.
-    for (let attempt = 0; attempt < 120; attempt++) {
-      if (journalCountForConversation(conversationId) === 0) {
-        if (attempt > 0) await persistJournal();
-        return true;
-      }
-      startJournalWorkers();
-      if (journalFailed.has(conversationId)) return false;
-      const own = journalInFlight.get(conversationId);
-      if (own) {
-        if (!(await own)) return false;
-      } else {
-        // A pending command receipt forbids transcript delivery even if a slot is free.
-        if (commandAckOutbox.some(ack => ack?.conversationId === conversationId)) return false;
-        if (journalWorkers.size === 0) return false;
-        // A slot may be finishing its storage snapshot after the last HTTP batch. Its
-        // completion also frees capacity; waiting only on the other HTTP slot would stall.
-        await Promise.race([...journalInFlight.values(), ...journalWorkers]);
-      }
-    }
-    return journalCountForConversation(conversationId) === 0;
-  } finally {
-    journalPreferences.delete(preference);
-  }
 }
 
 // -------------------------------------------------------------------- transport
@@ -5203,42 +5163,7 @@ const HANDLERS = {
     return ownsDocument(source) ? result : { ok: false, error: 'stale_document' };
   },
   /**
-   * The goal loop: this page saw its turn genuinely finish and wants the next user message.
-   *
-   * The API key never comes near this worker. The app is handed the conversation id and the
-   * generation id and answers with a draft — which is also why `turnId` is forwarded
-   * verbatim: it is the app's idempotency key, and a retried send must not become a second
-   * message in somebody's chat.
-   */
-  async goal_draft(message, _sender, source) {
-    await load();
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    const conversationId = cleanConversationId(message.conversationId);
-    if (!conversationId) return { ok: false, status: 400, error: 'bad_conversation_id' };
-    await noteTabConversation(source, conversationId);
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    // Goal builds its prompt from the app's durable session transcript. The final assistant
-    // row that caused this request can still be only in this worker's storage.session journal
-    // when an earlier /events call was delayed or failed. Spend no OpenRouter request until
-    // that row has crossed the same /events boundary normal transcript delivery uses.
-    if (!(await deliverConversationJournal(conversationId))) {
-      return { ok: false, status: 503, error: 'transcript_not_delivered', retryable: true };
-    }
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    const result = await call('/goal/draft', {
-      method: 'POST',
-      body: JSON.stringify({
-        conversationId,
-        turnId: String(message.turnId || ''),
-        clientId: String(source.tab),
-        ...(message.nativeBusy === true ? { nativeBusy: true } : {}),
-        ...(message.terminalRequired === true ? { terminalRequired: true } : {})
-      })
-    });
-    return ownsDocument(source) ? result : { ok: false, error: 'stale_document' };
-  },
-  /**
-   * Selects the exact tab whose owned document is about to act on its own — a Goal draft, an
+   * Selects the exact tab whose owned document is about to act on its own, such as an
    * automatic Compact & Resume.
    *
    * The sender is the locator. Never search by conversation and never open a fallback: focus is
@@ -5269,59 +5194,13 @@ const HANDLERS = {
     try {
       await chrome.tabs.update(source.tab, { active: true });
     } catch {
-      // Focus is a courtesy. The page owns Goal regardless, so browser/UI refusal must not turn
+      // Focus is a courtesy. The page owns its action, so browser/UI refusal must not turn
       // a valid hidden completion into a failed continuation.
       return ownsDocument(source) ? { ok: false, error: 'focus_failed' } : { ok: false, error: 'stale_document' };
     }
     return ownsDocument(source) ? { ok: true, focused: true } : { ok: false, error: 'stale_document' };
   },
 
-  /**
-   * The same two settings, for a chat that has no feed to read them from.
-   *
-   * `/activity` carries them otherwise, and it needs a conversation id. A New Chat has none
-   * and is still somewhere a goal can be written, so the sheet above that composer asks for
-   * them directly. Read-only, and conversation-free by construction.
-   */
-  async settings_get(_message, _sender, source) {
-    await load();
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    const result = await call('/settings', { method: 'GET' });
-    return ownsDocument(source) ? result : { ok: false, error: 'stale_document' };
-  },
-  /** The composer's settings menu, which owns exactly two switches. */
-  async settings_set(message, _sender, source) {
-    await load();
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    const requestedConversation = cleanConversationId(message.conversationId);
-    const key = String(source.tab);
-    const registeredConversation = cleanConversationId(tabConversations[key]);
-    if (requestedConversation && registeredConversation && requestedConversation !== registeredConversation) {
-      return { ok: false, error: 'stale_conversation' };
-    }
-    if (requestedConversation && !registeredConversation) {
-      await noteTabConversation(source, requestedConversation);
-      if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    }
-    // A named chat's auto-compaction switch is not anonymous global authority. Pass the
-    // document's proven conversation to the app so worker-role policy is enforced there even
-    // if stale UI state somehow reaches this handler.
-    const conversationId = cleanConversationId(tabConversations[key]) ?? requestedConversation;
-    const body = {};
-    if (typeof message.autoCompact === 'boolean') body.autoCompact = message.autoCompact;
-    if (typeof message.loopAfterTurn === 'boolean') body.loopAfterTurn = message.loopAfterTurn;
-    // Goal and Loop are one setting behind two switches, and the app refuses a body carrying
-    // both. Pass through whichever one the sheet actually moved.
-    if (typeof message.goal === 'boolean') body.goal = message.goal;
-    else if (typeof message.loop === 'boolean') body.loop = message.loop;
-    // The conversation, whichever switch moved. Auto-compaction needs it so worker-role policy
-    // is enforced in the app; Goal and Loop need it because they are now that chat's own setting,
-    // and a sheet drawn beside one conversation is answering about that conversation. A New Chat
-    // has none, and moves the app-wide default it would have inherited.
-    if (conversationId) body.conversationId = conversationId;
-    const result = await call('/settings', { method: 'POST', body: JSON.stringify(body) });
-    return ownsDocument(source) ? result : { ok: false, error: 'stale_document' };
-  },
   async stop_redeem(message, _sender, source) {
     await load();
     if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
@@ -5983,10 +5862,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     'correlate',
     'closed',
     'compact',
-    'goal_draft',
     'focus_tab',
-    'settings_set',
-    'settings_get',
     'repair_fiber',
     'redeem',
     'command_step',

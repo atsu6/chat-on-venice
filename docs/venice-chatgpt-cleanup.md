@@ -235,9 +235,16 @@ macOS arm64のnative smoke、Chromium ZIP / Firefox stageの製品catalogとback
 テスト専用fixtureのasar非収録、ja/enのpopup実描画を確認する。最終結果はfindingsを参照。
 個人用Chromeには開発用拡張の再読み込みで反映する。通常版は止めず、追加実送信はしない。
 
+## 第六段階: 旧composer RPCと共通設定・記録を分離する
+
+旧settings_get / settings_setはChatGPT composerのスイッチ専用で、Electronのsettings:saveとは別だった。
+削除済みreaderだけが使っていた3 RPCと、Goal専用journal優先待機を削除する。
+mainの/settings・保存値、通常journalの2枠配信・fairness・ACK custody・失敗保持を残す。
+混在5ケースは通常配信・status retry・activityで共通条件を検査し続ける。
+所有者・専用2ケースの廃止と新規3ケース、再実行コマンドは`venice-composer-rpc-retirement.md`。
+
 ## 次のまとまり
 
-残る休止中dispatcher・durable互換の所有境界を調べる。
-今回保持したgoal_draft / settings_get / settings_setとjournal配信を、共通機能から切り分けずに削除しない。
-保存済み設定と履歴、承認・ツール・通知は維持する。rendererの旧専用翻訳は今回整理していない。
+旧ページ由来のcatalog / plugin同期と、共通plugin台帳・汎用browser-controlの境界を確認する。
+保存済み設定と履歴、承認・ツール・通知は維持する。rendererの旧専用翻訳はまだ整理していない。
 Desktop AX / visionへの拡張より先に行う。追加の実Venice送信、push・PRはこの作業に含めない。

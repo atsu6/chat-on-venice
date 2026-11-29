@@ -7290,7 +7290,9 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
   app-palette.js / overlay.cssとその共通検査は削除対象外。
 - 独立した旧goal_open / goal_objective / goal_ackと未使用content翻訳は削除済み。
   共通i18nのgrammar検査はテスト専用サンプルで継続し、製品登録検査と分ける。
-  goal_draft / settings_get / settings_setとjournalは保持する。次の削除前に所有境界を確認する。
+  goal_draft / settings_get / settings_setも旧composer専用と確認して削除済み。
+  Electronのsettings:save・mainの/settings・通常journalは保持し、Goal専用のjournal優先待機だけを外した。
+  共通設定と記録の所有境界・継続検査は`docs/venice-composer-rpc-retirement.md`。
   拡張description / action titleはja/enを正とし、他言語は既存の英語fallbackを使う。台帳は`docs/venice-goal-catalog-retirement.md`。
 - 拡張actionの正本はmanifestのdefault_popup。`venice-popup.html`が`i18n.js`→`popup-shell.js`→`venice-popup.js`を読む。
   共有配色・サイズ調整は`popup-shell.js`、接続先識別は既存Venice transportが所有する。旧popup.html / popup.jsを復活させない。

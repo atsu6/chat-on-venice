@@ -891,7 +891,9 @@ Veniceのmanifest、status・run権限・tool API、汎用browser-controlは変�
 混在テストは旧DOM抽出／クリックだけを外し、実recorder・承認・plugin台帳の検査を残す。詳細は`venice-page-retirement.md`。
 
 独立した旧goal_open / goal_objective / goal_ackと専用待機budget、未使用content翻訳は削除した。
-goal_draft / settings_get / settings_set、journal配信と保存データは変更しない。
+旧composer専用のgoal_draft / settings_get / settings_setも呼出し元不在を確認して削除した。
+Electronのsettings:save IPC・mainの/settings・通常journal配信と保存データは維持する。
+Goal専用journal優先待機だけを外し、通常の2枠・fairness・ACK barrierを残す。所有境界は`venice-composer-rpc-retirement.md`。
 拡張description / action titleはja/enへ現行Veniceの文言を登録し、他11言語は既存default_locale=enで解決する。
 共通i18nのgrammar検査は小さなテスト専用サンプルへ分離する。製品のcatalog登録とは別に検査し、配布しない。
 範囲・混在検査の継続先は`venice-goal-catalog-retirement.md`。

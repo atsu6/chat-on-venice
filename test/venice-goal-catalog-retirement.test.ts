@@ -33,10 +33,12 @@ it('describes Venice directly in Japanese and English, with the default English 
     }
   }
 });
-it('removes only the independent old Goal RPC implementations and their exclusively owned budget', () => {
+it('removes retired composer RPCs and Goal budgets while retaining shared dispatch', () => {
   const source = readFileSync('extension/background.js', 'utf8');
-  for (const name of ['goal_open', 'goal_objective', 'goal_ack']) expect(source).not.toMatch(new RegExp(`async\\s+${name}\\s*\\(`));
+  for (const name of ['goal_open', 'goal_objective', 'goal_ack', 'goal_draft', 'settings_get', 'settings_set']) expect(source).not.toMatch(new RegExp(`async\\s+${name}\\s*\\(`));
   expect(source).not.toContain('MODEL_REQUEST_TIMEOUT_MS');
   expect(source).not.toMatch(/function\s+goalMode\s*\(/);
-  for (const name of ['goal_draft', 'settings_get', 'settings_set']) expect(source).toContain(`async ${name}(`);
+  expect(source).not.toContain('journalPreferences');
+  expect(source).not.toContain('deliverConversationJournal');
+  for (const name of ['events', 'activity', 'status', 'i18n_catalog']) expect(source).toContain(`async ${name}(`);
 });
