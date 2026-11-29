@@ -4008,3 +4008,51 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - content / fiber / ChatGPT DOM、旧backgroundの互換・復旧実装と専用テストはまだ残っている。
   次は参照所有者を調べ、汎用browser-controlと承認・kernel・履歴・通知から切り離して削除する。
   旧cookie転送backend等まで削除済みとは扱わない。旧popupの削除を理由にユーザーの保存設定や履歴を消さない。
+
+## 2026-11-29 — 旧ChatGPT readerと再注入を物理削除
+
+### 分かったこと
+
+- 実装は`bbf1d018`。`content.js` / `fiber.js` / `chatgpt-dom.js`の3ソース（計1,284,487 bytes）と、
+  backgroundの再注入・reader修復・usage差し替え・ブラウザーrevival復旧、専用backoff writerを削除した。
+  呼出し元と一緒に外し、空shimや旧実装のfixtureコピーは残さない。
+- 最初の広い一括削除は自動審査で拒否された。ユーザーへ確認し、共有palette / CSSを残し、
+  混在テストの旧DOM部分だけを切り離す限定範囲を追加承認された。
+  `app-palette.js` / `overlay.css`と共通配色22件、全カタログ、manifest、共有srcの実装は不変。
+- 混在する承認・prompt / marker・recorder / broker・plugin台帳・HTTP MCPのassertを維持した。
+  Core接尾辞のassertは既存の共有命名ケースへ移した。
+  shell-agent-roundtrip / request-agent-ownership / plugin-refreshは、合成証拠を実所有者へ渡す統合検査へ変更した。
+  旧ChatGPTページの抽出・表示・クリック検査は廃止対象。現在の検査範囲は`venice-page-retirement.md`に記載する。
+- 専用13ファイル1,959件と混在ファイルの旧機能63件、計2,022件を廃止。不在回帰5件を追加した。
+  標準verifyの最終実行は終了コード0。通常群11,113 passed / 194 skipped（531 passed / 19 skippedファイル）、
+  直列群6 passed / 24 skipped（1 passed / 1 skippedファイル）、合計
+  **11,119 passed / 0 failed / 218 skipped、532 passed / 0 failed / 20 skippedファイル**。
+  親HEAD `43b7eb31`の成功ログと全ファイルを突き合わせ、13,136 − 2,022 ＋ 5 = 11,119、skip不変を確認した。
+  `vitest list`はit.eachの展開前定義を返すため、件数は実行ログから取った。説明不能な増減は0。
+- 対象14ファイル818件、漏れ修正後の6ファイル861件が成功。CJSは通常のnpm test入口で142 passed / 0 failed / 0 skipped。
+  typecheck / build、privacy / notices / native metadata / ripgrepも成功。assert / timeoutの緩和、新規skipはない。
+- 初回全体は通常群11,114 passed / 9 failed / 194 skipped、529 passed / 2 failed / 19 skippedファイルで停止し、直列群は未実行。
+  動的パスで旧Fiberを読むshell-agent-roundtripのsuite読込エラーと、旧recorder再注入に属するエラーページ復旧9失敗を特定した。
+  前者は共有の実HTTP・記録・受領・履歴・不明caller拒否を残して切り離し、後者は群全体11件を廃止した。
+  型チェックで不足した合成証拠のorderと不要importも修正し、最終全体を再実行した。
+- **初回全体の完全なrawログは欠落している。** 梱包前提チェックで`darwin-arm64`と設定上の`darwin/arm64`を取り違え、
+  ログ退避前にassertが失敗した後も後続コマンドが続き、再実行で上書きした。
+  観測済み出力の要約を`verify-first-summary.md`へ保存した。後続driverはset -eで停止させ、最終rawログ`verify.log`を保持する。
+- macOS arm64の実パッケージはMCP / sharp / PTY / tree-sitter / Desktopのnative起動smokeが成功した。
+  パッケージ内38ファイル、Chromium ZIP、Firefox stageで旧3reader＋旧popup2ファイルの不在と共有依存の実在を確認した。
+  実materializerの合成旧版更新でも5ファイルが消え、安定パス・ディレクトリinodeを維持した。
+- UIは既存の配色・ferro・文言を維持。実headless Chromeでja/dark・en/light、接続4状態・再確認を通した。
+  statusは各4件、overflow・axe違反・page errorは0。PNG8件とJSONの実在・非0サイズ・状態別画像の相違を確認後にPASSを出し、成功2画像を開いて目視した。
+- release workflowは収録チェックの旧3ファイルだけを外した。trigger / push条件 / workflow_dispatchは不変。
+  actionlintは既存のSC2034警告1件（未使用attempt）が継続し、新規警告はない。
+- 通常版PID25120 / 8765 / 2.1.56、開発版PID89081 / 8766 / 2.1.55は両paired=true、active grant=0。
+  goal=false / workers=true / autoConnect=falseとuserDataは不変。起動・停止・再起動、実Venice送信、push・PR操作は0。
+  最終証拠はGit除外の`outputs/venice-page-retirement-checks/`。
+  `count-accounting.json`、`verify.log`、`missed-boundaries.log`、`package-smoke.log`、`package-inventory.json`、`distribution-inventory.json`、`popup/`、`health.json`に保存した。
+
+### 不明なこと / 次に確認したいこと
+
+- 個人用Chromeの拡張再読み込みは未実施。反映時は開発用拡張だけを再読み込みし、通常版を止めない。
+  今回の画面は合成status、共有統合は合成証拠を使う。実Veniceモデル成功率の追加測定は行っていない。
+- 休止中の旧ChatGPT dispatcher・durable互換、既存のcontent翻訳と共有palette / CSSは残る。
+  次は残る旧background処理と専用契約・翻訳を整理する。保存済み設定や履歴は消さず、共通承認・ツール・記録・通知を維持する。

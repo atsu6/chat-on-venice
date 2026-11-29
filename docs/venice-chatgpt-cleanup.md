@@ -196,7 +196,7 @@ Chromium ZIPとFirefox stageでも同じファイル集合を検査した。こ�
 
 ## 第四段階: content / fiber / ChatGPT DOMを物理削除する
 
-旧`content.js` / `fiber.js` / `chatgpt-dom.js`を削除した。
+実装は`bbf1d018`。旧`content.js` / `fiber.js` / `chatgpt-dom.js`を削除した。
 backgroundの再注入・reader修復・usage差し替え・ブラウザーrevival復旧と専用backoff writerも、呼出し元ごと削除する。
 Venice manifest / transport / grant / tool API、汎用browser-controlは変更しない。
 共有`app-palette.js` / `overlay.css`とその検査は、ユーザーとの追加確認どおり残した。
