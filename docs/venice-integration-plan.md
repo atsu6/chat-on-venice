@@ -890,6 +890,12 @@ Veniceのmanifest、status・run権限・tool API、汎用browser-controlは変�
 旧ChatGPT対応manifestへ変更するだけでページ機能を復元できる契約は終了する。共通main側ライブラリの既存契約とは区別する。
 混在テストは旧DOM抽出／クリックだけを外し、実recorder・承認・plugin台帳の検査を残す。詳細は`venice-page-retirement.md`。
 
+独立した旧goal_open / goal_objective / goal_ackと専用待機budget、未使用content翻訳は削除した。
+goal_draft / settings_get / settings_set、journal配信と保存データは変更しない。
+拡張description / action titleはja/enへ現行Veniceの文言を登録し、他11言語は既存default_locale=enで解決する。
+共通i18nのgrammar検査は小さなテスト専用サンプルへ分離する。製品のcatalog登録とは別に検査し、配布しない。
+範囲・混在検査の継続先は`venice-goal-catalog-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。

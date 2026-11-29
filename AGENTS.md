@@ -7287,7 +7287,11 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
 - 現行フォークはcontent.js / fiber.js / chatgpt-dom.jsと、その再注入・修復・ブラウザー起動時revivalの所有者を削除済み。
   ChatGPT対応manifestへ差し替えても旧ページ機能が揃うとは扱わない。通常版CoSは別の配布物として維持する。
   混在テストの旧DOM連携だけを外し、共通承認・記録・plugin台帳のassertを維持する。範囲と件数収支は`docs/venice-page-retirement.md`。
-  app-palette.js / overlay.cssとその共通検査は今回の削除対象外。旧カタログや休止中dispatcherの整理は次の単位。
+  app-palette.js / overlay.cssとその共通検査は削除対象外。
+- 独立した旧goal_open / goal_objective / goal_ackと未使用content翻訳は削除済み。
+  共通i18nのgrammar検査はテスト専用サンプルで継続し、製品登録検査と分ける。
+  goal_draft / settings_get / settings_setとjournalは保持する。次の削除前に所有境界を確認する。
+  拡張description / action titleはja/enを正とし、他言語は既存の英語fallbackを使う。台帳は`docs/venice-goal-catalog-retirement.md`。
 - 拡張actionの正本はmanifestのdefault_popup。`venice-popup.html`が`i18n.js`→`popup-shell.js`→`venice-popup.js`を読む。
   共有配色・サイズ調整は`popup-shell.js`、接続先識別は既存Venice transportが所有する。旧popup.html / popup.jsを復活させない。
 - 回帰は`venice-electron-provider` / `venice-electron-ipc` / `venice-provider-workspace`、実Electronは`npm run verify:ui -- venice-workspace`。

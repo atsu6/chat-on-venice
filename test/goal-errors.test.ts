@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { goalErrorKey, goalErrorMessage } from '../src/shared/goal-errors.js';
 import de from '../src/renderer/locales/de.json';
 import es from '../src/renderer/locales/es.json';
@@ -11,13 +10,6 @@ import tr from '../src/renderer/locales/tr.json';
 import fr from '../src/renderer/locales/fr.json';
 import ptBR from '../src/renderer/locales/pt-BR.json';
 import ptPT from '../src/renderer/locales/pt-PT.json';
-
-function extensionCatalogs(locales: readonly string[]) {
-  return Object.fromEntries(locales.map(locale => [
-    locale,
-    JSON.parse(readFileSync(new URL(`../extension/_locales/${locale}/messages.json`, import.meta.url), 'utf8')) as Record<string, { message: string }>
-  ]));
-}
 
 describe('Goal failure explanations', () => {
   it('explains that missing tool evidence may be a question or lost connection without disabling Loop', () => {
@@ -92,34 +84,19 @@ describe('Goal failure explanations', () => {
     }
   });
 
-  it('gives the page a catalog key for selected explanations in the required ja/en extension catalogs', () => {
-    const codes = [
-      'out_of_credit', 'auth_rejected', 'no_api_key', 'rate_limited', 'loop_mcp_call_missing',
-      'goal_context_too_large', 'request_failed', 'request_failed: fetch failed', 'request_failed: no_api_key'
+  it('maps fixed and wrapped explanations to stable keys without the retired page catalog', () => {
+    const cases = [
+      ['out_of_credit', 'out_of_credit'], ['auth_rejected', 'auth_rejected'],
+      ['no_api_key', 'no_api_key'], ['rate_limited', 'rate_limited'],
+      ['loop_mcp_call_missing', 'loop_mcp_call_missing'],
+      ['goal_context_too_large', 'goal_context_too_large'], ['request_failed', 'request_failed'],
+      ['request_failed: fetch failed', 'request_failed'], ['request_failed: no_api_key', 'no_api_key'],
+      ['goal_helper_stop_unverified', 'goal_helper_stop_unverified']
     ];
-    const locales = ['ja', 'en'];
-    const catalogs = extensionCatalogs(locales);
-    for (const code of codes) {
-      const key = goalErrorKey(code);
+    for (const [code, expected] of cases) {
+      const key = goalErrorKey(code!);
       expect(key, code).toMatch(/^[a-z_]+$/);
-      expect(catalogs.en?.[`content_goal_error_${key}`]?.message, code).toBe(goalErrorMessage(code));
-      for (const locale of locales) {
-        const message = catalogs[locale]?.[`content_goal_error_${key}`]?.message;
-        expect(message, `${locale}: ${code}`).toBeTruthy();
-        if (code === 'loop_mcp_call_missing') expect(message, `${locale}: ${code}`).toContain('ChatGPT');
-      }
-    }
-    expect(catalogs.de?.content_goal_error_out_of_credit?.message).not.toBe(catalogs.en?.content_goal_error_out_of_credit?.message);
-  });
-
-  it('localizes the unchecked Goal stop in the required ja/en extension catalogs', () => {
-    const locales = ['ja', 'en'];
-    const catalogs = extensionCatalogs(locales);
-    const code = 'goal_helper_stop_unverified';
-    const key = goalErrorKey(code);
-    expect(catalogs.en?.[`content_goal_error_${key}`]?.message).toBe(goalErrorMessage(code));
-    for (const locale of locales) {
-      expect(catalogs[locale]?.[`content_goal_error_${key}`]?.message, locale).toBeTruthy();
+      expect(key, code).toBe(expected);
     }
   });
 

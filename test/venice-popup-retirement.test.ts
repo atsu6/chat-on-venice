@@ -16,10 +16,12 @@ it('removes the retired action page and script without losing the declared popup
 });
 it('removes only the obsolete popup catalog namespace, keeping all locales and Venice labels',async()=>{
   const locales=(await fs.readdir(path.join(extension,'_locales'))).sort();expect(locales).toHaveLength(13);
+  const english=JSON.parse(await fs.readFile(path.join(extension,'_locales/en/messages.json'),'utf8'));
   for(const locale of locales){
     const catalog=JSON.parse(await fs.readFile(path.join(extension,'_locales',locale,'messages.json'),'utf8'));
     expect(Object.keys(catalog).filter(key=>key.startsWith('popup_')),locale).toEqual([]);
-    expect(catalog.extension_name,locale).toBeDefined();expect(catalog.content_tokens_from,locale).toBeDefined();
+    expect(catalog.extension_name,locale).toBeDefined();
+    expect(catalog.extension_action_title ?? english.extension_action_title,locale).toBeDefined();
   }
   for(const locale of ['en','ja']){
     const catalog=JSON.parse(await fs.readFile(path.join(extension,'_locales',locale,'messages.json'),'utf8'));

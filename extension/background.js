@@ -40,19 +40,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const RELEASE_DETAIL = /^[a-z][a-z0-9 _-]{0,79}$/;
 /** A journal receipt follows durable session writes, which can outlast an ordinary read. */
 const EVENTS_REQUEST_TIMEOUT_MS = 60_000;
-/**
- * The deadline for the one route that waits on a model rather than on the app's own state.
- *
- * Ordinary reads use ten seconds; journal delivery has its own durable-write budget.
- * `/goal/open` is different: it holds the
- * connection open for a whole OpenRouter completion, which the app itself allows 180s for. A
- * shorter deadline here does not cancel that work — the app keeps going and the account is
- * still billed for the answer — it only guarantees nobody is left to receive it.
- *
- * So this sits above the app's own timeout on purpose. Whichever way the request ends, the
- * app's error handling is the half that gets to say why.
- */
-const MODEL_REQUEST_TIMEOUT_MS = 190_000;
+
 
 /** The reason a deadline aborts with, so it is a fact the caller can act on rather than prose. */
 const TIMED_OUT = 'the app took too long to answer';
@@ -1910,19 +1898,6 @@ async function markTerminal(id) {
 function cleanConversationId(value) {
   const id = typeof value === 'string' ? value.trim() : '';
   return /^[0-9a-f-]{8,64}$/i.test(id) ? id : null;
-}
-
-/**
- * The mode a goal was written under, as a body fragment or nothing at all.
- *
- * Two words are legal and everything else is silently absent rather than passed on, because
- * the app pins whatever arrives here as a durable per-chat switch. Absent is a real answer:
- * it means "this page named no mode", which leaves the standing switch deciding exactly as
- * it did before the two buttons existed.
- */
-function goalMode(message) {
-  const mode = message && typeof message.mode === 'string' ? message.mode : '';
-  return mode === 'goal' || mode === 'loop' ? { mode } : {};
 }
 
 /** Records a tab's current conversation without writing storage on every poll. */
@@ -5300,62 +5275,7 @@ const HANDLERS = {
     }
     return ownsDocument(source) ? { ok: true, focused: true } : { ok: false, error: 'stale_document' };
   },
-  /** Typed, or given up on. Either way that draft is spent. */
-  async goal_ack(message, _sender, source) {
-    await load();
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    const result = await call('/goal/ack', {
-      method: 'POST',
-      body: JSON.stringify({
-        conversationId: message.conversationId,
-        token: String(message.token || ''),
-        ...(message.nativeBusy === true ? { nativeBusy: true } : {}),
-        clientId: String(source.tab)
-      })
-    });
-    return ownsDocument(source) ? result : { ok: false, error: 'stale_document' };
-  },
-  /**
-   * This chat's specific goal, set or cleared from the settings sheet.
-   *
-   * The text is the user's own and goes straight through; the app trims it and answers with
-   * what it actually stored, which is what the sheet then draws.
-   *
-   * `mode` is the button the goal was written under — "add specific goal" or "add specific
-   * loop" — and the app pins it as this chat's own switch in the same write. Only those two
-   * words cross; anything else is dropped rather than passed on, so a malformed sheet cannot
-   * put a third mode into a durable file.
-   */
-  async goal_objective(message, _sender, source) {
-    await load();
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    const conversationId = cleanConversationId(message.conversationId);
-    if (!conversationId) return { ok: false, status: 400, error: 'bad_conversation_id' };
-    await noteTabConversation(source, conversationId);
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    const result = await call('/goal/objective', {
-      method: 'POST',
-      body: JSON.stringify({ conversationId, text: String(message.text || ''), ...goalMode(message) })
-    });
-    return ownsDocument(source) ? result : { ok: false, error: 'stale_document' };
-  },
-  /**
-   * The opening message for a chat ChatGPT has not named yet.
-   *
-   * No conversation id, because there is none to send: this is the request whose answer
-   * becomes the message that causes ChatGPT to issue one. Everything else about it is an
-   * ordinary goal draft, and the key stays in the app exactly as it does for those.
-   */
-  async goal_open(message, _sender, source) {
-    await load();
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    const result = await call('/goal/open', {
-      method: 'POST',
-      timeoutMs: MODEL_REQUEST_TIMEOUT_MS,
-      body: JSON.stringify({ text: String(message.text || ''), ...goalMode(message) })
-    });
-    return ownsDocument(source) ? result : { ok: false, error: 'stale_document' };
-  },
+
   /**
    * The same two settings, for a chat that has no feed to read them from.
    *
@@ -6065,9 +5985,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     'compact',
     'goal_draft',
     'focus_tab',
-    'goal_ack',
-    'goal_objective',
-    'goal_open',
     'settings_set',
     'settings_get',
     'repair_fiber',

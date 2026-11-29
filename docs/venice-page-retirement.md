@@ -62,8 +62,8 @@ shell-agent-roundtrip / request-agent-ownership / plugin-refreshは旧ChatGPTペ
 最終全体実行で確認した成功件数の収支は **13,136 − 2,022 ＋ 5 = 11,119**。skipは218のまま。
 成功ファイルは545から13減って532、skipファイルは20のまま。最終実行の結果はfindingsに記録する。
 
-## まだ残すもの
+## この単位で残したものと後続作業
 
-共通のpalette / stylesheetと、既存カタログのcontent翻訳は今回削除しない。
-backgroundには休止中の旧ChatGPT dispatcher・durableデータ互換処理が残る。
-次はその実行所有者を整理し、保存済み設定や履歴を消さずに旧専用契約と翻訳を切り離す。
+この単位では共有palette / stylesheet、既存カタログのcontent翻訳、休止中の旧dispatcherを残した。
+後続の`venice-goal-catalog-retirement.md`でcontent翻訳と独立した旧Goal 3 RPCを整理する。
+settings / journalとdurable互換は引き続き所有境界の確認対象で、保存設定や履歴を消さない。

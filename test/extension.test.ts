@@ -3394,44 +3394,7 @@ describe('worker settings authority', () => {
   });
 
 
-  /**
-   * The mode a goal was written in, which the app turns into a durable per-chat switch.
-   *
-   * Both halves matter. It has to cross — a goal written with "add specific loop" that arrives
-   * without its mode is answered by the standing switch, which is how an unattended run meant
-   * to be endless stopped at its second turn. And only these two words may cross, because what
-   * arrives here is written to disk and then decides whether a run is allowed to end at all.
-   */
-  it('passes the goal mode through, and only ever the two words that are modes', async () => {
-    const posted: Record<string, unknown>[] = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/goal/objective') {
-        posted.push(JSON.parse(String(init.body || '{}')));
-        return response(200, { objective: 'build the sandbox', enabled: true, mode: 'loop' });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-    await worker.registerTab(44);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 44);
 
-    const looped = await worker.send(
-      { type: 'goal_objective', conversationId: CHAT, text: 'build the sandbox', mode: 'loop' },
-      44
-    );
-    expect(looped).toMatchObject({ ok: true, data: { enabled: true, mode: 'loop' } });
-    expect(posted.at(-1)).toEqual({ conversationId: CHAT, text: 'build the sandbox', mode: 'loop' });
-
-    // Anything else is absent rather than forwarded, which leaves the standing switch deciding
-    // exactly as it did before the two buttons existed — a state the app already handles.
-    await worker.send({ type: 'goal_objective', conversationId: CHAT, text: 'build the sandbox', mode: 'endless' }, 44);
-    expect(posted.at(-1)).toEqual({ conversationId: CHAT, text: 'build the sandbox' });
-
-    await worker.send({ type: 'goal_objective', conversationId: CHAT, text: 'build the sandbox' }, 44);
-    expect(posted.at(-1)).toEqual({ conversationId: CHAT, text: 'build the sandbox' });
-  });
 });
 
 // ------------------------------------------------------------ command delivery
@@ -4570,7 +4533,7 @@ describe('extension observation journal', () => {
     expect(journalOf(session)).toEqual([]);
   });
 
-  it('carries the browser tab identity through Goal activity, draft and acknowledgement', async () => {
+  it('carries the browser tab identity through activity and retained draft', async () => {
     const conversationId = '22222222-3333-4444-5555-666666666666';
     const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
     const session = new FakeStorageArea();
@@ -4582,10 +4545,10 @@ describe('extension observation journal', () => {
         seen.push({ route: url.pathname, client: url.searchParams.get('goalClient') });
         return response(200, { sessionId: 'session', entries: [], stream: [], nextSince: 0 });
       }
-      if (url.pathname === '/goal/draft' || url.pathname === '/goal/ack') {
+      if (url.pathname === '/goal/draft') {
         const body = JSON.parse(String(init.body || '{}'));
         seen.push({ route: url.pathname, client: typeof body.clientId === 'string' ? body.clientId : null });
-        return response(200, url.pathname.endsWith('/draft') ? { goal: { stage: 'drafting' } } : { acknowledged: true });
+        return response(200, { goal: { stage: 'drafting' } });
       }
       return response(404, {});
     });
@@ -4593,12 +4556,10 @@ describe('extension observation journal', () => {
 
     await worker.send({ type: 'activity', conversationId, since: 0 }, 73);
     await worker.send({ type: 'goal_draft', conversationId, turnId: 'generation-owned' }, 73);
-    await worker.send({ type: 'goal_ack', conversationId, token: 'goal-token' }, 73);
 
     expect(seen).toEqual([
       { route: '/activity', client: '73' },
-      { route: '/goal/draft', client: '73' },
-      { route: '/goal/ack', client: '73' }
+      { route: '/goal/draft', client: '73' }
     ]);
   });
 
@@ -5687,81 +5648,12 @@ describe('the overlay stylesheet', () => {
   });
 });
 
-/**
- * The one request this worker makes that waits on a model rather than on the app.
- *
- * A goal written on a New Chat has no conversation to stream a draft onto, so `/goal/open`
- * holds the connection open for a whole OpenRouter completion — which the app allows 180s
- * for. This worker allowed every request ten seconds. A completion that took longer was
- * therefore abandoned here while the app went on to finish it: the account was billed for an
- * answer, the reply arrived with nobody left to receive it, and the page reported the
- * platform's opaque "signal is aborted without reason" and stopped. That is the shape these
- * tests pin — the deadline, and what a deadline is allowed to mean.
- */
-describe('the goal opening, which waits on a model', () => {
-  const paired = { port: 8765, token: 'paired-token' };
-
-  /** A worker whose `/goal/open` never answers on its own, and the signal it was handed. */
-  function hangingApp() {
-    const seen: { signal: AbortSignal | null } = { signal: null };
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/goal/open') {
-        const signal = init.signal as AbortSignal;
-        seen.signal = signal;
-        return await new Promise<ReturnType<typeof response>>((_resolve, reject) => {
-          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-        });
-      }
-      return response(404, {});
-    });
-    return { fetch, seen };
-  }
-
-  it('waits past the ordinary request deadline, because the app is still allowed to answer', async () => {
-    vi.useFakeTimers();
-    try {
-      const { fetch, seen } = hangingApp();
-      const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-      await worker.registerTab(5);
-      const pending = worker.send({ type: 'goal_open', text: 'ship the release' }, 5);
-
-      // Comfortably past the ten seconds every other route gets, and still inside the 180s
-      // the app itself allows the model. Giving up here is the whole bug.
-      await vi.advanceTimersByTimeAsync(120_000);
-      expect(seen.signal?.aborted).toBe(false);
-
-      await vi.advanceTimersByTimeAsync(120_000);
-      const reply = await pending;
-      // Past the app's own deadline it does end — but as a deadline, not as prose, and as
-      // something worth asking again rather than a verdict.
-      expect(reply).toMatchObject({ ok: false, status: 0, retryable: true });
-      expect(String(reply.error)).toContain('took too long');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  /**
-   * The deadline this worker enforces has to stay above the one the app enforces, or the app's
-   * own error handling never gets to speak. Read from both files rather than restated, because
-   * the regression was precisely the two numbers drifting apart.
-   */
-  it('keeps its deadline above the app’s own model timeout', async () => {
-    const goalSource = await fs.readFile(path.join(process.cwd(), 'src', 'main', 'goal.ts'), 'utf8');
-    const appMs = Number(/const REQUEST_TIMEOUT_MS = ([\d_]+);/.exec(goalSource)?.[1]?.replace(/_/g, ''));
-    const workerMs = Number(
-      /const MODEL_REQUEST_TIMEOUT_MS = ([\d_]+);/.exec(backgroundSource)?.[1]?.replace(/_/g, '')
-    );
-    expect(Number.isFinite(appMs)).toBe(true);
-    expect(workerMs).toBeGreaterThan(appMs);
-    // And it is the goal opening that spends it. Nothing else here waits on a model.
-    expect(backgroundSource).toContain("await call('/goal/open', {\n      method: 'POST',\n      timeoutMs: MODEL_REQUEST_TIMEOUT_MS,");
-    // A ChatGPT helper may take longer than that (#2033); the page's opening message stays capped.
-    const bridgeSource = await fs.readFile(path.join(process.cwd(), 'src', 'main', 'bridge.ts'), 'utf8');
-    expect(bridgeSource).toContain('await draftOpeningMessage(text, opening, undefined, undefined, REQUEST_TIMEOUT_MS)');
-  });
+it('keeps the retained main opening deadline capped at its own budget', async () => {
+  const goalSource = await fs.readFile(path.join(process.cwd(), 'src', 'main', 'goal.ts'), 'utf8');
+  const appMs = Number(/const REQUEST_TIMEOUT_MS = ([\d_]+);/.exec(goalSource)?.[1]?.replace(/_/g, ''));
+  expect(Number.isFinite(appMs)).toBe(true);
+  const bridgeSource = await fs.readFile(path.join(process.cwd(), 'src', 'main', 'bridge.ts'), 'utf8');
+  expect(bridgeSource).toContain('await draftOpeningMessage(text, opening, undefined, undefined, REQUEST_TIMEOUT_MS)');
 });
 
 
@@ -6436,4 +6328,11 @@ describe('activity push wakes over /wake', () => {
     await advanceClock(400);
     expect(worker.tabsSendMessage).not.toHaveBeenCalled();
   });
+});
+
+it.each(['goal_open', 'goal_objective', 'goal_ack'])('does not forward the retired %s RPC even under a legacy test manifest', async type => {
+  const fetch = vi.fn(async (_url: string) => response(404, {}));
+  const worker = loadWorker({local: new FakeStorageArea({port: 8765, token: 'paired-token'}), session: new FakeStorageArea(), fetch});
+  expect(await worker.send({type}, 73)).toEqual({ok: false, error: 'unknown_message'});
+  expect(fetch.mock.calls.some(([url]) => /\/goal\/(?:open|objective|ack)/.test(String(url)))).toBe(false);
 });

@@ -223,8 +223,21 @@ macOS arm64パッケージ、Chromium ZIP、Firefox stageで旧3readerと先に�
 UIは従来の配色・ferro・文言を維持し、ja/dark・en/lightの実Chrome描画を確認した。
 個人用Chromeの拡張再読み込みや実Venice追加送信は行っていない。最終全体結果はfindingsへ記録する。
 
+## 第五段階: 独立した旧Goal RPCと専用翻訳を整理する
+
+旧goal_open / goal_objective / goal_ackを実装・dispatcherから削除する。
+全13カタログを保ち、旧content翻訳と未使用警告を削除する。
+拡張の説明とaction tooltipの旧ChatGPT / CoS表記もja/enで直し、他言語は既存の英語fallbackを使う。
+共通i18nの言語・plural・fallback検査は19項目のテスト専用サンプルへ切り離し、43 assertを維持する。
+
+範囲、廃止4件・新規7件の収支、再実行コマンドは`venice-goal-catalog-retirement.md`が正本。
+macOS arm64のnative smoke、Chromium ZIP / Firefox stageの製品catalogとbackgroundの一致、
+テスト専用fixtureのasar非収録、ja/enのpopup実描画を確認する。最終結果はfindingsを参照。
+個人用Chromeには開発用拡張の再読み込みで反映する。通常版は止めず、追加実送信はしない。
+
 ## 次のまとまり
 
-旧popupとcontent / fiber / ChatGPT DOMは削除済み。次は休止中の旧background dispatcher・durable互換と、旧専用契約・翻訳を整理する。
-保存だけ残す旧ChatGPT向け指示設定も、その実行所有者と一緒に整理する。
+残る休止中dispatcher・durable互換の所有境界を調べる。
+今回保持したgoal_draft / settings_get / settings_setとjournal配信を、共通機能から切り分けずに削除しない。
+保存済み設定と履歴、承認・ツール・通知は維持する。rendererの旧専用翻訳は今回整理していない。
 Desktop AX / visionへの拡張より先に行う。追加の実Venice送信、push・PRはこの作業に含めない。

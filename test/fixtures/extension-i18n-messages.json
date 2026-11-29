@@ -1,0 +1,65 @@
+{
+  "en": {
+    "fixture_unanswered": {
+      "message": "The app did not answer."
+    },
+    "fixture_tokens": {
+      "message": "from $1 tokens"
+    },
+    "fixture_tokens__one": {
+      "message": "from $1 token"
+    },
+    "fixture_calls": {
+      "message": "$1 tool calls"
+    },
+    "fixture_calls__one": {
+      "message": "$1 tool call"
+    }
+  },
+  "de": {
+    "fixture_unanswered": {
+      "message": "Die App hat nicht geantwortet."
+    },
+    "fixture_tokens": {
+      "message": "von $1 Tokens"
+    },
+    "fixture_tokens__one": {
+      "message": "von $1 Token"
+    },
+    "fixture_calls": {
+      "message": "$1 Tool-Aufrufe"
+    },
+    "fixture_calls__one": {
+      "message": "$1 Tool-Aufruf"
+    }
+  },
+  "ru": {
+    "fixture_unanswered": {
+      "message": "Приложение не ответило."
+    },
+    "fixture_tokens": {
+      "message": "от $1 токена"
+    },
+    "fixture_tokens__one": {
+      "message": "от $1 токена"
+    },
+    "fixture_tokens__few": {
+      "message": "от $1 токенов"
+    },
+    "fixture_tokens__many": {
+      "message": "от $1 токенов"
+    },
+    "fixture_calls": {
+      "message": "$1 вызова инструментов"
+    },
+    "fixture_calls__one": {
+      "message": "$1 вызов инструмента"
+    },
+    "fixture_calls__few": {
+      "message": "$1 вызова инструментов"
+    },
+    "fixture_calls__many": {
+      "message": "$1 вызовов инструментов"
+    }
+  }
+}

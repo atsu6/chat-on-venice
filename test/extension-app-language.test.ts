@@ -5,7 +5,8 @@ import { expect, it, vi } from 'vitest';
 
 const root = path.join(process.cwd(), 'extension');
 const source = readFileSync(path.join(root, 'i18n.js'), 'utf8');
-const catalog = (folder: string) => JSON.parse(readFileSync(path.join(root, '_locales', folder, 'messages.json'), 'utf8'));
+const fixtures = JSON.parse(readFileSync(path.join(process.cwd(), 'test/fixtures/extension-i18n-messages.json'), 'utf8'));
+const catalog = (folder: string) => ({ ...fixtures[folder], ...JSON.parse(readFileSync(path.join(root, '_locales', folder, 'messages.json'), 'utf8')) });
 
 /** i18n.js in an extension page whose Chrome is German, paired with an app set to `appLanguage`. */
 async function load(appLanguage: string | undefined, protocol = 'chrome-extension:', missing: string[] = [], options: { workerLanguage?: string; storageHangs?: boolean } = {}) {
@@ -37,7 +38,7 @@ async function load(appLanguage: string | undefined, protocol = 'chrome-extensio
   };
   const fetch = async (file: string) => {
     if (missing.some(folder => file.includes(`_locales/${folder}/`))) return { ok: false, json: async () => null };
-    try { return { ok: true, json: async () => JSON.parse(readFileSync(path.join(root, file), 'utf8')) }; } catch { return { ok: false, json: async () => null }; }
+    try { return { ok: true, json: async () => { const locale = /_locales\/([^/]+)\/messages\.json$/.exec(file)?.[1]; return locale ? catalog(locale) : JSON.parse(readFileSync(path.join(root, file), 'utf8')); } }; } catch { return { ok: false, json: async () => null }; }
   };
   const context: Record<string, unknown> = { chrome, fetch, setTimeout, clearTimeout, location: { protocol }, CustomEvent: class { constructor(public type: string) {} } };
   context.globalThis = context;
@@ -50,9 +51,9 @@ async function load(appLanguage: string | undefined, protocol = 'chrome-extensio
 
 it('shows the app language rather than Chrome\'s, in pages and in content scripts', async () => {
   const page = await load('en');
-  expect(page.api.t('content_app_did_not_answer', 'fallback')).toBe('The app did not answer.');
+  expect(page.api.t('fixture_unanswered', 'fallback')).toBe('The app did not answer.');
   const content = await load('en', 'https:');
-  expect(content.api.t('content_app_did_not_answer', 'fallback')).toBe('The app did not answer.');
+  expect(content.api.t('fixture_unanswered', 'fallback')).toBe('The app did not answer.');
   expect(content.sent).toEqual([{ type: 'i18n_catalog', current: true }, { type: 'i18n_catalog', language: 'en' }]);
 });
 
@@ -63,7 +64,7 @@ it('takes the worker\'s applied language when the page\'s storage read never ans
   for (const protocol of ['chrome-extension:', 'https:']) {
     const page = await load(undefined, protocol, [], { workerLanguage: 'en', storageHangs: true });
     expect(page.api.language()).toBe('en');
-    expect(page.api.t('content_app_did_not_answer', 'fallback')).toBe('The app did not answer.');
+    expect(page.api.t('fixture_unanswered', 'fallback')).toBe('The app did not answer.');
   }
   const unknown = await load('en', 'https:', [], {});
   expect(unknown.api.language()).toBe('en');
@@ -71,17 +72,17 @@ it('takes the worker\'s applied language when the page\'s storage read never ans
 
 it('keeps Chrome\'s language until the app has named one, and follows a later change', async () => {
   const page = await load(undefined);
-  expect(page.api.t('content_app_did_not_answer', 'fallback')).toBe('Die App hat nicht geantwortet.');
+  expect(page.api.t('fixture_unanswered', 'fallback')).toBe('Die App hat nicht geantwortet.');
   await page.change('en');
   expect(page.api.language()).toBe('en');
-  expect(page.api.t('content_app_did_not_answer', 'fallback')).toBe('The app did not answer.');
+  expect(page.api.t('fixture_unanswered', 'fallback')).toBe('The app did not answer.');
 });
 
 it('reads a language the extension has no catalog for yet as English, not as Chrome\'s', async () => {
   // Every shipped language has a catalog today, so the missing one is simulated: a language the app
   // adds before the extension has its translation.
   const page = await load('ko', 'chrome-extension:', ['ko']);
-  expect(page.api.t('content_app_did_not_answer', 'fallback')).toBe('The app did not answer.');
+  expect(page.api.t('fixture_unanswered', 'fallback')).toBe('The app did not answer.');
 });
 
 it('fills $1 substitutions from the app catalog', async () => {
@@ -284,14 +285,14 @@ it('keeps a refused write for diagnostics and tries again on the next status', a
 // tn every count read "$1 вызовов инструментов", wrong for 1, 2–4 and 21.
 it('words a count in the app language\'s plural form, and in Chrome\'s before the app has named one', async () => {
   const ru = await load('ru');
-  const calls = (count: number) => ru.api.tn('content_tool_calls_count', count, '$1 tool call', '$1 tool calls');
+  const calls = (count: number) => ru.api.tn('fixture_calls', count, '$1 tool call', '$1 tool calls');
   expect([1, 2, 5, 21, 11].map(calls)).toEqual(['1 вызов инструмента', '2 вызова инструментов', '5 вызовов инструментов', '21 вызов инструмента', '11 вызовов инструментов']);
   const en = await load('en');
-  expect([1, 3].map(count => en.api.tn('content_tool_calls_count', count, 'x', 'y'))).toEqual(['1 tool call', '3 tool calls']);
+  expect([1, 3].map(count => en.api.tn('fixture_calls', count, 'x', 'y'))).toEqual(['1 tool call', '3 tool calls']);
   // No app language yet: Chrome's German catalog and German plural rules.
   const chrome = await load(undefined);
-  expect([1, 2].map(count => chrome.api.tn('content_tool_calls_count', count, 'x', 'y'))).toEqual(['1 Tool-Aufruf', '2 Tool-Aufrufe']);
+  expect([1, 2].map(count => chrome.api.tn('fixture_calls', count, 'x', 'y'))).toEqual(['1 Tool-Aufruf', '2 Tool-Aufrufe']);
   // A display value differs from the count that picks the form.
-  expect(en.api.tn('content_tokens_from', 50_000, 'from $1 token', 'from $1 tokens', ['50k'])).toBe('from 50k tokens');
-  expect(ru.api.tn('content_tool_calls_count', Number.NaN, 'x', 'y', ['?'])).toBe('? вызова инструментов');
+  expect(en.api.tn('fixture_tokens', 50_000, 'from $1 token', 'from $1 tokens', ['50k'])).toBe('from 50k tokens');
+  expect(ru.api.tn('fixture_calls', Number.NaN, 'x', 'y', ['?'])).toBe('? вызова инструментов');
 });
