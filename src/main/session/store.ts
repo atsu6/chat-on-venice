@@ -1028,6 +1028,7 @@ async function rebuildSummaryFromHistory(
         timelineTurns: rebuilt.timelineTurns,
         requestTurns: rebuilt.requestTurns,
         nativeQuestion: rebuilt.nativeQuestion,
+        veniceRuns: rebuilt.veniceRuns,
         userMessages: rebuilt.userMessages,
         toolCalls: rebuilt.toolCalls,
         provisionalToolCalls: rebuilt.provisionalToolCalls ?? 0,

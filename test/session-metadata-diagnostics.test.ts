@@ -135,3 +135,38 @@ describe('rebuilding a long session\'s metadata', () => {
     expect(rebuilt?.requestTurns?.['request-5999']).toMatchObject({ turnId: 'long-turn', conversationId });
   }, 120_000);
 });
+
+it.each(['completed', 'failed', 'stopped', 'interrupted'] as const)(
+  'keeps Venice run ownership through the fast metadata rebuild after %s', async phase => {
+    const session = await createSession({ title: 'Venice replay ownership' });
+    const ended = '11111111-1111-4111-8111-111111111111';
+    const live = '22222222-2222-4222-8222-222222222222';
+    const message = { text: 'synthetic Venice note', chars: 21, truncated: false };
+    await appendEvent(session.id, { time: 100, source: 'app', kind: 'note', message, venice: { runId: ended, phase: 'started' } });
+    await appendEvent(session.id, { time: 110, source: 'app', kind: 'note', message, venice: { runId: live, phase: 'started' } });
+    await appendEvent(session.id, { time: 120, source: 'app', kind: 'note', message,
+      venice: { runId: live, phase: 'step', step: { index: 1, name: 'core/read', ok: true } } });
+    await appendEvent(session.id, { time: 130, source: 'app', kind: 'note', message, venice: { runId: ended, phase } });
+    await flushSessions();
+    expect((await getSession(session.id))?.veniceRuns).toEqual([live]);
+    const file = path.join(sessionsRoot(), session.id, 'meta.json');
+    const checkpoint = JSON.parse(await fs.readFile(file, 'utf8'));
+    resetSessionStoreForTests();
+    checkpoint.__historySeq = 0;
+    checkpoint.veniceRuns = [ended];
+    delete checkpoint.requestTurns;
+    await fs.writeFile(file, JSON.stringify(checkpoint));
+    expect((await getSession(session.id))?.veniceRuns).toEqual([live]);
+    resetSessionStoreForTests();
+    expect((await getSession(session.id))?.veniceRuns).toEqual([live]);
+    await appendEvent(session.id, { time: 140, source: 'app', kind: 'note', message, venice: { runId: live, phase: 'interrupted' } });
+    await flushSessions();
+    const closed = JSON.parse(await fs.readFile(file, 'utf8'));
+    resetSessionStoreForTests();
+    closed.__historySeq = 0;
+    closed.veniceRuns = [live];
+    delete closed.requestTurns;
+    await fs.writeFile(file, JSON.stringify(closed));
+    expect((await getSession(session.id))?.veniceRuns).toEqual([]);
+  }
+);
