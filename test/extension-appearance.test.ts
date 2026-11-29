@@ -74,7 +74,7 @@ it('keeps one list of the colors the app sends, in the app, the worker and the p
   const list = (source: string, name: string) => JSON.parse((new RegExp(`const ${name} = (\\[[^\\]]*\\])`).exec(source)?.[1] ?? '[]').replace(/'/g, '"'));
   expect(TOKENS).toEqual([...POPUP_TOKENS]);
   expect(list(background, 'APPEARANCE_TOKENS')).toEqual([...POPUP_TOKENS]);
-  expect(list(readFileSync(path.join(process.cwd(), 'extension/popup.js'), 'utf8'), 'APP_TOKENS')).toEqual([...POPUP_TOKENS]);
+  expect(list(readFileSync(path.join(process.cwd(), 'extension/popup-shell.js'), 'utf8'), 'APP_TOKENS')).toEqual([...POPUP_TOKENS]);
 });
 
 describe('the worker stores them', () => {
@@ -122,9 +122,9 @@ describe('the worker stores them', () => {
   });
 });
 
-const popupHtml = readFileSync(path.join(process.cwd(), 'extension/popup.html'), 'utf8');
+const popupHtml = readFileSync(path.join(process.cwd(), 'extension/venice-popup.html'), 'utf8');
 const i18nScript = readFileSync(path.join(process.cwd(), 'extension/i18n.js'), 'utf8');
-const popupScript = readFileSync(path.join(process.cwd(), 'extension/popup.js'), 'utf8');
+const popupScript = readFileSync(path.join(process.cwd(), 'extension/popup-shell.js'), 'utf8');
 let popup: JSDOM | null = null;
 afterEach(() => { popup?.window.close(); popup = null; });
 

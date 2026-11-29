@@ -600,6 +600,11 @@ export class CosBrowser {
   /** The extension's action popup, as Chrome shows it under the toolbar button. */
   private openExtensionPopup(frame: Frame): void {
     if (!this.ses || !this.extensionId) return;
+    const relative = this.ses.extensions.getExtension(this.extensionId)?.manifest.action?.default_popup;
+    if (typeof relative !== 'string' || !relative) return;
+    const origin = `chrome-extension://${this.extensionId}`;
+    const url = new URL(relative, origin + '/');
+    if (url.protocol !== 'chrome-extension:' || url.hostname !== this.extensionId) return;
     this.popup?.destroy();
     const bounds = frame.base.getContentBounds();
     const popup = new BrowserWindow({
@@ -615,7 +620,7 @@ export class CosBrowser {
     popup.webContents.on('will-navigate', event => event.preventDefault());
     popup.webContents.on('will-redirect', event => event.preventDefault());
     popup.once('ready-to-show', () => popup.show());
-    void popup.loadURL(`chrome-extension://${this.extensionId}/popup.html`).catch(() => undefined);
+    void popup.loadURL(url.href).catch(() => undefined);
   }
 
   // ---- tabs ----------------------------------------------------------------------------------

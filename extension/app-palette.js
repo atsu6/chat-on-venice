@@ -1,7 +1,7 @@
 /*
  * The app's palette for this extension's own parts of the ChatGPT page (2026-11-02).
  *
- * The service worker stores the app's colors from every status (`appAppearance`, see popup.js); here
+ * The service worker stores the app's colors from every status (`appAppearance`, see popup-shell.js); here
  * they become `--clf-app-*` variables for the light and the dark page, and overlay.css paints the
  * settings sheet, its switches and the stage card with them. The page's own theme picks the set, not
  * the app's: these parts sit on ChatGPT's surface. Without a stored value (never paired) the
@@ -14,7 +14,7 @@
   globalThis.__clfAppPaletteLoaded = true;
   const KEY = 'appAppearance';
   const ID = 'clf-app-palette';
-  // Every color the app sends, as in popup.js. A palette missing one, or holding anything but
+  // Every color the app sends, as in popup-shell.js. A palette missing one, or holding anything but
   // `#rrggbb`, keeps the stylesheet's defaults whole; nothing else from storage reaches the page.
   const APP_TOKENS = ['--page', '--card', '--ink', '--soft', '--faint', '--line', '--edge', '--hover', '--track',
     '--accent', '--accent-wash', '--accent-fill', '--on-accent', '--knob-off', '--knob-on', '--green', '--green-wash',

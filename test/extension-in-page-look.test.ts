@@ -89,7 +89,7 @@ it('lets a change during the first read win over the older stored value', async 
 });
 
 it('keeps the same list of colors as the popup', async () => {
-  const popup = await readFile(new URL('../extension/popup.js', import.meta.url), 'utf8');
+  const popup = await readFile(new URL('../extension/popup-shell.js', import.meta.url), 'utf8');
   const list = (source: string, name: string) => JSON.parse((new RegExp(`const ${name} = (\\[[^\\]]*\\])`).exec(source)?.[1] ?? '[]').replace(/'/g, '"'));
   expect(list(script, 'APP_TOKENS')).toEqual(list(popup, 'APP_TOKENS'));
   expect(list(script, 'APP_TOKENS')).toEqual(TOKENS);

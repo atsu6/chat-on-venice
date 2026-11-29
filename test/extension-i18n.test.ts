@@ -108,9 +108,10 @@ describe('extension localization catalogs', () => {
   });
 
   it('words every counted message in each language\'s own plural forms, and keeps no form a language does not have', async () => {
-    const sources = await Promise.all(['popup.js', 'content.js'].map(file => readFile(path.join(extension, file), 'utf8')));
+    const sources = await Promise.all(['venice-popup.js', 'content.js'].map(file => readFile(path.join(extension, file), 'utf8')));
     const counted = [...new Set(sources.flatMap(pluralCodeKeys))].sort();
-    expect(counted.length).toBeGreaterThan(10);
+    // The popup-only counters were retired; retain an exact inventory of every content counter.
+    expect(counted).toEqual(['content_goal_retrying', 'content_tokens_from', 'content_tool_calls_count', 'content_tool_more_changed_files', 'content_tool_preview_truncated', 'content_waiting_local_tools', 'content_workers_failed', 'content_workers_finished', 'content_workers_running', 'content_workers_still_running']);
     for (const locale of expectedLocales) {
       const messages = await catalog(locale);
       const forms = new Intl.PluralRules(locale.replace('_', '-')).resolvedOptions().pluralCategories.filter(form => form !== 'other');
@@ -121,8 +122,8 @@ describe('extension localization catalogs', () => {
 
   it('covers every literal popup/content t() key in each required ja/en locale', async () => {
     const [popupHtml, popup, content, english] = await Promise.all([
-      readFile(path.join(extension, 'popup.html'), 'utf8'),
-      readFile(path.join(extension, 'popup.js'), 'utf8'),
+      readFile(path.join(extension, 'venice-popup.html'), 'utf8'),
+      readFile(path.join(extension, 'venice-popup.js'), 'utf8'),
       readFile(path.join(extension, 'content.js'), 'utf8'),
       catalog('en')
     ]);
@@ -147,31 +148,4 @@ describe('extension localization catalogs', () => {
       expect((english[key] as { message: string }).message, `${key}: English differs from its fallback`).toBe([...texts][0]);
     }
   });
-});
-
-// The popup's "fell back to" sentence takes a label that also stands alone in the per-call rows
-// ("the only chat generating"). Built into a clause it broke grammar: German "auf der einzige Chat",
-// Spanish "a el", Portuguese "a o". So the label follows a colon in every language (2.1.51 polish pass).
-it('names the fallback label after a colon in every language, never inside a clause', async () => {
-  for (const locale of expectedLocales) {
-    const messages = await catalog(locale);
-    const keys = Object.keys(messages).filter((key) => key.startsWith('popup_pipeline_call_fallback'));
-    expect(keys.length, locale).toBeGreaterThan(0);
-    for (const key of keys) {
-      const label = key.startsWith('popup_pipeline_call_fallback_one') ? '$1' : '$2';
-      expect(messages[key]!.message, `${locale} ${key}`).toMatch(new RegExp(`[:：]\\s?\\${label}[.。]?$`));
-    }
-  }
-});
-
-// The version-mismatch help names the app's own button; it must be the name the app shows in that
-// language. Russian kept "Open extension folder" in English (2.1.51 polish pass).
-it('names the app\'s Open extension folder button as the app shows it in each language', async () => {
-  const appLocale: Record<string, string> = { ja: 'ja', en: 'en' };
-  const typographic = (value: string) => value.replace(/[’']/g, '\'');
-  for (const [locale, app] of Object.entries(appLocale)) {
-    const button = (JSON.parse(await readFile(path.join(root, 'src/renderer/locales', `${app}.json`), 'utf8')) as Record<string, string>)['Open extension folder']!;
-    const help = (await catalog(locale)).popup_version_mismatch_help!.message;
-    expect(typographic(help), locale).toContain(typographic(button));
-  }
 });

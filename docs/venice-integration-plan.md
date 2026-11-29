@@ -880,6 +880,11 @@ worker起動・install / startup / alarm・ChatGPTタブイベント・旧runtim
 `cos-venice-status`は自拡張の`venice-popup.html`だけに公開し、専用helloで識別する。popupを開くだけでpair / grantは送らない。
 Veniceのgrantライフサイクル・作業タブDOM・kernel・履歴・通知は維持する。詳細は`venice-chatgpt-cleanup.md`。
 
+旧`popup.html` / `popup.js`と専用`popup_`翻訳は削除した。共有配色・OSテーマ追従・整数サイズ調整は
+`popup-shell.js`として現行popupへ移す。i18n helperを先、識別処理を最後に読み、定期pollや追加権限は導入しない。
+埋込みブラウザーのactionも読込済みmanifestのdefault_popupに従い、自拡張内のページだけを開く。
+同意・API・履歴形式は変更しない。廃止専用テストの一覧と共有検査の継続先は`venice-popup-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。

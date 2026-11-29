@@ -18,7 +18,7 @@ const output = path.join(root, 'outputs/chatgpt-cleanup-20261129/popup');
         const url = new URL(route.request().url());
         if (url.origin !== 'https://popup.synthetic') return route.abort();
         const file = url.pathname.slice(1);
-        if (!/^(?:venice-popup\.(?:html|js)|popup\.css|i18n\.js|_locales\/(?:en|ja)\/messages\.json|icons\/icon48\.png)$/.test(file)) return route.abort();
+        if (!/^(?:venice-popup\.(?:html|js)|popup\.css|popup-shell\.js|i18n\.js|_locales\/(?:en|ja)\/messages\.json|icons\/icon48\.png)$/.test(file)) return route.abort();
         return route.fulfill({body: read(file), contentType: file.endsWith('.html') ? 'text/html' : file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.json') ? 'application/json' : 'image/png'});
       });
       await context.addInitScript(({language, catalogs}) => {

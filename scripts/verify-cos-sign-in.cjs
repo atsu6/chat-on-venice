@@ -1,5 +1,5 @@
 // The CoS browser's whole Google sign-in, in real Electron with synthetic sites: built panel and
-// toolbar pages, Chromium's own network stack and cookie jar, and the shipped popup. Local TLS
+// toolbar pages, Chromium's own network stack and cookie jar, and its browser sign-in panel. Local TLS
 // stands in for chatgpt.com/auth.openai.com behind a test proxy; Google is never contacted, no
 // browser is launched, and no personal profile, installed app, bridge or account is touched.
 // Needs `npm run build` first (it loads out/preload and out/renderer) and OpenSSL for the cert.
@@ -10,7 +10,7 @@ if (!process.versions.electron) {
   process.stdout.write(result.stdout || ''); process.stderr.write(result.stderr || '');
   process.exit(result.status ?? 1);
 }
-const { app, BrowserWindow, desktopCapturer, ipcMain, session } = require('electron');
+const { app, desktopCapturer, ipcMain, session } = require('electron');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -248,68 +248,12 @@ app.whenReady().then(async () => {
   siteServer.close();
   proxyServer.close();
 
-  const preload = path.join(fixture, 'popup-preload.cjs');
-  fs.writeFileSync(preload, `
-    const { contextBridge } = require('electron');
-    const locale = process.argv.find(arg => arg.startsWith('--fixture-locale=')).split('=')[1];
-    const messages = require(${JSON.stringify(path.join(root, 'extension/_locales'))} + '/' + locale + '/messages.json');
-    contextBridge.exposeInMainWorld('__fixtureChrome', {
-      i18n: { getUILanguage: () => locale.replace('_', '-'), getMessage: (key, substitutions) =>
-        (messages[key]?.message || '').replace(/\\$([1-9])/g, (_, index) =>
-          String((Array.isArray(substitutions) ? substitutions : [substitutions])[Number(index) - 1] ?? '')) },
-      permissions: { request: async () => locale === 'pt_BR' },
-      storage: { local: { get: async () => ({}) } },
-      runtime: { sendMessage: async message => message.type === 'status'
-        ? { connected: true, paired: true, compatible: true, port: 8765, signInOffer: { id: 'synthetic-offer' } }
-        : message.type === 'cos_sign_in_transfer' ? { ok: true, imported: true } : null }
-    });
-    contextBridge.executeInMainWorld({ func: () => { globalThis.chrome = globalThis.__fixtureChrome; } });
-  `);
-  for (const locale of ['en', 'pt_BR']) {
-    const win = new BrowserWindow({ width: 364, height: 680, show: false,
-      webPreferences: { preload, contextIsolation: true, sandbox: false, nodeIntegration: false, backgroundThrottling: false,
-        partition: `cos-sign-in-ui-${locale}`, additionalArguments: [`--fixture-locale=${locale}`] } });
-    win.webContents.on('preload-error', (_event, _file, error) => console.error(error.stack));
-    await win.loadFile(path.join(root, 'extension/popup.html'));
-    await win.webContents.executeJavaScript(`refresh().then(() => new Promise(resolve => setTimeout(resolve, 400)))`);
-    // An unshown window never advances CSS animations; capture their final frames.
-    const settle = `document.getAnimations().forEach(animation => animation.finish())`;
-    await win.webContents.executeJavaScript(settle);
-    const ready = path.join(fixture, `popup-ready-${locale}.png`);
-    fs.writeFileSync(ready, (await win.webContents.capturePage()).toPNG());
-    screenshots.push(ready);
-    const check = await win.webContents.executeJavaScript(`(async () => {
-      const visible = !document.getElementById('signInTransfer').hidden;
-      document.getElementById('signInTransferBtn').click();
-      for (let i = 0; i < 20 && transferringSignIn; i++) await new Promise(resolve => setTimeout(resolve, 10));
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const button = document.getElementById('signInTransferBtn');
-      await new Promise(resolve => setTimeout(resolve, 700));
-      const done = document.getElementById('signInTransferDone');
-      return { visible, busy: transferringSignIn,
-        message: done.hidden ? document.getElementById('signInTransferResult').textContent : done.textContent,
-        disabled: button.disabled, fits: button.scrollWidth <= button.clientWidth,
-        pageFits: document.documentElement.scrollWidth <= innerWidth };
-    })()`);
-    assert.equal(check.visible, true);
-    assert.equal(check.busy, false);
-    assert.equal(check.disabled, locale === 'pt_BR');
-    assert.equal(check.fits, true);
-    assert.equal(check.pageFits, true);
-    assert.ok(check.message.includes(locale === 'pt_BR' ? 'Sessão transferida' : 'not allowed'));
-    await win.webContents.executeJavaScript(settle);
-    const screenshot = path.join(fixture, `popup-${locale}.png`);
-    fs.writeFileSync(screenshot, (await win.webContents.capturePage()).toPNG());
-    screenshots.push(screenshot);
-    win.destroy();
-  }
   clearTimeout(deadline);
   console.log(JSON.stringify({ ok: true, checks: [
     'Google redirect replaced by the CoS panel; login page kept, Google never requested',
     'card over the dimmed, reloaded ChatGPT login, Portuguese copy, real browser icons, no overflow',
     'nothing launched before the choice; one launch and one offer after it',
     'transfer imports an httpOnly secure cookie, closes the panel and ChatGPT receives the session',
-    'Google popup tab gets ChatGPT login under the card, kept on cancel',
-    'English permission denial', 'Portuguese transfer receipt', 'popup wrapping'], screenshots }));
+    'Google popup tab gets ChatGPT login under the card, kept on cancel'], screenshots }));
   app.exit(0);
 }).catch(error => { clearTimeout(deadline); console.error(error.stack); app.exit(1); });

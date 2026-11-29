@@ -1,6 +1,6 @@
 /*
  * The app's own look (2026-11-01): its palette, its switches, its type. The app sends its colors and
- * theme with every status, and popup.js puts them on :root as the app's token names (--page, --card,
+ * theme with every status, and popup-shell.js puts them on :root as the app's token names (--page, --card,
  * --ink …). Until it has (an extension never paired yet), these defaults are the app's default palette,
  * light or dark as the computer is set, exactly as paletteTokens() computes them.
  */

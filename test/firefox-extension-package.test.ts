@@ -81,7 +81,7 @@ describe('Firefox companion packaging groundwork', () => {
     expect(manifest.background).toEqual({ scripts: ['background.js'], type: 'module' });
     for (const relative of [
       'background.js', 'chatgpt-dom.js', 'content.js', 'fiber.js', 'usage.js', 'overlay.css',
-      'popup.html', 'popup.css', 'popup.js', 'icons/icon16.png', 'icons/icon128.png', 'LICENSE'
+      'venice-popup.html', 'popup.css', 'venice-popup.js', 'popup-shell.js', 'icons/icon16.png', 'icons/icon128.png', 'LICENSE'
     ]) await expect(fs.stat(path.join(target, ...relative.split('/')))).resolves.toBeTruthy();
     expect(await fs.readFile(path.join(extensionRoot, 'manifest.json'), 'utf8')).toBe(sourceManifestText);
   });

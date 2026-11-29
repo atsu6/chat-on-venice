@@ -75,7 +75,7 @@ try {
       await cdp('Target.detachFromTarget',{sessionId:workerSession});
     }
   },'Production worker startup');
-  const popup=await cdp('Target.createTarget',{url:worker.url.replace(/background\.js$/,'popup.html')});
+  const popup=await cdp('Target.createTarget',{url:new URL(manifest.action.default_popup,worker.url).href});
   const sessionId=(await cdp('Target.attachToTarget',{targetId:popup.targetId,flatten:true})).sessionId;
   const status=await until(()=>evaluate(sessionId,'chrome.runtime.sendMessage({type:"status"})'),'Popup status');
   assert.equal(status.paired,true);report.checks.push('real popup message paired the production worker');

@@ -10,7 +10,7 @@ import { RELEASE_FILES as files, verifyReleaseAssets as verify } from '../script
 const RELEASE_FILES = files as string[];
 const verifyReleaseAssets = verify as (options: { dir: string; tag: string }) => Promise<string[]>;
 
-const EXTENSION_FILES = ['background.js', 'chatgpt-dom.js', 'content.js', 'fiber.js', 'overlay.css', 'popup.html', 'popup.css', 'popup.js',
+const EXTENSION_FILES = ['background.js', 'chatgpt-dom.js', 'content.js', 'fiber.js', 'overlay.css', 'venice-popup.html', 'popup.css', 'venice-popup.js', 'popup-shell.js',
   'icons/icon16.png', 'icons/icon32.png', 'icons/icon48.png', 'icons/icon128.png', 'LICENSE'];
 let dir = '';
 afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = ''; });

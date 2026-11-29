@@ -178,8 +178,8 @@ describe('extension release metadata', () => {
   it('has no pairing-code UI anywhere in the popup', async () => {
     const dir = path.join(process.cwd(), 'extension');
     const [html, js] = await Promise.all([
-      fs.readFile(path.join(dir, 'popup.html'), 'utf8'),
-      fs.readFile(path.join(dir, 'popup.js'), 'utf8')
+      fs.readFile(path.join(dir, 'venice-popup.html'), 'utf8'),
+      fs.readFile(path.join(dir, 'venice-popup.js'), 'utf8')
     ]);
     expect(html).not.toMatch(/<form/i);
     expect(html).not.toMatch(/000000|six[- ]digit|pairing code/i);
@@ -189,27 +189,6 @@ describe('extension release metadata', () => {
     expect(js).not.toMatch(/type: 'pair'[^}]*code/);
   });
 
-  it('ships Overwrite on by default and exposes one persistent toggle that refreshes immediately', async () => {
-    const dir = path.join(process.cwd(), 'extension');
-    const [content, html, js] = await Promise.all([
-      fs.readFile(path.join(dir, 'content.js'), 'utf8'),
-      fs.readFile(path.join(dir, 'popup.html'), 'utf8'),
-      fs.readFile(path.join(dir, 'popup.js'), 'utf8')
-    ]);
-    expect(content).toContain("const RENDER_STREAM_KEY = 'renderStreamEnabled';");
-    expect(content).toContain("const SHOW_TIMES_KEY = 'showStreamTimes';");
-    expect(content).toContain('let RENDER_STREAM = TEST_MODE ? false : true;');
-    expect(html).toContain('id="overwriteToggle"');
-    expect(html).toContain('id="timeToggle"');
-    expect(html).toContain('type="checkbox"');
-    expect(html).not.toContain('id="overwriteBtn"');
-    expect(js).toContain("const RENDER_STREAM_KEY = 'renderStreamEnabled';");
-    expect(js).toContain("const SHOW_TIMES_KEY = 'showStreamTimes';");
-    expect(js).toContain('chrome.storage.local.set');
-    expect(js).toContain("type: 'overwriteNow'");
-    expect(backgroundSource).toContain('async overwriteNow()');
-    expect(backgroundSource).toContain("chrome.tabs.sendMessage(id, { type: 'clf-overwrite-now' })");
-  });
 });
 
 // ---------------------------------------------------------------------- DOM
