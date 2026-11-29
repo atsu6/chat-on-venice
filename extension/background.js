@@ -1644,8 +1644,7 @@ async function rememberDeferredRevival(idValue, conversationValue, openingSpent 
   }
   // There can only be one not-yet-redeemed wake for one existing conversation. Seeing a newer
   // marker for the same chat is app-side proof that an older extension-only recovery marker is
-  // obsolete. Keeping both is worse than redundant: recoverDeferredRevivals() can put the old
-  // marker into the exact document's pre-redeem wait and make the current wake bounce off `busy`.
+  // obsolete. Keep the legacy saved markers unique even though browser revival is retired.
   const retiredIds = deferredRevivals
     .filter((entry) => entry && entry.id !== id && cleanConversationId(entry.conversationId) === conversationId)
     .map((entry) => deferredRevivalId(entry.id))
@@ -3342,8 +3341,8 @@ async function pruneManagedTabs(tabs, policy, protectedChats, closable) {
  *
  * Nothing else pairs on its own: `/pair` used to run only from the popup or from a request a
  * ChatGPT page triggered. A freshly loaded extension (new id, empty storage) therefore stayed
- * unpaired until someone opened the popup (#568). Once paired, the open ChatGPT pages get their
- * recorders back, since they had nothing to report to until now.
+ * unpaired until someone opened the popup (#568). This retained legacy transport no longer
+ * installs recorders into ChatGPT pages.
  */
 async function ensurePaired() {
   if (!chatgptBridgeEnabled()) return false;
@@ -3352,7 +3351,6 @@ async function ensurePaired() {
   if (!result || !result.ok) return false;
   // Attach the wake channel now rather than on the next 30-second maintenance pass.
   try { connectWakeSocket(); } catch { /* The next maintenance pass attaches it. */ }
-  await restoreOpenChatgptTabs().catch(() => undefined);
   return true;
 }
 
@@ -3921,8 +3919,6 @@ async function maintainOnce() {
   // Fulfilling a due repair must not wait behind window layout, input preparation
   // or serial idle-tab probes. Keep the same single maintenance owner and receipt.
   await performBrowserRepairs(repairs, reply.data);
-  // Reuse this maintenance scan/cadence; recorder repair must never delay owed actions.
-  void restoreSilentRecorders(observedTabs, intent).catch(() => undefined);
   await applyRequestedBrowserPreferences(reply.data.browserPreferenceRequest);
   void offerStopTurns(reply.data.stopTurns, reply.data.background === true);
   const bounds = reply.data.browserWindowBounds;
@@ -3955,7 +3951,7 @@ async function maintainOnce() {
     recoveryMonitoring = monitoring;
     await persistLive().catch(() => undefined);
   }
-  if (await acceptBrowserRevivals(reply.data)) await recoverDeferredRevivals();
+  await acceptBrowserRevivals(reply.data);
   const nonDiscardable = new Set(
     (Array.isArray(reply.data.nonDiscardableConversations) ? reply.data.nonDiscardableConversations : [])
       .map(cleanConversationId)
@@ -4806,7 +4802,6 @@ const HANDLERS = {
       result = { ...result, keepAwake };
     }
     if (result?.ok === true) void maintain(true).catch(() => undefined);
-    if (result && result.ok === true) void recoverDeferredRevivals().catch(() => undefined);
     return result;
   },
   async cos_sign_in_transfer(message, sender) {
@@ -5141,9 +5136,7 @@ const HANDLERS = {
       (typeof message.approval === 'boolean' ? `&approval=${message.approval ? 1 : 0}` : '') +
       approvalQuery(message);
     const result = await call(`/activity${query}`);
-    if (ownsDocument(source) && result.ok && result.data && await acceptBrowserRevivals(result.data)) {
-      await recoverDeferredRevivals();
-    }
+    if (ownsDocument(source) && result.ok && result.data) await acceptBrowserRevivals(result.data);
     // A fresh chat the app wants opened beside this one. Offered only to the home chat's own
     // poll, so the window this tab is in is the window its successor is created in.
     if (ownsDocument(source) && result.ok && result.data && result.data.placement) {
@@ -5179,17 +5172,6 @@ const HANDLERS = {
       body: JSON.stringify({ conversationId, callId, detailRevision })
     });
     return await current() ? result : { ok: false, error: 'stale_document' };
-  },
-  /** Repair both sides of the reader protocol in this exact browser document. */
-  async repair_fiber(_message, _sender, source) {
-    await load();
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    // An unpacked extension can retain a cached recorder while executeScript reads
-    // a newer helper from disk. Repairing only MAIN repeats that protocol mismatch
-    // forever, so Continue never obtains its required fresh native-final check.
-    const repaired = await restoreChatgptTab(source.tab, () => ownsDocument(source), source.documentId);
-    return !ownsDocument(source) ? { ok: false, error: 'stale_document' } :
-      repaired ? { ok: true } : { ok: false, error: 'fiber_repair_failed' };
   },
   async closed(message, _sender, source) {
     // releaseTab drains the queue and posts /closed itself, and only when this was the
@@ -6307,9 +6289,7 @@ chrome.tabs.onUpdated.addListener((id, changeInfo, tab) => {
  * receive both its static manifest injection and this recovery injection.
  */
 const CHATGPT_TAB_URLS = ['https://chatgpt.com/*', 'https://chat.openai.com/*'];
-const PAGE_RECORDER_VERSION = 22;
 
-let deferredRecoveryWork = null;
 
 function clearDeferredRevivalOffersForTab(tabId) {
   if (!Number.isInteger(tabId)) return;
@@ -6535,135 +6515,14 @@ async function acceptBrowserRevivals(data) {
   return accepted;
 }
 
-/**
- * Reconciles browser-persisted wake markers with the app before recovery can create a tab.
- *
- * The marker deliberately survives a browser restart, while the corresponding app command can
- * be cancelled, committed, superseded or retired during the same interval. Treating the marker
- * itself as proof of live work lets a dead id reopen its old ChatGPT conversation on every
- * browser startup. The app owns command truth, so ask it once for the whole bounded set and fail
- * closed on transport/version errors: keeping an inert marker for a later retry is harmless;
- * opening an unproven tab is not.
- */
-async function reconcileDeferredRevivalsWithApp() {
-  if (deferredRevivals.length === 0) return true;
-  const entries = deferredRevivals
-    .map((entry) => ({ id: deferredRevivalId(entry?.id), conversationId: cleanConversationId(entry?.conversationId) }))
-    .filter((entry) => entry.id && entry.conversationId)
-    .slice(-100);
-  const result = await call('/commands/revivals/pending', {
-    method: 'POST',
-    body: JSON.stringify({ entries })
-  });
-  if (!result.ok || !Array.isArray(result.data?.pending)) return false;
 
-  const pending = new Set(result.data.pending.filter((id) => typeof id === 'string'));
-  const before = deferredRevivals.length;
-  deferredRevivals = deferredRevivals.filter((entry) => pending.has(entry?.id));
-  if (deferredRevivals.length !== before) await persistLive();
-  return true;
-}
-
-/**
- * Re-presents deferred revival markers after MV3/document/browser lifetime loss.
- *
- * There is deliberately no command text here and no local "sent" decision. An existing exact
- * conversation gets first chance to install the content-side readiness waiter. A marked exact
- * chat is created only after the app confirms a live command and the scan proves absence.
- * Either path still has to win `/commands/redeem`, so several recovery
- * triggers cannot duplicate or cross-deliver text.
- */
-function recoverDeferredRevivals() {
-  if (deferredRecoveryWork) return deferredRecoveryWork;
-  const work = (async () => {
-    await load();
-    // A durable terminal page result supersedes its pre-send recovery marker. This matters on a
-    // browser restart between ChatGPT accepting the message and the app accepting the ACK.
-    const ackIds = new Set(commandAckOutbox.map((entry) => deferredRevivalId(entry?.id)).filter(Boolean));
-    const before = deferredRevivals.length;
-    deferredRevivals = deferredRevivals.filter(
-      (entry) => deferredRevivalId(entry?.id) && cleanConversationId(entry?.conversationId) && !ackIds.has(entry.id)
-    );
-    if (deferredRevivals.length !== before) await persistLive();
-    if (deferredRevivals.length === 0) return;
-
-    if (!(await reconcileDeferredRevivalsWithApp()) || deferredRevivals.length === 0) return;
-
-    let tabs = [];
-    try {
-      tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
-    } catch {
-      return;
-    }
-
-    for (const entry of [...deferredRevivals]) {
-      const exact = tabs
-        .filter((tab) => tab && typeof tab.id === 'number' && conversationForTab(tab) === entry.conversationId)
-        .sort((a, b) => a.id - b.id);
-      if (!entry.openingSpent) {
-        entry.openingSpent = true;
-        await persistLive();
-      } else if (!exact.length) continue;
-      // A discarded tab still answers for its conversation URL, but its page is gone: the
-      // ping and the injection in restoreChatgptTab both fail on it, and reading that failure
-      // as "the exact tab is still there" parked the revival until its deadline. Reload the
-      // shell back to life instead; the reloaded document's registration re-enters this flow
-      // for the offer, and the exact conversation remains the only target.
-      let reloaded = false;
-      for (const tab of exact) {
-        if (tab.discarded !== true) continue;
-        reloaded = true;
-        try {
-          const current = await chrome.tabs.get(tab.id);
-          if (!current.pendingUrl && current.discarded === true && conversationForTab(current) === entry.conversationId)
-            await chrome.tabs.reload(tab.id);
-        } catch { /* The tab changed under the scan; the next pass re-reads it. */ }
-      }
-      if (reloaded) continue;
-      let routed = false;
-      for (const tab of exact) {
-        if (await restoreChatgptTab(tab.id)) {
-          offerDeferredRevivalToTab(entry, tab);
-          routed = true;
-          break;
-        }
-      }
-      // A failed receiver/injection is not proof that its tab is absent. Keep the exact
-      // conversation as the only target, including complete but temporarily inaccessible pages.
-      if (routed || exact.length) continue;
-
-      const url = deferredRevivalUrl(entry);
-      if (!url) continue;
-      try {
-        // A worker revival is background work; do not select its tab in the user's window. In
-        // tab-group mode it joins the app's group like every other background tab (#128).
-        const created = groupsAvailable() ? await createChatTab(url, true) : await createUserWindowTab(url, false);
-        if (created && typeof created.id === 'number') tabs.push({ ...created, url });
-      } catch {
-        // Opening authority stays spent even if Chrome rejects creation. The app's command
-        // deadline reports failure; a browser/service-worker restart cannot mint another tab.
-      }
-    }
-  })();
-  const tracked = work.finally(() => {
-    if (deferredRecoveryWork === tracked) deferredRecoveryWork = null;
-  });
-  deferredRecoveryWork = tracked;
-  return tracked;
-}
-
-// A chat tab that loaded while offline shows Chrome's own error page, where nothing can be injected.
-// Chrome reloads such a page by itself only in a visible tab, and the app's chat tabs usually are not
-// (2.1.47 round: every send to that chat expired). It holds no draft and no answer, so once the
-// browser is online again it is reloaded, at most every 1, 2, 4 … 15 minutes per tab.
-// The backoff and the counter live in session storage: Chrome stops the worker between passes, and a
-// fresh worker must neither reload at once again nor report old reloads as new (CodeRabbit on #1911).
+// Retained diagnostics can still read historical error-page backoff; no recovery writer remains.
 const ERROR_PAGE_RELOADS_KEY = 'errorPageReloads';
 const errorPageReloads = new Map();
 // For the app's log (via the diagnostics snapshot): how many, and when the last one was.
 let errorPageReloadCount = 0, lastErrorPageReloadAt = 0, errorPageReloadsLoaded = null;
-// The last reload skipped, and why, for the app's log; a new key reports once more.
-let errorPageSkip = null, errorPageSkipKey = '';
+// There are no new recorder-recovery skips after that feature was retired.
+const errorPageSkip = null;
 /** True once the saved backoff is read. A failed read is retried by the next call, never taken for none. */
 function loadErrorPageReloads() {
   errorPageReloadsLoaded ??= chrome.storage.session.get(ERROR_PAGE_RELOADS_KEY).then(stored => {
@@ -6679,191 +6538,17 @@ function loadErrorPageReloads() {
   }).then(() => true, () => { errorPageReloadsLoaded = null; return false; });
   return errorPageReloadsLoaded;
 }
-function noteErrorPageSkip(id, reason, nextAt = 0) {
-  const key = `${id}:${reason}:${nextAt}`;
-  if (key === errorPageSkipKey) return;
-  errorPageSkipKey = key;
-  errorPageSkip = { reason, at: Date.now(), ...(nextAt ? { nextAt } : {}) };
-  void publishCompanionDiagnostics(true);
-}
-function saveErrorPageReloads() {
-  return chrome.storage.session.set({ [ERROR_PAGE_RELOADS_KEY]: { tabs: [...errorPageReloads], count: errorPageReloadCount, lastAt: lastErrorPageReloadAt } })
-    .catch(() => undefined);
-}
-async function forgetErrorPage(id) {
-  if (!await loadErrorPageReloads()) return;
-  if (errorPageReloads.delete(id)) await saveErrorPageReloads();
-}
-async function reloadErrorPage(id) {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return noteErrorPageSkip(id, 'offline');
-  // Unread is not "never reloaded": reloading now could skip the backoff, and saving would overwrite it.
-  if (!await loadErrorPageReloads()) return noteErrorPageSkip(id, 'unreadable');
-  const now = Date.now(), prior = errorPageReloads.get(id);
-  if (prior && now < prior.nextAt) return noteErrorPageSkip(id, 'backoff', prior.nextAt);
-  const tries = (prior?.tries ?? 0) + 1;
-  errorPageReloads.delete(id);
-  errorPageReloads.set(id, { tries, nextAt: now + Math.min(15 * 60_000, 60_000 * 2 ** (tries - 1)) });
-  if (errorPageReloads.size > 64) errorPageReloads.delete(errorPageReloads.keys().next().value);
-  try {
-    await chrome.tabs.reload(id);
-    errorPageReloadCount += 1; lastErrorPageReloadAt = now;
-    await saveErrorPageReloads();
-    void publishCompanionDiagnostics(true);
-  } catch { await saveErrorPageReloads(); /* The tab went away; nothing to reload. */ }
-}
 
-let veniceChatgptWarningShown = false;
+
 /** The manifest owns provider support, including autonomous startup and recovery work. */
 function chatgptBridgeEnabled() {
   const matches = (chrome.runtime.getManifest().content_scripts ?? []).flatMap(entry => entry.matches);
   return !matches.includes('https://venice.ai/*') || matches.some(url => CHATGPT_TAB_URLS.includes(url));
 }
-function blockVeniceChatgptInjection() {
-  if (chatgptBridgeEnabled()) return false;
-  if (!veniceChatgptWarningShown) {
-    veniceChatgptWarningShown = true;
-    void globalThis.CLF_I18N.ready.then(() => {
-      const warning = globalThis.CLF_I18N.t('venice_chatgpt_migration_warning');
-      console.warn(warning);
-      return Promise.all([
-        chrome.action.setBadgeText({ text: '!' }),
-        chrome.action.setTitle({ title: warning })
-      ]);
-    }).catch(error => console.warn(error));
-  }
-  return true;
-}
 
-async function restoreChatgptTab(id, current = () => true, documentId = null) {
-  if (!current()) return false;
-  if (blockVeniceChatgptInjection()) return false;
-  const target = { tabId: id, ...(documentId ? { documentIds: [documentId] } : {}) };
-  try {
-    // A failed helper round-trip requests the matching pair even if its recorder
-    // still pings. The recorder's own version guard retains a healthy equal peer.
-    const live = documentId ? null : await tabReply(id, { type: 'clf-recorder-ping' });
-    if (!current()) return false;
-    if (live && live.ok === true && live.recorderVersion === PAGE_RECORDER_VERSION) {
-      // Healthy content.js does not prove the independently running MAIN-world helper is
-      // still present. Request-id ownership depends on fiber.js, and re-executing it is
-      // idempotent because the helper keeps one listener per protocol version.
-      try {
-        await chrome.scripting.executeScript({ target, world: 'MAIN', files: ['usage.js', 'fiber.js'] });
-      } catch {
-        // The tab can navigate between the ping and repair. Static injection covers it.
-      }
-      await forgetErrorPage(id);
-      return true;
-    }
-  } catch {
-    // No receiver is the expected signature of an already-open tab whose isolated world
-    // was invalidated by an extension reload. Fall through to deterministic recovery.
-  }
-  try {
-    if (!current()) return false;
-    // Rebuild localization before the isolated-world DOM adapter and recorder that consume it.
-    // Static manifest injection has the same ordering. Keeping recovery identical matters after
-    // an extension reload, when the old isolated world (including its i18n helper) is invalidated.
-    await chrome.scripting.executeScript({ target, files: ['i18n.js'] });
-    if (!current()) return false;
-    // Rebuild the isolated-world DOM adapter before the recorder that consumes it.
-    await chrome.scripting.executeScript({ target, files: ['chatgpt-dom.js'] });
-    if (!current()) return false;
-    // The app's colors for the CoS parts of the page, before content.js, as the manifest loads them
-    // (CodeRabbit on #2038): a restored tab otherwise keeps the defaults until it reloads.
-    await chrome.scripting.executeScript({ target, files: ['app-palette.js'] });
-    if (!current()) return false;
-    // Keep the React/Fiber reader in ChatGPT's own world, exactly like the static manifest
-    // declaration. An older helper may still answer too; the nonce/version gate in
-    // content.js makes those replies harmless, and a future version bump rejects them.
-    await chrome.scripting.executeScript({ target, world: 'MAIN', files: ['usage.js', 'fiber.js'] });
-    if (!current()) return false;
-    await chrome.scripting.executeScript({ target, files: ['content.js'] });
-    if (!current()) return false;
-    await chrome.scripting.insertCSS({ target, files: ['overlay.css'] });
-    await forgetErrorPage(id);
-    // Successful injection means this exact tab is recovering. Its document registration will
-    // re-run revival routing; opening a second tab during that handoff recreates the race.
-    return current();
-  } catch (error) {
-    if (/showing error page/i.test(String(error?.message ?? ''))) await reloadErrorPage(id);
-    // Injection failure does not transfer ownership to a replacement tab.
-    return false;
-  }
-}
-
-// The existing maintenance owner repairs missing observers without reloading or opening pages.
-const RECORDER_CHECK_EVERY_MS = 60_000;
-let lastRecorderCheckAt = 0;
-let recorderCheckRunning = false;
-async function restoreSilentRecorders(tabs, intent) {
-  if (recorderCheckRunning || Date.now() - lastRecorderCheckAt < RECORDER_CHECK_EVERY_MS) return;
-  lastRecorderCheckAt = Date.now();
-  recorderCheckRunning = true;
-  const current = () => intent === connectionEpoch && Boolean(token) && !disconnected;
-  try {
-    for (const tab of tabs.slice(0, 64)) {
-      if (!current()) return;
-      if (!Number.isInteger(tab?.id) || tab.pendingUrl || tab.status === 'loading' || tab.discarded || tab.frozen) continue;
-      const latest = await chrome.tabs.get(tab.id).catch(() => null);
-      if (!current()) return;
-      if (!latest || latest.url !== tab.url || !isChatGptUrl(latest.url) || latest.pendingUrl ||
-          latest.status === 'loading' || latest.discarded || latest.frozen) continue;
-      // A healthy isolated recorder cannot prove that the separate MAIN helper survived.
-      await restoreChatgptTab(tab.id, current);
-    }
-  } finally { recorderCheckRunning = false; }
-}
-
-/**
- * Brings the MAIN-world usage observer of an already-open tab up to the updated code.
- *
- * Re-injection replaces content.js and fiber.js, but usage.js keeps its running instance at the
- * same protocol version — on 2026-09-26 open tabs went on reading request ids with the code from
- * before the update that fixed that reader. usage.js now swaps itself when asked. Disposal
- * cancels the reader of a response in flight, so ask only while the page says it is not
- * streaming; a busy or silent page is asked again later, bounded, instead of being reloaded.
- */
-const USAGE_REPLACE_RETRY_MS = 20_000;
-const USAGE_REPLACE_ATTEMPTS = 90;
-async function replaceUsageObserver(tabId, attempt = 0) {
-  if (blockVeniceChatgptInjection()) return false;
-  const later = () => {
-    if (attempt + 1 < USAGE_REPLACE_ATTEMPTS) setTimeout(() => { void replaceUsageObserver(tabId, attempt + 1); }, USAGE_REPLACE_RETRY_MS);
-    return false;
-  };
-  let status = null;
-  try { status = await tabReply(tabId, { type: 'clf-page-status' }); } catch { status = null; }
-  if (status?.ok !== true || status.streaming !== false) return later();
-  try {
-    await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: () => { window.__cosUsageReplace = true; } });
-    await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', files: ['usage.js'] });
-    return true;
-  } catch {
-    // A tab that closed or navigated gets a fresh usage.js from its own document start.
-    return false;
-  }
-}
-
-async function restoreOpenChatgptTabs() {
-  if (!chatgptBridgeEnabled()) return;
-  let tabs = [];
-  try {
-    tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
-  } catch {
-    return;
-  }
-  for (const tab of tabs) {
-    const id = tab && typeof tab.id === 'number' ? tab.id : null;
-    if (id === null) continue;
-    await restoreChatgptTab(id);
-    void replaceUsageObserver(id);
-  }
-}
 
 chrome.runtime.onInstalled.addListener(() => {
   if (!chatgptBridgeEnabled()) return;
-  void restoreOpenChatgptTabs().then(() => recoverDeferredRevivals()).catch(() => undefined);
   void load()
     .then(() => ensurePaired())
     .catch(() => undefined)
@@ -6881,7 +6566,6 @@ if (chrome.runtime.onStartup && typeof chrome.runtime.onStartup.addListener === 
       .then(() => drainCommandAcks())
       .then(() => drain())
       .then(() => drainCloses())
-      .then(() => recoverDeferredRevivals())
       // The browser just came back; the app may have been waiting the whole time it was gone.
       .then(() => maintain())
       .catch(() => undefined)
@@ -7082,11 +6766,6 @@ if (chatgptBridgeEnabled() && !globalThis.__cosBrowserWorker) {
   });
 }
 
-// `chrome://extensions` Reload does not provide a dependable install/update event across
-// development/reload paths. The service worker itself *must* start, though. Ping first, so
-// ordinary worker wake-ups are one cheap message per ChatGPT tab and inject nothing; only a
-// dead or stale recorder pays the scripting cost.
-if (chatgptBridgeEnabled()) void restoreOpenChatgptTabs().then(() => recoverDeferredRevivals()).catch(() => undefined);
 /**
  * Tells the app this browser has the extension, and whether ChatGPT is signed in here, without
  * asking for work. Setup waits for exactly this, and a browser that was just set up has no chat

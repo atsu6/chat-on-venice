@@ -1,9 +1,6 @@
-/** Synthetic versions of @ehkogh/#318 and @redzrush101's public shell shapes.
- * The page helper, isolated recorder, request registry and HTTP MCP handlers are
- * production code. Chrome transport and the native bootstrap receipt are fixtures. */
+/** Synthetic transport evidence exercises the real recorder, request registry and HTTP MCP
+ * handlers. The retired ChatGPT page/Fiber extractor is no longer part of this boundary. */
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { JSDOM } from 'jsdom';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { makeTempDir, removeTempDir } from './helpers.js';
 
@@ -26,9 +23,7 @@ const { recordRequestEvidence, recordChatObservations, noteChatOrigin, resetReco
 const broker = await import('../src/main/agents.js');
 const { startMcpServer } = await import('../src/main/mcp/server.js');
 const { inFlightMcpRequests } = await import('../src/main/mcp/call-context.js');
-const scripts = ['fiber', 'chatgpt-dom', 'content'].map(name => readFileSync(new URL(`../extension/${name}.js`, import.meta.url), 'utf8'));
 let directory: string, endpoint: Awaited<ReturnType<typeof startMcpServer>>;
-const pages = new Set<JSDOM>();
 
 beforeAll(async () => {
   directory = await makeTempDir('clf-shell-agent-wire-');
@@ -40,7 +35,6 @@ beforeAll(async () => {
     caps: config.capabilities, readOnly: false, agentTools: true, sessionTools: true }));
 });
 afterAll(async () => {
-  for (const page of pages) { (page.window as any).__CLF_CONTENT_RECORDER__?.stop(); page.window.close(); }
   await endpoint?.stop(); await flushRecorder(); await flushSessions(); await flushDurable();
   broker.resetAgentsForTests(); resetRecorderForTests(); resetCorrelationRegistryForTests();
   resetSessionStoreForTests(); resetDurableForTests(); await removeTempDir(directory);
@@ -62,103 +56,27 @@ async function agents(requestId: string, args: object) {
   return result;
 }
 
-async function publishPage(conversationId: string, requestId: string, shape: 'live' | 'paired' | 'code' | 'buffered') {
-  const user = randomUUID(), turn = randomUUID(), invocation = randomUUID(), resultId = randomUUID();
-  const page = new JSDOM(`<main data-app-shell-main-surface><div data-thread-find-target="conversation">
-    <div data-turn-key="${user}"><div data-content-search-turn-key="${turn}">
-    <div data-content-search-unit-key="${turn}:0:user"><div data-user-message-bubble><div class="whitespace-pre-wrap">Diagnostic task</div></div></div>
-    <span data-chatgpt-agent-turn-start></span></div></div></div>
-    <form data-chatgpt-composer><div data-composer-body><div contenteditable="true" role="textbox" data-composer-markdown></div></div></form>
-    </main>`, { url: `https://chatgpt.com/c/${conversationId}`, runScripts: 'outside-only', pretendToBeVisual: true });
-  pages.add(page);
-  const win = page.window as any, doc = win.document;
-  const paired = shape === 'paired';
-  const step = shape === 'code' ? { type: 'dynamic-tool-call', callId: invocation, tool: 'exec', completed: false }
-    : { type: 'mcp-tool-call', callId: invocation, completed: paired,
-      invocation: { server: 'Chat_On_Steroids_Core', tool: 'agents' },
-      ...(paired ? { widgetStateSource: { messageId: resultId } } : {}) };
-  const entry = { id: turn, conversationId, turn: { status: 'in_progress',
-    messageIds: [user, paired || shape === 'code' ? resultId : invocation], items: [
-      { type: 'user-message', messageId: user, serverMessageId: user, message: 'Diagnostic task' },
-      { type: 'chatgpt-reasoning-group', items: [step] }
-    ] } };
-  const path = '/Chat On Steroids Core/link_fixture/agents';
-  const mapping = {
-    [user]: { id: user, parent: null, message: { id: user, author: { role: 'user' } } },
-    [invocation]: { id: invocation, parent: user, message: { id: invocation, author: { role: 'assistant' },
-      recipient: shape === 'code' ? 'functions.exec' : 'api_tool.call_tool', metadata: { request_id: requestId },
-      content: { content_type: 'code', text: JSON.stringify({ path, args: { secret: 'PRIVATE_FIXTURE_ARGUMENT' } }) } } },
-    [resultId]: { id: resultId, parent: invocation, message: { id: resultId, author: { role: 'tool' }, metadata: {
-      invoked_resource: { app_name: 'Chat On Steroids Core', resource_uri: path } } } }
-  };
-  const queries = paired ? [{ queryKey: ['chatgpt-conversation', conversationId], state: { data: { mapping } } }] : [];
-  const top = { memoizedProps: { client: { getQueryCache: () => ({ getAll: () => queries }) } }, return: null };
-  const owner = { memoizedProps: { conversationId }, return: top, updateQueue: { memoCache: { data: [[{
-    renderedConversation: { mapping, current_node: resultId }, renderedTurns: [{ id: turn, turn: entry.turn }]
-  }]] } } };
-  doc.querySelector('[data-turn-key]').__reactFiber$fixture = { memoizedProps: { entry }, return: paired ? top : owner };
-  if (shape === 'buffered') {
-    const node = doc.querySelector('[data-turn-key]');
-    const previousEntry = structuredClone(entry), previousMapping = structuredClone(mapping);
-    const previousMetadata = previousMapping[invocation]?.message.metadata;
-    if (!previousMetadata || !('request_id' in previousMetadata)) throw new Error('Fixture invocation metadata is missing');
-    previousMetadata.request_id = `wfr_${randomUUID()}`;
-    const state: any = { current: null };
-    const roots: any[] = [0, 1].map(() => ({ tag: 3, return: null, stateNode: state }));
-    const owners: any[] = [previousEntry, entry].map((value, index) => ({ tag: 0,
-      return: roots[index], memoizedProps: { conversationId },
-      updateQueue: { memoCache: { data: [[{ renderedConversation: { mapping: index ? mapping : previousMapping, current_node: resultId },
-        renderedTurns: [{ id: turn, turn: value.turn }] }]] } } }));
-    const rows: any[] = [previousEntry, entry].map((value, index) => ({ tag: 0, return: owners[index], memoizedProps: { entry: value } }));
-    const hosts: any[] = rows.map(parent => ({ tag: 5, return: parent, stateNode: node, memoizedProps: {} }));
-    for (const pair of [roots, owners, rows, hosts]) { pair[0].alternate = pair[1]; pair[1].alternate = pair[0]; }
-    for (const index of [0, 1]) { roots[index].child = owners[index]; owners[index].child = rows[index]; rows[index].child = hosts[index]; }
-    state.current = roots[1]; node.__reactFiber$fixture = hosts[0];
-  }
-  win.postMessage = (data: unknown) => queueMicrotask(() => win.dispatchEvent(new win.MessageEvent('message', { data, source: win, origin: win.location.origin })));
-  win.setInterval = () => 0;
-  let hook: any;
-  const emitted: any[] = [];
-  win.CLF_TEST_HOOK = (value: any) => { hook = value; };
-  win.chrome = { runtime: { id: 'shell-agent-fixture', onMessage: { addListener() {}, removeListener() {} },
-    async sendMessage(message: any) {
-      emitted.push(message);
-      if (message.type === 'status') return { connected: true, paired: true, pending: 0 };
-      if (message.type === 'correlate') {
-        expect(message.conversationId).toBe(conversationId);
-        const sessionId = await recordRequestEvidence(conversationId, [{ kind: 'tool_evidence', time: Date.now(), calls: message.calls }]);
-        return { ok: true, data: { conversationId, sessionId,
-          confirmed: message.calls.filter((c: any) => requestCorrelation(c.requestId)?.conversationId === conversationId).map((c: any) => c.requestId) } };
-      }
-      if (message.type === 'events') {
-        expect(message.conversationId).toBe(conversationId);
-        await recordChatObservations(conversationId, message.entries.map((entry: any) => entry.event));
-      }
-      if (message.type === 'activity') return { ok: true, data: { entries: [], stream: [], pendingTools: 0 } };
-      return { ok: true, pending: 0, durable: true };
-    }
-  }, storage: { onChanged: { addListener() {}, removeListener() {} } } };
-  for (const script of scripts) win.eval(script);
-  // Windows CI under full-suite load can need more than waitFor's default second for this chain.
-  await vi.waitFor(() => expect(hook).toBeTruthy(), { timeout: 10_000 });
-  await hook.pullActivity(); await hook.refreshFiber(); await hook.flush();
+async function publishEvidence(conversationId: string, requestId: string) {
+  const evidence = { kind: 'tool_evidence' as const, time: Date.now(), calls: [
+    { messageId: randomUUID(), requestId, tool: 'agents', order: 0, answered: true }
+  ] };
+  await recordRequestEvidence(conversationId, [evidence]);
+  await recordChatObservations(conversationId, [evidence]);
   await vi.waitFor(() => expect(requestCorrelation(requestId)?.conversationId).toBe(conversationId), { timeout: 10_000 });
-  expect(JSON.stringify(emitted)).not.toContain('PRIVATE_FIXTURE_ARGUMENT');
   await broker.reconcileAgentRequestOwners();
-  win.__CLF_CONTENT_RECORDER__.stop(); page.window.close(); pages.delete(page);
 }
 
 async function callWhileIdentityCommits(conversationId: string, requestId: string, args: object) {
   await vi.waitFor(() => expect(inFlightMcpRequests()).toBe(0));
   const reply = agents(requestId, args);
   await vi.waitFor(() => expect(inFlightMcpRequests()).toBeGreaterThan(0));
-  // The handler is already waiting. Only the committed page model can identify
-  // this fresh request; the DOM pointer still holds the preceding React branch.
-  await publishPage(conversationId, requestId, 'buffered');
+  // The HTTP handler is already waiting; committed transport evidence supplies
+  // the exact fresh request identity through the real recorder.
+  await publishEvidence(conversationId, requestId);
   return reply;
 }
 
-it('delivers live messages, consumes their receipts, then wakes and reports from the same shell worker', async () => {
+it('delivers live messages, consumes their receipts, then wakes and reports from the same worker', async () => {
   const prime = randomUUID(), worker = randomUUID();
   let primeRequest = `wfr_${randomUUID()}`, workerRequest = `wfr_${randomUUID()}`;
   const spawned = await agents(primeRequest, { action: 'spawn', workers: [{ task: 'Read-only transport diagnostic' }] });
@@ -166,8 +84,8 @@ it('delivers live messages, consumes their receipts, then wakes and reports from
   // The bridge's exact native bootstrap receipt is the boundary simulated here.
   expect(broker.bindConversation('worker-1', worker, run)).toBe(true);
   await noteChatOrigin(worker, { kind: 'worker', agentId: 'worker-1', fromSessionId: null, task: 'Read-only transport diagnostic' });
-  await publishPage(worker, workerRequest, 'live');
-  await publishPage(prime, primeRequest, 'paired');
+  await publishEvidence(worker, workerRequest);
+  await publishEvidence(prime, primeRequest);
   const parent = await findSessionByConversation(prime, { requireUnique: true });
   const child = await findSessionByConversation(worker, { requireUnique: true });
   expect((await getSession(child!.id))?.origin?.fromSessionId).toBe(parent!.id);
@@ -193,7 +111,7 @@ it('delivers live messages, consumes their receipts, then wakes and reports from
   const revivedRun = wake.structuredContent.run_id;
   expect(wake.structuredContent.waking).toEqual(['worker-1']);
   const workerAfterWake = `wfr_${randomUUID()}`;
-  await publishPage(worker, workerAfterWake, 'code');
+  await publishEvidence(worker, workerAfterWake);
   const woke = await agents(workerAfterWake, { action: 'status' });
   expect(woke.structuredContent.self).toBe('worker-1');
   expect(textOf(woke)).toContain('FORWARD_AFTER_WAKE_OK');

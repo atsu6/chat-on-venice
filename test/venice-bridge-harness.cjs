@@ -14,7 +14,7 @@ const section = (start, end) => {
 };
 // This fragment also checks the retained ChatGPT-capable dispatcher. The full-worker
 // Venice-only lifecycle is covered separately with the shipped manifest.
-const workerSource = section('function chatgptBridgeEnabled()', 'function blockVeniceChatgptInjection()') +
+const workerSource = section('function chatgptBridgeEnabled()', 'chrome.runtime.onInstalled.addListener') +
   section('// Venice work-tab bridge.', '/**\n * Best current conversation identity') +
   section('function serializeTab(tab, operation)', '\n/** Best-effort telemetry');
 const keyFor = id => `cosVeniceWorkTab:${id}`;

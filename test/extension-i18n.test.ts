@@ -107,45 +107,18 @@ describe('extension localization catalogs', () => {
     }
   });
 
-  it('words every counted message in each language\'s own plural forms, and keeps no form a language does not have', async () => {
-    const sources = await Promise.all(['venice-popup.js', 'content.js'].map(file => readFile(path.join(extension, file), 'utf8')));
-    const counted = [...new Set(sources.flatMap(pluralCodeKeys))].sort();
-    // The popup-only counters were retired; retain an exact inventory of every content counter.
-    expect(counted).toEqual(['content_goal_retrying', 'content_tokens_from', 'content_tool_calls_count', 'content_tool_more_changed_files', 'content_tool_preview_truncated', 'content_waiting_local_tools', 'content_workers_failed', 'content_workers_finished', 'content_workers_running', 'content_workers_still_running']);
-    for (const locale of expectedLocales) {
-      const messages = await catalog(locale);
-      const forms = new Intl.PluralRules(locale.replace('_', '-')).resolvedOptions().pluralCategories.filter(form => form !== 'other');
-      expect(Object.keys(messages).filter(key => PLURAL_FORM.test(key)).sort(), locale)
-        .toEqual(counted.flatMap(key => forms.map(form => `${key}__${form}`)).sort());
-    }
-  });
-
-  it('covers every literal popup/content t() key in each required ja/en locale', async () => {
-    const [popupHtml, popup, content, english] = await Promise.all([
+  it('covers every literal Venice popup t() key in each required ja/en locale', async () => {
+    const [popupHtml, popup, english] = await Promise.all([
       readFile(path.join(extension, 'venice-popup.html'), 'utf8'),
       readFile(path.join(extension, 'venice-popup.js'), 'utf8'),
-      readFile(path.join(extension, 'content.js'), 'utf8'),
       catalog('en')
     ]);
-    const used = [...new Set([...markupKeys(popupHtml), ...codeKeys(popup), ...codeKeys(content)])].sort();
+    const used = [...new Set([...markupKeys(popupHtml), ...codeKeys(popup)])].sort();
     expect(used.length).toBeGreaterThan(0);
     for (const key of used) expect(english[key], `missing English extension message ${key}`).toBeDefined();
   });
 
   // #1086: two different failures shared one key, so the page that never got a message box reported
   // "after model selection" in every language. A key names one text, and English says what the code says.
-  it('gives every content t() key one English text, the one its call site falls back to', async () => {
-    const content = await readFile(path.join(extension, 'content.js'), 'utf8');
-    const english = await catalog('en');
-    const fallbacks = new Map<string, Set<string>>();
-    for (const match of content.matchAll(/\bt\(\s*'([a-z0-9_]+)'\s*,\s*'((?:[^'\\]|\\.)*)'/g)) {
-      const text = match[2]!.replace(/\\'/g, "'");
-      fallbacks.set(match[1]!, (fallbacks.get(match[1]!) ?? new Set()).add(text));
-    }
-    expect(fallbacks.size).toBeGreaterThan(10);
-    for (const [key, texts] of fallbacks) {
-      expect([...texts], `${key} is used for different texts`).toHaveLength(1);
-      expect((english[key] as { message: string }).message, `${key}: English differs from its fallback`).toBe([...texts][0]);
-    }
-  });
+
 });

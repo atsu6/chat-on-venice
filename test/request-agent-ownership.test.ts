@@ -20,9 +20,7 @@ const broker = await import('../src/main/agents.js');
 const { resetRequestPlansForTests } = await import('../src/main/session/request-plans.js');
 const { openContinuationNow, resetContinuationsForTests } = await import('../src/main/session/continuation.js');
 // Keep cold module loading in file setup rather than charging it to the recorder round-trip's
-// 30-second assertion budget. The timed case below still uses the real DOM, recorder and broker.
-const { JSDOM } = await import('jsdom');
-const { readFileSync } = await import('node:fs');
+// 30-second assertion budget. The timed case below still uses the real recorder and broker.
 const { recordRequestEvidence, noteChatOrigin, resetRecorderForTests } = await import('../src/main/session/recorder.js');
 const { findSessionByConversation, getSession } = await import('../src/main/session/store.js');
 const { dispatch, ok } = await import('../src/main/mcp/kernel.js');
@@ -377,50 +375,17 @@ it('keeps late proof inside the handoff when the durable session moved before br
   expect(broker.agentFamiliesForCaller({ conversationId: 'fleet-commit-gap-b' })).toHaveLength(2);
 });
 
-it('joins dump-shaped paired tool sources through the real recorder into worker membership and the prime inbox', async () => {
-  const script = readFileSync(new URL('../extension/fiber.js', import.meta.url), 'utf8');
+it('joins synthetic transport evidence through the real recorder into worker membership and the prime inbox', async () => {
   const prime = 'a1111111-1111-4111-8111-111111111111';
   const worker = 'b2222222-2222-4222-8222-222222222222';
   const primeRequest = 'wfr_native_shell_prime', workerRequest = 'wfr_native_shell_worker';
   resetRecorderForTests();
   async function publish(conversationId: string, requestId: string) {
-    const user = 'native-user', call = 'native-call', result = 'native-result', final = 'native-final', turn = 'native-turn';
-    const page = new JSDOM(`<main data-app-shell-main-surface><div data-thread-find-target="conversation">
-      <div data-turn-key="${user}"><div data-content-search-turn-key="${turn}">
-      <div data-content-search-unit-key="${turn}:0:user"><div data-user-message-bubble>Test</div></div>
-      <span data-chatgpt-agent-turn-start></span>
-      <div data-content-search-unit-key="${turn}:2:assistant"><div data-markdown-text-style="assistant-message">Done</div></div>
-      </div></div></div></main>`, { url: `https://chatgpt.com/c/${conversationId}`, runScripts: 'outside-only' });
-    try {
-      const path = '/Chat On Steroids Core/link_fixture/agents';
-      const entry = { id: turn, conversationId, turn: { status: 'complete', messageIds: [user, result, final], items: [
-        { type: 'user-message', messageId: user, message: 'Test' },
-        { type: 'chatgpt-reasoning-group', items: [{ type: 'mcp-tool-call', callId: call, completed: true,
-          invocation: { server: 'Chat On Steroids Core', tool: 'agents', arguments: { secret: 'PRIVATE_ARGUMENT' } },
-          widgetStateSource: { messageId: result } }] },
-        { type: 'assistant-message', messageId: final, content: 'Done', phase: 'final_answer', completed: true }
-      ] } };
-      const mapping = {
-        [call]: { id: call, message: { id: call, author: { role: 'assistant' }, recipient: 'api_tool.call_tool',
-          content: { content_type: 'code', text: JSON.stringify({ path, args: { secret: 'PRIVATE_ARGUMENT' } }) }, metadata: { request_id: requestId } } },
-        [result]: { id: result, message: { id: result, author: { role: 'tool' }, metadata: {
-          invoked_resource: { app_name: 'Chat On Steroids Core', resource_uri: path } } } }
-      };
-      const top = { memoizedProps: { client: { getQueryCache: () => ({ getAll: () => [
-        { queryKey: ['chatgpt-conversation', conversationId], state: { data: { mapping } } }
-      ] }) } }, return: null };
-      (page.window.document.querySelector('[data-turn-key]') as any).__reactFiber$fixture = { memoizedProps: { entry }, return: top };
-      let evidence: any;
-      page.window.postMessage = (data: any) => { if (data.source === 'clf-fiber-reply') evidence = data; };
-      page.window.eval(script);
-      page.window.dispatchEvent(new page.window.MessageEvent('message', { source: page.window as any,
-        data: { source: 'clf-fiber-ask', nonce: 'native-source-join' } }));
-      expect(evidence.turns[0].calls[0]).toMatchObject({ messageId: call, requestId, tool: 'agents', answered: true });
-      expect(JSON.stringify(evidence)).not.toContain('PRIVATE_ARGUMENT');
-      await recordRequestEvidence(conversationId, [{ kind: 'tool_evidence', time: Date.now(), calls: evidence.turns[0].calls }]);
-      await broker.reconcileAgentRequestOwners();
-    } finally { page.window.close(); }
+    const calls = [{ messageId: 'native-call', requestId, tool: 'agents', answered: true, order: 0 }];
+    await recordRequestEvidence(conversationId, [{ kind: 'tool_evidence', time: Date.now(), calls }]);
+    await broker.reconcileAgentRequestOwners();
   }
+
   try {
     const fleet = broker.spawn({ caller: { requestId: primeRequest }, workers: [{ task: 'Read-only diagnostic' }] });
     broker.bindConversation('worker-1', worker, fleet.runId);

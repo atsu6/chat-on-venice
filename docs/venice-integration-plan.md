@@ -885,6 +885,11 @@ Veniceのgrantライフサイクル・作業タブDOM・kernel・履歴・通知
 埋込みブラウザーのactionも読込済みmanifestのdefault_popupに従い、自拡張内のページだけを開く。
 同意・API・履歴形式は変更しない。廃止専用テストの一覧と共有検査の継続先は`venice-popup-retirement.md`。
 
+続いてcontent / fiber / ChatGPT DOMを物理削除し、backgroundの旧reader再注入・修復・usage差し替え・ブラウザーrevival復旧も削除した。
+Veniceのmanifest、status・run権限・tool API、汎用browser-controlは変更しない。共有palette / stylesheetは残す。
+旧ChatGPT対応manifestへ変更するだけでページ機能を復元できる契約は終了する。共通main側ライブラリの既存契約とは区別する。
+混在テストは旧DOM抽出／クリックだけを外し、実recorder・承認・plugin台帳の検査を残す。詳細は`venice-page-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。

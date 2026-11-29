@@ -194,8 +194,37 @@ Chromium ZIPとFirefox stageでも同じファイル集合を検査した。こ�
 通常版PID25120・8765と開発版PID89081・8766は両paired=true、active grant=0を確認し、起動・停止・再起動はしていない。
 実Venice送信、push、PR操作は0。開発拡張への反映は前節の再読み込み手順による。
 
+## 第四段階: content / fiber / ChatGPT DOMを物理削除する
+
+旧`content.js` / `fiber.js` / `chatgpt-dom.js`を削除した。
+backgroundの再注入・reader修復・usage差し替え・ブラウザーrevival復旧と専用backoff writerも、呼出し元ごと削除する。
+Venice manifest / transport / grant / tool API、汎用browser-controlは変更しない。
+共有`app-palette.js` / `overlay.css`とその検査は、ユーザーとの追加確認どおり残した。
+
+旧reader専用13テストファイルと、旧DOM表示・修復だけのケースを廃止した。
+混在する承認・共有prompt / marker・recorder / broker・plugin台帳・HTTP MCPは実所有者の検査を残す。
+Coreの接尾辞assertは既存の共有命名ケースへ移した。旧ページの抽出／クリックを検証するE2Eとは区別する。
+廃止範囲・全ケース収支と継続先は`venice-page-retirement.md`が正本。
+
+### 第四段階の再実行
+
+前節と同じNode / 独立worktree条件で実行する。
+
+```sh
+npm test -- test/shell-agent-roundtrip.test.ts test/desktop-input-maintenance.test.ts test/extension.test.ts test/agents.test.ts test/venice-provider-lifecycle.test.ts test/venice-chatgpt-isolation.test.ts
+npm run verify
+npm run build
+node test/venice-popup.visual.cjs
+npm run extension:firefox:stage
+```
+
+macOS arm64パッケージ、Chromium ZIP、Firefox stageで旧3readerと先に削除した旧popup2ファイルが入らないことを確認した。
+実materializerの合成旧版更新でも5ファイルが消え、安定パス・ディレクトリinodeと共有依存が維持される。
+UIは従来の配色・ferro・文言を維持し、ja/dark・en/lightの実Chrome描画を確認した。
+個人用Chromeの拡張再読み込みや実Venice追加送信は行っていない。最終全体結果はfindingsへ記録する。
+
 ## 次のまとまり
 
-旧popupの削除に続き、content / fiber / ChatGPT DOMと旧background復旧系を、必要な共通部を残して参照所有者と一緒に整理する。
+旧popupとcontent / fiber / ChatGPT DOMは削除済み。次は休止中の旧background dispatcher・durable互換と、旧専用契約・翻訳を整理する。
 保存だけ残す旧ChatGPT向け指示設定も、その実行所有者と一緒に整理する。
 Desktop AX / visionへの拡張より先に行う。追加の実Venice送信、push・PRはこの作業に含めない。

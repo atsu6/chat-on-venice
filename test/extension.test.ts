@@ -14,14 +14,10 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 const { APP_VERSION, BRIDGE_PROTOCOL } = await import('../src/main/version.js');
 
-let domSource = '';
 let backgroundSource = '';
 
 beforeAll(async () => {
-  [domSource, backgroundSource] = await Promise.all([
-    fs.readFile(path.join(process.cwd(), 'extension', 'chatgpt-dom.js'), 'utf8'),
-    fs.readFile(path.join(process.cwd(), 'extension', 'background.js'), 'utf8')
-  ]);
+  backgroundSource = await fs.readFile(path.join(process.cwd(), 'extension', 'background.js'), 'utf8');
   backgroundSource = backgroundSource.replace(/\r\n/g, '\n');
 });
 
@@ -146,28 +142,6 @@ describe('extension release metadata', () => {
    * hand back is an allowlist, and these are the two things that must never be in it: a
    * tool's arguments, which are the user's text, and the secrets observed inside them.
    */
-  it('never sends tool arguments or secrets out of the page context', async () => {
-    const source = await fs.readFile(path.join(process.cwd(), 'extension', 'fiber.js'), 'utf8');
-    // Comments discuss the secrets by name; the code must never touch them.
-    const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    expect(code).not.toMatch(/agent_key|authorization|access_token/i);
-    // The payload is never turned into an object at all. It used to be parsed for its
-    // `path`, which meant the arguments — the user's text, and the secrets observed inside
-    // them — existed as live values in this scope, one careless line from crossing over.
-    // The path is read off the front of the string instead, so `args` is never walked.
-    expect(code).not.toMatch(/JSON\.parse/);
-    expect(code).not.toMatch(/\bargs\b/);
-    // Nor may a whole object be serialised across, which would defeat the allowlist.
-    expect(code).not.toMatch(/JSON\.stringify/);
-  });
-
-  it('does not identify the provider Plugins panel by its localized tab label', async () => {
-    const source = await fs.readFile(path.join(process.cwd(), 'extension', 'fiber.js'), 'utf8');
-    expect(source).not.toContain('-trigger-Plugins');
-    expect(source).toContain("^#settings\\/Plugins\\/plugin_");
-    expect(source).toContain("document.querySelectorAll('[role=\"tabpanel\"]')");
-    expect(source).toContain("props.connector?.id !== route[1]");
-  });
 
   /**
    * The installed popup showed "Paired · port 8765" with a green dot and, underneath it,
@@ -189,275 +163,6 @@ describe('extension release metadata', () => {
     expect(js).not.toMatch(/type: 'pair'[^}]*code/);
   });
 
-});
-
-// ---------------------------------------------------------------------- DOM
-
-const TURN_SELECTOR = 'section[data-testid^="conversation-turn"]';
-const TOOL_SELECTOR = 'span[class*="tool-message"]';
-
-class FakeNode {
-  textContent = '';
-  innerText = '';
-  className = '';
-  tagName = 'DIV';
-  children: FakeNode[] = [];
-  private attrs = new Map<string, string>();
-  private all = new Map<string, FakeNode[]>();
-  private closestMatches = new Set<string>();
-
-  constructor(attrs: Record<string, string> = {}, text = '') {
-    for (const [key, value] of Object.entries(attrs)) this.attrs.set(key, value);
-    this.textContent = text;
-    this.innerText = text;
-    this.className = attrs.class ?? '';
-  }
-
-  getAttribute(name: string): string | null {
-    return this.attrs.get(name) ?? null;
-  }
-
-  hasAttribute(name: string): boolean {
-    return this.attrs.has(name);
-  }
-
-  setAttribute(name: string, value: string): void {
-    this.attrs.set(name, value);
-  }
-
-  removeAttribute(name: string): void {
-    this.attrs.delete(name);
-  }
-
-  querySelectorAll(selector: string): FakeNode[] {
-    // @ehkogh/#318: flat classic fixtures must understand the adapter's union selectors.
-    return this.all.get(selector) ?? [...new Set(selector.split(/,\s*/).flatMap(part => this.all.get(part) ?? []))];
-  }
-
-  querySelector(selector: string): FakeNode | null {
-    return this.querySelectorAll(selector)[0] ?? null;
-  }
-
-  with(selector: string, nodes: FakeNode[]): this {
-    this.all.set(selector, nodes);
-    return this;
-  }
-
-  under(selector: string): this {
-    this.closestMatches.add(selector);
-    return this;
-  }
-
-  closest(selector: string): FakeNode | null {
-    return selector.split(/,\s*/).some(part => this.closestMatches.has(part)) ? this : null;
-  }
-
-  /** Flat fakes: a node only ever contains itself, which is all toolBlocks() asks. */
-  contains(other: FakeNode): boolean {
-    return other === this;
-  }
-}
-
-/** A tool block as the live page renders it: a short header line and nothing else. */
-function toolBlock(label = 'Called tool'): FakeNode {
-  return new FakeNode({ class: 'pointer-events-none contents' }, label);
-}
-
-interface DomApi {
-  conversationId(): string | null;
-  conversationFromPath(pathname: unknown): string | null;
-  turns(): Array<{ node: FakeNode; nodes: FakeNode[]; id: string | null; role: string | null }>;
-  messages(): Array<{ id: string; role: string; text: string; turnId: string | null }>;
-  progressLine(turn: unknown): string | null;
-  interrupted(turn: unknown): boolean;
-  markProgress(turn: unknown): number;
-  hideProgress(turn: unknown, hidden: boolean): void;
-  toolBlocks(turn: unknown): FakeNode[];
-  errors(): string[];
-}
-
-function loadDom(sections: FakeNode[], pathname = '/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'): DomApi {
-  const document = {
-    querySelectorAll: (selector: string) => (selector.split(/,\s*/).includes(TURN_SELECTOR) ? sections : []),
-    querySelector: () => null
-  };
-  const context = vm.createContext({ document, location: { pathname } });
-  vm.runInContext(domSource, context, { filename: 'chatgpt-dom.js' });
-  return (context as unknown as { CLF_DOM: DomApi }).CLF_DOM;
-}
-
-function turn(role: 'user' | 'assistant', id: string): FakeNode {
-  return new FakeNode({ 'data-testid': 'conversation-turn-1', 'data-turn': role, 'data-turn-id': id });
-}
-
-describe('ChatGPT DOM adapter', () => {
-  const CONVERSATION = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-
-  /**
-   * Project conversations are routed under the project, and everything downstream — app
-   * session, ownership registry, caller attribution — is keyed on the id this returns.
-   * A shared snapshot is deliberately not a conversation this document can own.
-   */
-  it('recognises a conversation at the site root and inside a Project, and only those', () => {
-    const dom = loadDom([]);
-    for (const accepted of [
-      `/c/${CONVERSATION}`,
-      `/c/${CONVERSATION}/`,
-      `/g/g-p-68abcdef1234/c/${CONVERSATION}`,
-      `/g/g-p-68abcdef1234/c/${CONVERSATION}/`,
-      `/g/g-abcdef/c/${CONVERSATION}`
-    ]) {
-      expect(dom.conversationFromPath(accepted), accepted).toBe(CONVERSATION);
-    }
-
-    for (const rejected of [
-      '/',
-      '/c/short',
-      `/share/c/${CONVERSATION}`,
-      `/share/${CONVERSATION}`,
-      `/gpts/c/${CONVERSATION}`,
-      `/g/g-p-one/g/g-p-two/c/${CONVERSATION}`
-    ]) {
-      expect(dom.conversationFromPath(rejected), rejected).toBeNull();
-    }
-
-    expect(dom.conversationFromPath(null)).toBeNull();
-    expect(dom.conversationFromPath(undefined)).toBeNull();
-  });
-
-  it('reads the live route through that same parser', () => {
-    expect(loadDom([], `/g/g-p-68abcdef1234/c/${CONVERSATION}`).conversationId()).toBe(CONVERSATION);
-    expect(loadDom([], `/share/c/${CONVERSATION}`).conversationId()).toBeNull();
-    expect(loadDom([], '/').conversationId()).toBeNull();
-  });
-
-  it('groups split assistant sections that share one data-turn-id before counting tool blocks', () => {
-    const user = turn('user', 'user-1');
-    const a1 = turn('assistant', 'request-1').with(TOOL_SELECTOR, [toolBlock(), toolBlock()]);
-    const a2 = turn('assistant', 'request-1').with(TOOL_SELECTOR, [toolBlock(), toolBlock(), toolBlock()]);
-    const dom = loadDom([user, a1, a2]);
-
-    const turns = dom.turns();
-    expect(turns).toHaveLength(2);
-    const assistant = turns[1]!;
-    expect(assistant.id).toBe('request-1');
-    expect(assistant.nodes).toEqual([a1, a2]);
-    expect(dom.toolBlocks(assistant)).toHaveLength(5);
-  });
-
-  /**
-   * `div.pointer-events-none.contents` is a layout shape ChatGPT also uses for containers
-   * that hold a whole answer. Counting one of those as a tool block inflates the block
-   * count of the turn, which is exactly what the relabelling has to match against.
-   */
-  it('refuses a display-contents container that holds prose rather than a tool label', () => {
-    const prose = toolBlock('a very long assistant answer').with('.markdown', [new FakeNode({}, 'answer')]);
-    const real = toolBlock();
-    const assistant = turn('assistant', 'request-3').with(TOOL_SELECTOR, [prose, real]);
-    const dom = loadDom([assistant]);
-
-    expect(dom.toolBlocks(dom.turns()[0]!)).toEqual([real]);
-  });
-
-  it('does not mistake ChatGPT transport-failure markdown for a completed assistant answer', () => {
-    const failure = new FakeNode({}, 'Message delivery timed out. Please try again. Retry');
-    const assistant = turn('assistant', 'request-failed')
-      .with('[data-message-id]', [])
-      .with('.markdown', [failure])
-      .with('[data-interrupted="true"]', []);
-    const dom = loadDom([assistant]);
-
-    expect(dom.messages()).toEqual([]);
-    // An occurrence, not a bare string: the node is what tells one showing of this banner
-    // apart from the next, and the turn is what scopes it.
-    expect(dom.errors()).toMatchObject([
-      { text: 'Message delivery timed out. Please try again. Retry', node: failure, turnId: 'request-failed' }
-    ]);
-  });
-
-  it('records assistant prose from .markdown when ChatGPT supplies no assistant data-message-id', () => {
-    const userMessage = new FakeNode(
-      { 'data-message-id': 'user-message-1', 'data-message-author-role': 'user' },
-      'do the thing'
-    );
-    const user = turn('user', 'user-1').with('[data-message-id]', [userMessage]);
-
-    const liveProgress = new FakeNode({}, 'Reading files').under('[data-interrupted]');
-    const finalA = new FakeNode({}, 'First paragraph');
-    const finalB = new FakeNode({}, 'Second paragraph');
-    const assistant = turn('assistant', 'request-2')
-      .with('[data-message-id]', [])
-      .with('.markdown', [liveProgress, finalA, finalB])
-      .with('[data-interrupted="true"]', []);
-
-    const messages = loadDom([user, assistant]).messages();
-    // toMatchObject rather than toEqual: each message also carries the section it was read
-    // from, which is what lets the content script tell a message left behind by a chat it
-    // has navigated away from apart from one belonging to the chat it is on now.
-    expect(messages).toMatchObject([
-      { id: 'user-message-1', role: 'user', text: 'do the thing', turnId: 'user-1', interrupted: false, node: user },
-      {
-        id: 'assistant:request-2',
-        role: 'assistant',
-        text: 'Second paragraph',
-        turnId: 'request-2',
-        interrupted: false,
-        node: assistant
-      }
-    ]);
-    expect(messages).toHaveLength(2);
-  });
-
-  it('marks only the observed progress containers so the overlay can make them legible', () => {
-    const firstBox = new FakeNode({ 'data-interrupted': 'true' }, 'Thinking');
-    const secondBox = new FakeNode({ 'data-interrupted': 'true' }, 'Running tests');
-    const a1 = turn('assistant', 'request-progress').with('[data-interrupted]', [firstBox]);
-    const a2 = turn('assistant', 'request-progress').with('[data-interrupted]', [secondBox]);
-    const dom = loadDom([a1, a2]);
-    const logical = dom.turns()[0]!;
-    expect(dom.markProgress(logical)).toBe(2);
-    expect(firstBox.getAttribute('data-clf-progress')).toBe('1');
-    expect(secondBox.getAttribute('data-clf-progress')).toBe('1');
-    expect(dom.markProgress(logical)).toBe(0);
-  });
-
-  it('never hides a progress container that ChatGPT has put the answer inside', () => {
-    // ChatGPT reparents the finished prose into a data-interrupted box on some turns.
-    // Hiding by the attribute alone therefore hid the answer as well, which is what left
-    // completed turns showing "Worked for 45s" over an empty gap with no way to get the
-    // text back. Commentary is replaceable; the answer is not.
-    const commentary = new FakeNode({ 'data-interrupted': 'false' }, 'Reading files');
-    const answer = new FakeNode({ 'data-interrupted': 'false' }, 'Here is the summary');
-    answer.with('.markdown', [new FakeNode({ class: 'markdown' }, 'Here is the summary')]);
-    const section = turn('assistant', 'request-answer').with('[data-interrupted], [data-clf-progress]', [commentary, answer]);
-    const dom = loadDom([section]);
-    const logical = dom.turns()[0]!;
-
-    dom.hideProgress(logical, true);
-    expect(commentary.getAttribute('data-clf-native-hidden')).toBe('1');
-    expect(answer.getAttribute('data-clf-native-hidden')).toBeNull();
-
-    dom.hideProgress(logical, false);
-    expect(commentary.getAttribute('data-clf-native-hidden')).toBeNull();
-  });
-
-  it('reads every progress container of the turn, in order, rather than only the last', () => {
-    const firstBox = new FakeNode({ 'data-interrupted': 'true' }, 'Thinking\nReading files');
-    const secondBox = new FakeNode({ 'data-interrupted': 'true' }, 'Running tool\nRunning tests');
-    const a1 = turn('assistant', 'request-3')
-      .with('[data-interrupted]', [firstBox])
-      .with('[data-interrupted="true"]', [firstBox]);
-    const a2 = turn('assistant', 'request-3')
-      .with('[data-interrupted]', [secondBox])
-      .with('[data-interrupted="true"]', [secondBox]);
-    const dom = loadDom([a1, a2]);
-    const logical = dom.turns()[0]!;
-
-    // Taking only the newest box made this value shrink whenever ChatGPT grew a new one,
-    // and a shrink reads as new text to the delta logic, which printed it all over again.
-    expect(dom.progressLine(logical)).toBe('Thinking\nReading files\nRunning tool\nRunning tests');
-    expect(dom.interrupted(logical)).toBe(true);
-  });
 });
 
 // --------------------------------------------------------------- service worker
@@ -2520,29 +2225,6 @@ describe('active agent tab discard protection', () => {
       expect(worker.tabsUpdate.mock.calls.some(([, change]) => (change as { active?: boolean }).active === true)).toBe(focused);
     });
 
-    it('opens a worker revival in the app group, inactive', async () => {
-      const revival = { id: 'cmd-wake', conversationId: CHAT };
-      const worker = loadWorker({
-        local: new FakeStorageArea({ ...paired, backgroundPlacement: 'group', deferredRevivals: [revival] }),
-        session: new FakeStorageArea({ chatBackgroundGroup: 50 }),
-        fetch: vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-          const url = new URL(input);
-          if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-          if (url.pathname === '/status') return response(200, { ok: true, recoveryMonitoring: true, repairs: [], revival, backgroundPlacement: 'group' });
-          if (url.pathname === '/commands/revivals/pending') {
-            const body = JSON.parse(String(init.body || '{}'));
-            return response(200, { pending: body.entries.map((entry: { id: string }) => entry.id) });
-          }
-          return response(404, {});
-        }),
-        tabsQuery: async () => [],
-        tabGroups: [{ ...GROUP }]
-      });
-      await vi.waitFor(() => expect(worker.tabsCreate).toHaveBeenCalledTimes(1));
-      expect(worker.tabsCreate).toHaveBeenCalledWith(expect.objectContaining({ windowId: 7, active: false }));
-      await vi.waitFor(() => expect(worker.tabsGroup).toHaveBeenCalledWith({ groupId: 50, tabIds: [99] }));
-    });
-
     it('never touches a group the user collapsed or expanded when no app page is frozen', async () => {
       const worker = groupWorker([tab(61, 50)]);
       await worker.registerTab(61);
@@ -3845,72 +3527,6 @@ describe('extension command delivery', () => {
     expect(backgroundSource).not.toContain("call('/commands'");
   });
 
-  it('re-injects the recorder into already-open ChatGPT tabs after an extension reload', async () => {
-    const local = new FakeStorageArea(paired);
-    const session = new FakeStorageArea();
-    const worker = loadWorker({ local, session });
-    worker.tabsQuery.mockResolvedValueOnce([{ id: 41 }, { id: 42 }]);
-
-    await worker.installed('update');
-
-    expect(worker.tabsQuery).toHaveBeenCalledWith({
-      url: ['https://chatgpt.com/*', 'https://chat.openai.com/*']
-    });
-    expect(worker.scriptingExecuteScript.mock.calls).toEqual([
-      [{ target: { tabId: 41 }, files: ['i18n.js'] }],
-      [{ target: { tabId: 41 }, files: ['chatgpt-dom.js'] }],
-      // The app's colors before content.js, as the manifest loads them (CodeRabbit on #2038).
-      [{ target: { tabId: 41 }, files: ['app-palette.js'] }],
-      [{ target: { tabId: 41 }, world: 'MAIN', files: ['usage.js', 'fiber.js'] }],
-      [{ target: { tabId: 41 }, files: ['content.js'] }],
-      [{ target: { tabId: 42 }, files: ['i18n.js'] }],
-      [{ target: { tabId: 42 }, files: ['chatgpt-dom.js'] }],
-      // The app's colors before content.js, as the manifest loads them (CodeRabbit on #2038).
-      [{ target: { tabId: 42 }, files: ['app-palette.js'] }],
-      [{ target: { tabId: 42 }, world: 'MAIN', files: ['usage.js', 'fiber.js'] }],
-      [{ target: { tabId: 42 }, files: ['content.js'] }]
-    ]);
-    expect(worker.scriptingInsertCSS.mock.calls).toEqual([
-      [{ target: { tabId: 41 }, files: ['overlay.css'] }],
-      [{ target: { tabId: 42 }, files: ['overlay.css'] }]
-    ]);
-  });
-
-  it.each(['healthy', 'missing', 'loading', 'discarded', 'frozen', 'navigated'] as const)(
-    'repairs missing recorders through maintenance without opening or reloading (%s)', async scenario => {
-      const chat = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-      const fetch = vi.fn(async (input: string) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/status') return response(200, { ok: true, repairs: [], commandIds: [] });
-        return response(404, {});
-      });
-      const tab = { id: 41, url: `https://chatgpt.com/c/${chat}`,
-        ...(scenario === 'loading' ? { status: 'loading' } : {}),
-        ...(scenario === 'discarded' ? { discarded: true } : {}),
-        ...(scenario === 'frozen' ? { frozen: true } : {}) };
-      const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-        tabsQuery: async () => [tab],
-        tabsGet: async () => scenario === 'navigated' ? { id: 41, url: 'https://example.com/' } : tab });
-      if (scenario === 'healthy') worker.tabsSendMessage.mockResolvedValue({ ok: true, recorderVersion: 22 });
-      // Startup restoration is a separate path; exercise the later maintenance pass.
-      await worker.installed('update');
-      worker.scriptingExecuteScript.mockClear();
-      worker.scriptingInsertCSS.mockClear();
-      await worker.fireAlarm();
-      if (scenario === 'healthy' || scenario === 'missing') {
-        await vi.waitFor(() => expect(worker.scriptingExecuteScript).toHaveBeenCalledWith({
-          target: { tabId: 41 }, world: 'MAIN', files: ['usage.js', 'fiber.js']
-        }));
-        if (scenario === 'missing') await vi.waitFor(() => expect(worker.scriptingInsertCSS).toHaveBeenCalled());
-      } else expect(worker.scriptingExecuteScript).not.toHaveBeenCalled();
-      const calls = worker.scriptingExecuteScript.mock.calls.length;
-      await worker.fireAlarm();
-      expect(worker.scriptingExecuteScript).toHaveBeenCalledTimes(calls);
-      expect(worker.tabsCreate).not.toHaveBeenCalled();
-      expect(worker.tabsReload).not.toHaveBeenCalled();
-    });
-
   it.each(['live', 'retired', 'expired', 'foreign-chat', 'unknown-policy'] as const)(
     'keeps command tab custody through conversation promotion and MV3 restoration (%s)', async scenario => {
       const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -3939,61 +3555,6 @@ describe('extension command delivery', () => {
         expect(releases()).toEqual([[71, { autoDiscardable: true }]]);
       }
     });
-
-  it('keeps a live recorder but revalidates the idempotent MAIN-world Fiber helper', async () => {
-    const local = new FakeStorageArea(paired);
-    const session = new FakeStorageArea();
-    const worker = loadWorker({ local, session });
-    worker.tabsQuery.mockResolvedValueOnce([{ id: 41 }]);
-    worker.tabsSendMessage.mockResolvedValueOnce({ ok: true, recorderVersion: 22 });
-
-    await worker.installed('update');
-
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(41, { type: 'clf-recorder-ping' }, undefined);
-    expect(worker.scriptingExecuteScript.mock.calls).toEqual([
-      [{ target: { tabId: 41 }, world: 'MAIN', files: ['usage.js', 'fiber.js'] }]
-    ]);
-    expect(worker.scriptingInsertCSS).not.toHaveBeenCalled();
-  });
-
-  it('repairs the matching recorder and helper together for the requesting document only', async () => {
-    const local = new FakeStorageArea(paired);
-    const session = new FakeStorageArea();
-    const worker = loadWorker({ local, session });
-
-    const repaired = await worker.send({ type: 'repair_fiber' }, 73);
-
-    expect(repaired).toMatchObject({ ok: true });
-    const target = { tabId: 73, documentIds: ['document-73-0'] };
-    expect(worker.scriptingExecuteScript.mock.calls).toEqual([
-      [{ target, files: ['i18n.js'] }],
-      [{ target, files: ['chatgpt-dom.js'] }],
-      [{ target, files: ['app-palette.js'] }],
-      [{ target, world: 'MAIN', files: ['usage.js', 'fiber.js'] }],
-      [{ target, files: ['content.js'] }]
-    ]);
-    expect(worker.scriptingInsertCSS).toHaveBeenCalledWith({ target, files: ['overlay.css'] });
-    expect(worker.tabsReload).not.toHaveBeenCalled();
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-
-    await worker.navigateTab(73, 'https://example.com/left');
-    expect(await worker.send({ type: 'repair_fiber' }, 73)).toMatchObject({ ok: false, error: 'tab_closed' });
-  });
-
-  it.each([1, 2, 3])('stops paired helper repair when Chrome loses the target during injection %s', async stage => {
-    const session = new FakeStorageArea();
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session });
-    let injections = 0;
-    worker.scriptingExecuteScript.mockImplementation(async () => {
-      if (++injections === stage) throw new Error('The target document no longer exists');
-      return [];
-    });
-    expect(await worker.send({ type: 'repair_fiber' }, 73)).toMatchObject({ ok: false });
-    expect(worker.scriptingExecuteScript).toHaveBeenCalledTimes(stage);
-    expect(worker.scriptingInsertCSS).not.toHaveBeenCalled();
-    expect(worker.tabsReload).not.toHaveBeenCalled();
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-  });
 
   it('has no way to ask the app for work at all', async () => {
     const local = new FakeStorageArea(paired);
@@ -4111,7 +3672,6 @@ describe('extension command delivery', () => {
 describe('extension revival delivery', () => {
   const paired = { port: 8765, token: 'paired-token' };
   const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-  const PRIME = '11111111-2222-4333-8444-555555555555';
   const revival = { id: 'cmd-wake', conversationId: CHAT };
 
   const app = (route: 'status' | 'activity' = 'status') =>
@@ -4127,89 +3687,6 @@ describe('extension revival delivery', () => {
       }
       return response(404, {});
     });
-
-  const liveRecorder = async (_tabId: number, message: Record<string, unknown>) =>
-    message.type === 'clf-recorder-ping'
-      ? { ok: true, recorderVersion: 22 }
-      : { ok: true, claimed: true };
-
-  it('scans before opening and routes to the oldest exact worker tab', async () => {
-    const local = new FakeStorageArea(paired);
-    const worker = loadWorker({
-      local,
-      session: new FakeStorageArea({ recoveryMonitoring: true }),
-      fetch: app(),
-      tabsQuery: async () => [
-        { id: 9, windowId: 7, url: `https://chatgpt.com/c/${CHAT}`, status: 'complete' },
-        { id: 4, windowId: 7, url: `https://chat.openai.com/c/${CHAT}`, status: 'complete' }
-      ],
-      tabsSendMessage: liveRecorder
-    });
-
-    await worker.fireAlarm();
-
-    await vi.waitFor(() =>
-      expect(worker.tabsSendMessage).toHaveBeenCalledWith(4, {
-        type: 'clf-run-command',
-        id: revival.id,
-        conversationId: CHAT,
-        deferredRecovery: true
-      })
-    );
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-    expect(worker.tabsRemove).not.toHaveBeenCalled();
-    expect(worker.tabsUpdate).not.toHaveBeenCalled();
-    expect(worker.windowsUpdate).not.toHaveBeenCalled();
-    expect(local.data.deferredRevivals).toMatchObject([revival]);
-  });
-
-  it('takes every wake in one reply and opens a marked tab for each chat that has none (#882)', async () => {
-    const OTHER_CHAT = 'ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-    const second = { id: 'cmd-wake-2', conversationId: OTHER_CHAT };
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/status') return response(200, { ok: true, recoveryMonitoring: true, repairs: [], revival, revivals: [revival, second] });
-      if (url.pathname === '/commands/revivals/pending') {
-        const body = JSON.parse(String(init.body || '{}'));
-        return response(200, { pending: body.entries.map((entry: { id: string }) => entry.id) });
-      }
-      return response(404, {});
-    });
-    const local = new FakeStorageArea(paired);
-    const worker = loadWorker({ local, session: new FakeStorageArea({ recoveryMonitoring: true }), fetch });
-    await worker.createTab({ id: 41, url: `https://chatgpt.com/c/${PRIME}` });
-
-    await worker.fireAlarm();
-
-    const opened = worker.tabsCreate.mock.calls.map(call => String(call[0]?.url || ''));
-    expect(opened).toHaveLength(2);
-    expect(opened.some(url => url.includes(`/c/${CHAT}`) && url.includes(`clf=${revival.id}`))).toBe(true);
-    expect(opened.some(url => url.includes(`/c/${OTHER_CHAT}`) && url.includes(`clf=${second.id}`))).toBe(true);
-    expect(local.data.deferredRevivals).toMatchObject([revival, second]);
-  });
-
-  it('opens one marked exact-chat tab only when the fresh scan finds none', async () => {
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea({ recoveryMonitoring: true }),
-      fetch: app()
-    });
-    await worker.createTab({ id: 41, url: `https://chatgpt.com/c/${PRIME}` });
-
-    await worker.fireAlarm();
-
-    expect(worker.tabsCreate).toHaveBeenCalledTimes(1);
-    const opened = String(worker.tabsCreate.mock.calls[0]?.[0]?.url || '');
-    expect(opened).toContain(`/c/${CHAT}`);
-    expect(opened).toContain(`clf=${revival.id}`);
-    expect(worker.tabsCreate.mock.calls[0]?.[0]?.active).toBe(false);
-
-    // The marker tab is visible to the next fresh scan even before redeem settles. The same
-    // pending revival can therefore never turn an alarm/activity burst into a tab spiral.
-    await worker.fireAlarm();
-    expect(worker.tabsCreate).toHaveBeenCalledTimes(1);
-  });
 
   it('does not duplicate an exact tab while its replacement document is still loading', async () => {
     const worker = loadWorker({
@@ -4260,69 +3737,6 @@ describe('extension revival delivery', () => {
     expect(worker.tabsCreate).not.toHaveBeenCalled();
   });
 
-  it('reloads a discarded exact tab and offers the revival to its reloaded document', async () => {
-    let discarded = true;
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea({ recoveryMonitoring: true }),
-      fetch: app(),
-      tabsQuery: async () => [
-        { id: 4, windowId: 7, url: `https://chatgpt.com/c/${CHAT}`, ...(discarded ? { discarded: true } : { status: 'complete' }) }
-      ],
-      tabsGet: async id => ({ id, url: `https://chatgpt.com/c/${CHAT}`, discarded }),
-      tabsSendMessage: liveRecorder
-    });
-
-    await worker.fireAlarm();
-
-    // A discarded shell can never answer the ping or accept an injection. Reloading it is the
-    // exact repair; creating a second tab for the same conversation is the failure this
-    // prevents.
-    expect(worker.tabsReload).toHaveBeenCalledWith(4);
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-    expect(worker.tabsSendMessage.mock.calls.some(([id, message]) => id === 4 && message.type === 'clf-run-command')).toBe(false);
-
-    // The reloaded document registers, and that registration re-enters this exact flow.
-    discarded = false;
-    await worker.registerTab(4, 'document-4-reloaded');
-    await vi.waitFor(() =>
-      expect(worker.tabsSendMessage).toHaveBeenCalledWith(4, {
-        type: 'clf-run-command',
-        id: revival.id,
-        conversationId: CHAT,
-        deferredRecovery: true
-      })
-    );
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-  });
-
-  it('takes the fast path from any live activity poll without waiting for the alarm', async () => {
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch: app('activity'),
-      tabsQuery: async () => [
-        { id: 4, windowId: 7, url: `https://chatgpt.com/c/${CHAT}`, status: 'complete' },
-        { id: 9, windowId: 7, url: `https://chatgpt.com/c/${PRIME}`, status: 'complete' }
-      ],
-      tabsSendMessage: liveRecorder
-    });
-    await worker.registerTab(9, 'prime-document');
-    await worker.send({ type: 'bind', conversationId: PRIME }, 9, 'prime-document');
-
-    await worker.send({ type: 'activity', conversationId: PRIME, since: 0 }, 9, 'prime-document');
-
-    await vi.waitFor(() =>
-      expect(worker.tabsSendMessage).toHaveBeenCalledWith(4, {
-        type: 'clf-run-command',
-        id: revival.id,
-        conversationId: CHAT,
-        deferredRecovery: true
-      })
-    );
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-  });
-
   it('persists revival custody and never recreates its user-closed tab after browser restart', async () => {
     const local = new FakeStorageArea(paired);
     const first = loadWorker({ local, session: new FakeStorageArea(), fetch: app() });
@@ -4346,54 +3760,6 @@ describe('extension revival delivery', () => {
     await restarted.fireAlarm();
     expect(restarted.tabsCreate).not.toHaveBeenCalled();
     expect(local.data.deferredRevivals).toMatchObject([{ ...revival, openingSpent: true }]);
-  });
-
-  it('persists the first revival opening before Chrome and never repeats it across restart', async () => {
-    const local = new FakeStorageArea({ ...paired, deferredRevivals: [revival] });
-    const first = loadWorker({ local, session: new FakeStorageArea(), fetch: app(), tabsQuery: async () => [] });
-    await vi.waitFor(() => expect(first.tabsCreate).toHaveBeenCalledTimes(1));
-    expect(local.data.deferredRevivals).toMatchObject([{ ...revival, openingSpent: true }]);
-    await first.fireAlarm();
-    expect(first.tabsCreate).toHaveBeenCalledTimes(1);
-    const restarted = loadWorker({ local, session: new FakeStorageArea(), fetch: app(), tabsQuery: async () => [] });
-    await restarted.fireAlarm();
-    expect(restarted.tabsCreate).not.toHaveBeenCalled();
-  });
-
-  it('prunes a stale deferred revival before browser startup can recreate its ChatGPT tab', async () => {
-    const local = new FakeStorageArea({
-      ...paired,
-      deferredRevivals: [{ id: 'cmd-dead-after-restart', conversationId: CHAT, queuedAt: Date.now() }]
-    });
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/commands/revivals/pending') return response(200, { pending: [] });
-      return response(404, {});
-    });
-
-    const restarted = loadWorker({ local, session: new FakeStorageArea(), fetch, tabsQuery: async () => [] });
-    await vi.waitFor(() => expect(fetch.mock.calls.some(([input]) => new URL(String(input)).pathname === '/commands/revivals/pending')).toBe(true));
-
-    expect(restarted.tabsCreate).not.toHaveBeenCalled();
-    expect(local.data.deferredRevivals).toEqual([]);
-  });
-
-  it('fails closed when deferred-revival validation is unavailable instead of opening an unproven tab', async () => {
-    const marker = { id: 'cmd-validation-unavailable', conversationId: CHAT, queuedAt: Date.now() };
-    const local = new FakeStorageArea({ ...paired, deferredRevivals: [marker] });
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/commands/revivals/pending') return response(503, { error: 'bridge_recovering' });
-      return response(404, {});
-    });
-
-    const restarted = loadWorker({ local, session: new FakeStorageArea(), fetch, tabsQuery: async () => [] });
-    await vi.waitFor(() => expect(fetch.mock.calls.some(([input]) => new URL(String(input)).pathname === '/commands/revivals/pending')).toBe(true));
-
-    expect(restarted.tabsCreate).not.toHaveBeenCalled();
-    expect(local.data.deferredRevivals).toMatchObject([marker]);
   });
 
   it('replaces an obsolete deferred wake for the same worker conversation', async () => {
@@ -6654,28 +6020,7 @@ it('keeps a Temporary Chat open when its pending destination is a regular chat',
  * 2026-09-26: after an extension update, open tabs kept the old MAIN-world usage observer. The
  * worker asks usage.js to replace itself, and only while the page says it is not streaming.
  */
-it('replaces the usage observer of an open tab only once it is not streaming', async () => {
-  const source = backgroundSource.slice(backgroundSource.indexOf('const USAGE_REPLACE_RETRY_MS'),
-    backgroundSource.indexOf('async function restoreOpenChatgptTabs('));
-  const statuses: Array<unknown> = [{ ok: true, streaming: true }, null, { ok: true, streaming: false }];
-  const timers: Array<() => void> = [];
-  const executed: Array<Record<string, unknown>> = [];
-  const replace = vm.runInNewContext(`${source}\nreplaceUsageObserver`, {
-    blockVeniceChatgptInjection: () => false,
-    tabReply: async () => statuses.shift(),
-    setTimeout: (fn: () => void) => { timers.push(fn); return timers.length; },
-    chrome: { scripting: { executeScript: async (options: Record<string, unknown>) => { executed.push(options); return []; } } }
-  });
-  expect(await replace(7)).toBe(false);
-  expect(executed).toEqual([]);
-  timers.shift()!();
-  await new Promise(resolve => setTimeout(resolve, 0));
-  expect(executed).toEqual([]);
-  timers.shift()!();
-  await new Promise(resolve => setTimeout(resolve, 0));
-  expect(executed.map(options => options.files ?? 'flag')).toEqual(['flag', ['usage.js']]);
-  expect(executed.every(options => options.world === 'MAIN')).toBe(true);
-});
+
 
 describe('this install\'s connector names', () => {
   const windows = {

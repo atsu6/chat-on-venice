@@ -7,7 +7,6 @@
  * The happy paths matter too, but they are the cheap half.
  */
 
-import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -10001,11 +10000,6 @@ describe('a worker chat that never opens', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it("keeps the page's redeem retries as long as the app waits for them", () => {
-    const content = readFileSync('extension/content.js', 'utf8');
-    const window = Number(/const REDEEM_RETRY_WINDOW_MS = ([\d_]+);/.exec(content)?.[1]?.replace(/_/g, ''));
-    expect(window).toBe(WORKER_REDEEM_MS);
-  });
 
   it('fails an unredeemed opening without duplicating it or holding its sibling', async () => {
     vi.useFakeTimers();

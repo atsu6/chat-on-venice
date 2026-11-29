@@ -43,6 +43,7 @@
 
 ## 次の削除単位
 
-content / fiber / ChatGPT DOMと旧background復旧系は、まだ互換コード・検査が直接参照するため残している。
+content / fiber / ChatGPT DOMと再注入所有者は第四段階で削除済み。台帳と共通検査の継続先は`venice-page-retirement.md`。
+共有palette / stylesheetと、休止中の旧background dispatcher・durable互換はまだ残している。
 共通のbrowser-control / 承認 / kernel / 履歴 / 通知から切り分けて順に削除する。
 通常版アプリ、提出済みPR、push・公開条件はこの整理の対象外。

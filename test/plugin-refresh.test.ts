@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 const wake = vi.hoisted(() => vi.fn());
 vi.mock('../src/main/browser-wake.js', () => ({ wakeBrowserWork: wake }));
 import { initDurableStore, resetDurableForTests, readDurable, writeDurableNow } from '../src/main/durable.js';
@@ -154,32 +153,11 @@ it.each([{ automatic: true, inspectionFailure: false }, { automatic: false, insp
       expect(await claimPluginRefresh({ ...input, ...wrong }, automatic)).toBe(false);
     }
     expect(await readDurable('plugin-refresh')).toEqual(saved);
-    const actions: string[] = []; let refreshed = false;
-    const click = vi.fn(() => {
-      const row = JSON.parse(readFileSync(`${directory}/state/plugin-refresh.json`, 'utf8'))[0];
-      expect(row).toMatchObject({ tunnelKey: `openai:${original.tunnel.profileId ?? 'default'}:${tunnelId}`, schemaId: request.schemaId, attempted: true, observe: false });
-      expect(row.completedSchemaId).not.toBe(request.schemaId);
-      actions.push('click'); refreshed = true;
-    });
-    const source = readFileSync(new URL('../extension/content.js', import.meta.url), 'utf8');
-    const section = source.slice(source.indexOf('  let pluginRefreshBusy = false;'), source.indexOf('  function catalogPageReady('));
-    const context = vm.createContext({ URL, alive: true, generating: false, epoch: 1,
-      t: (_key: string, fallback: string) => fallback,
-      location: { pathname: '/', href: `https://chatgpt.com/?cos-plugin-refresh=${request.id}#settings/Plugins/plugin_${appId}` },
-      CLF_DOM: { generating: () => false, pluginManagementIdle: () => true,
-        pluginRefreshView: () => ({ appId, tunnelId, refresh: { click }, tools: refreshed ? next : tools }) },
-      ask: async (message: any) => {
-        actions.push(message.action);
-        const ok = message.action === 'claim' ? await claimPluginRefresh({ ...message, ownsTunnel: () => true }, automatic)
-          : message.action === 'complete' ? await completePluginRefresh(message)
-          : message.action === 'current' ? await claimPluginRefresh({ ...message, alreadyCurrent: true, ownsTunnel: () => true }, automatic) : false;
-        return { data: { ok } };
-      }
-    });
-    vm.runInContext(`${section}\nwaitPageView = async (read, current) => current() ? read() : null; globalThis.run = refreshManagedPlugin;`, context);
-    expect(await (context.run as Function)(request)).toBe(true);
-    expect(actions).toEqual(['claim', 'click', 'complete']);
-    expect(click).toHaveBeenCalledTimes(1);
+    expect(await claimPluginRefresh(input, automatic)).toBe(true);
+    const row = JSON.parse(readFileSync(`${directory}/state/plugin-refresh.json`, 'utf8'))[0];
+    expect(row).toMatchObject({ tunnelKey: `openai:${original.tunnel.profileId ?? 'default'}:${tunnelId}`, schemaId: request.schemaId, attempted: true, observe: false });
+    expect(row.completedSchemaId).not.toBe(request.schemaId);
+    expect(await completePluginRefresh({ ...request, appId, tools: next })).toBe(true);
     expect((await pluginRefreshStatuses()).core?.state).toBe('current');
     expect(await claimPluginRefresh(input, automatic)).toBe(false);
     expect(await pendingPluginRefreshes(automatic)).toEqual([]);
