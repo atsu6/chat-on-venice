@@ -388,3 +388,27 @@ harnessの正は`test/venice-network.visual.cjs`。独立したheadless Chrome�
 次の実測は開発用拡張と専用Veniceタブの再読み込み後に行う。先のUI送信1回枠は消費済みなので、追加1回の承認を得るまでは送信しない。
 再実測も同じ合成chat・root、readのみ・write / shell OFF、専用タブの推論HTTPだけを遮断し、最後に設定を復元する。
 大規模削除・Desktop追加へ進む前の確認として扱い、合成結果だけで実機受け入れ完了にしない。
+
+
+## 2026-11-29: 同じ合成chatで通信失敗の修正版を再確認（1送信）
+
+基準HEADは`e3469c09`。読込済み4スクリプトの新しい失敗処理を確認してから、同じchat・root、maxSteps=1 / maxSends=1で実行した。
+実承認UI・pickerでreadだけを許可し、write / shellはOFF。専用タブの推論HTTPだけを遮断した。
+
+- UI送信1回・推論POST試行1件がloadingFailed / blockedReason=inspector、HTTP応答なし。ツール実行・合成3ファイルの変更は0。
+- canonicalはstarted → failed、開始から失敗記録まで961ms。パネルの自動失効文言とStop無効を目視した。
+  ページ離脱前に保存したgrantはactive=false。手動Stopは使っていない。961msは履歴の時刻差で、厳密なDOM描画時刻ではない。
+- 先の通し成功履歴と今回のfailed理由を保持。故障区間は連続4区間で欠落なし。
+- 遮断リストを空へ戻したACK後、通常ページの7応答がHTTP 200。診断OFF・専用タブ閉鎖済み。
+  復元ページ読込は欠落ありで、追加POST総数0とは断定しない。復元後のモデル送信はしていない。
+- 通常版への停止・再起動操作は0。通常版はPID変更を観測したため、連続稼働とは分ける。終了時は2.1.56 / 8765、開発版は2.1.55 / 8766が応答した。
+
+証拠は`outputs/venice-mvp/connection-loss-recheck-20261129-fc7018b087/`のexpected / authorization / preflight / observed /
+failure-store-observed / http-log / health-after / resultの各JSON。元のruntimeと合成rootを保持し、checkout直下で送信なしに再照合できる。
+
+```sh
+volta run --node 22.23.5 node outputs/venice-mvp/connection-loss-recheck-20261129-fc7018b087/verify-recheck.cjs
+```
+
+全assertと結果保存の後にPASS、accepted=true・終了コード0。今回1/1回で累計UI送信試行24回。最後の2回はローカル遮断であり成功応答には数えない。
+この範囲の失敗伝播と自動失効は実Chrome確認済みとし、次はChatGPT専用部分の整理へ進む。追加のモデル送信枠は残っていない。

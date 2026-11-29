@@ -3746,3 +3746,40 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 次は追加1回の承認後、同じ合成chat・root、readのみ・write / shell OFF、専用タブの推論HTTPだけの遮断で再確認し、遮断を空へ戻す。
   Electron接続自体が切れる場合と、実shellを伴う通信断は未実施。appが応答しない場合は自動失効のACKを保証せず、パネルへ未確認を残す。
 - 通常版と開発版の再起動、push、PR操作はしない。ChatGPT専用部分の大規模削除とDesktop追加も、この再確認の前には進めない。
+
+
+## 2026-11-29 — 推論HTTP失敗の修正版を実Chromeで再確認
+
+### 分かったこと
+
+- 利用者が、同じ合成chat・readのみ・最大1送信、write / shell OFF、専用タブだけの通信遮断と復元を承認した。
+  基準HEADは`e3469c09`、製品修正は`d940239c`。Chromeへ読み込まれたrecon / sender / agent / panelの4ファイルで新しい失敗処理を確認した。
+  前回は旧コードの読込で送信0回のまま保留しており、今回がその許可済み1回の再開。
+- 通常ページのHTTP 200カタログと表示でGLM 5.3 FlashのusesCredits=false / active=trueを確認した。
+  実承認UI・ネイティブpickerで通し検証と同じ合成rootだけを選択し、write / shell両チェックの0を確認して、このrunだけ許可した。
+- 専用タブの`https://outerface.venice.ai/api/inference/chat/*`だけをローカル遮断した。
+  requestId `6448.752`のPOST試行1件がloadingFailed / blockedReason=inspectorとなり、HTTP応答はなかった。再送・追加モデル呼出しはしていない。
+  故障開始から復元ナビゲーション前まで4区間のcursorは連続し、全てtruncated=false / hasMore=false。
+- canonical履歴はstarted → failedで、開始から失敗記録まで**961ms**。以前の90,626msタイムアウトではなく、受信失敗の理由を保存した。
+  パネルの「自動再送はせず、このrunの許可を失効させました」とStop無効を実表示で確認した。
+  ページ離脱の前に実storeのactive=falseを保存しており、Stop操作・navigationによる失効と混同していない。
+  表示の厳密な時刻は未採取で、961msはcanonical履歴の時間差。
+- 台帳とcanonical tool_callは0。合成3ファイルは原本一致、先の通し成功runの履歴も完全一致した。
+  失効後も今回のfailed理由が保持された。write / shellは保存grantでもfalse。
+- 遮断を空に戻したACK後、同じchatを診断OFFで読込み、モデル一覧等7応答のHTTP 200とrecording=falseを確認した。
+  専用タブは閉鎖済み。復元ページの初期読込はtruncated=trueで、観測された追加推論POSTは0だが完全な総数0とは断定しない。
+  復元後のモデル往復は送信上限のため未実施。
+- 再開時点で8765 / 8766が応答せず、開発版だけを既存の専用userData・8766固定で起動した。通常版の起動・停止・再起動操作はしていない。
+  試験前後に通常版の8765応答を確認したが、通常版のPIDは6809 → 17426 → 19124と変わった。理由は未確認で、同一PIDの維持や連続可用性は主張しない。
+  終了時の通常版は2.1.56 / 8765、開発版はPID8155・2.1.55 / 8766で稼働し、両helloのpaired=trueを確認した。
+- 証拠はGit除外の`outputs/venice-mvp/connection-loss-recheck-20261129-fc7018b087/`。
+  `verify-recheck.cjs`が実store・原本・HTTP・ページ離脱前の自動失効・復元を送信なしで照合し、結果保存後にPASS、accepted=true・終了コード0。
+  今回1/1送信、累計UI送信試行24回で、最後の2回はローカル遮断。製品コードと既存テストは変更せず、既存の全体13,003成功・CJS142成功・typecheck / buildの証拠を再利用した。
+  push・PR操作はしていない。
+
+### 不明なこと / 次に確認したいこと
+
+- 今回の合格範囲は推論HTTPの明示的失敗、早期の失敗記録、自動失効と通常ページHTTPの復元。
+  Electronへの接続断、実shellを伴う通信断、復元後のモデル往復は未実施。通常版PID変更の理由も未確認のまま引き継ぐ。
+- 通し基準と今回の失敗経路を基に、次は残るChatGPT専用の起動・所有境界を単位ごとに整理する。共通の承認・IPC・ツール・履歴・通知は残す。
+  Desktop AX / visionの前に行う。今回の1送信枠は消費済みで、追加送信はしない。
