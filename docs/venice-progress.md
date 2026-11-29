@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-29
 
-**文字作業MVPの通し基準と、推論HTTP失敗の早期伝播・自動失効・設定復元を実Chromeで確認済み。ChatGPT専用部分を整理中。拡張とElectronの送信・Goal / worker起動・UI境界を切り離した。次は未参照の専用ソースの物理削除。Desktopはその後。**
+**文字作業MVPの通し基準と、推論HTTP失敗の早期伝播・自動失効・設定復元を実Chromeで確認済み。ChatGPT専用部分を整理中。拡張とElectronの送信・Goal / worker起動・UI境界を切り離し、旧popupの物理削除まで完了した。次はcontent / fiber / ChatGPT DOMを参照所有者と一緒に整理する。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -70,10 +70,23 @@ rendererはChatGPT専用composer・起動設定・compact再開等を隠し、�
 実アプリで旧Venice履歴の表示、Tools & access、旧Goal / workerメニューとHomeスイッチの非表示を確認した。
 実Veniceへの追加送信、push・PR操作はしていない。詳細・証拠は`venice-chatgpt-cleanup.md`とfindingsの同日第二段階。
 
+### ChatGPT整理 — 旧popupを物理削除
+
+実装は`d4555f4d`。旧`popup.html` / `popup.js`と専用翻訳1,515項目を削除した。
+共通の配色・OSテーマ追従・整数サイズ調整は`popup-shell.js`へ移し、Veniceの実popupで使う。
+ユーザー承認済みの専用15ケースを廃止し、新規16ケースを追加した。共通・Veniceの判定やtimeout、skipは緩めていない。
+
+標準verifyは**13,136 passed / 0 failed / 218 skipped、545 passed / 0 failed / 20 skippedファイル**。
+前回から成功は差し引き+1、skipは不変。別集計CJS142件とtypecheck / buildも成功。
+ja/en・light/darkの実Chrome描画、macOS arm64パッケージのnative起動smoke、
+Chromium ZIP / Firefox stageの収録、旧版から安定ディレクトリへの更新で旧2ファイルが消えることを確認した。
+通常版・開発版は停止せず、実Venice送信・push・PR操作は0。個人用Chromeの拡張再読み込みは未実施。
+廃止ケース一覧は`venice-popup-retirement.md`、再実行と残す境界は`venice-chatgpt-cleanup.md`第三段階。
+
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-通し基準に続き、修正版の推論HTTP失敗・自動失効・設定復元も実Chromeで確認した。拡張とElectronの起動・実行・UI境界は切り離した。次に未参照のChatGPT専用ソースを単位ごとに物理削除する。承認・IPC・ツール実行・履歴・通知の共通基盤は残す。
+通し基準に続き、修正版の推論HTTP失敗・自動失効・設定復元も実Chromeで確認した。拡張とElectronの起動・実行・UI境界は切り離した。旧popupは削除済み。次にcontent / fiber / ChatGPT DOMと参照所有者を単位ごとに整理する。承認・IPC・ツール実行・履歴・通知の共通基盤は残す。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |

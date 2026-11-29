@@ -3966,3 +3966,45 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 旧ChatGPTソース・専用テストの物理削除は次の単位。Tools内の旧personality / writing styleは非表示にして保存値を残し、
   Veniceの指示を変える設定へ転用しない。共通承認・ツール・履歴・通知を残して参照所有者と一緒に整理する。
 - 通常版は維持し、追加の実送信・push・PR操作はしない。今回の改修とChat On Steroidsへ提出済みPRは別で、PR側には触れない。
+
+## 2026-11-29 — 旧ChatGPT popupを削除し、共有表示と配布経路を残す
+
+### 分かったこと
+
+- 実装は`d4555f4d`。既にmanifestが使っていなかった旧`popup.html` / `popup.js`を物理削除した。
+  共有配色・OSテーマ追従・storage競合処理・整数サイズ調整は`popup-shell.js`へ抽出し、現行Venice popupで使う。
+  埋込みブラウザーhostは固定の旧ファイル名ではなく、読込済みmanifestの自拡張actionページを開く。
+- 全13カタログは残し、旧popup専用`popup_`キーだけ1,515項目を削除した。
+  Gitの元データと比較し、他の全キー・値・書式が変わらないことを確認した。read / write / shell、kernel、履歴、通知の所有者は変更していない。
+- ユーザーが廃止機能専用テストの整理を承認した。廃止15件・新規16件で全体は+1件。
+  共通appearance 12件・in-page look 10件を維持し、pluralは残るcontent全10キーの厳密一致へ更新した。
+  元の最低件数assertに数を合わせるため翻訳を残す方式は採用しない。ケース名と理由は`venice-popup-retirement.md`。
+  skip追加・assert / timeoutの緩和はない。手動sign-in harnessは旧popupだけの英語 / ポルトガル語シナリオを外し、browser host側の検査を残す。
+- 初回の対象検証は2失敗。plural検査が廃止popupカウンターを含む旧最低件数を要求したことと、
+  新popup fixtureが英語fallback要求にもトルコ語カタログを返していたことが原因だった。
+  前者は残る全キーの厳密なinventory、後者は実workerと同じ要求言語の選択へ修正し、対象9ファイル454件が成功した。
+- 標準`npm run verify`は終了コード0。通常群13,130 passed / 194 skipped（544 passed / 19 skippedファイル）、
+  直列群6 passed / 24 skipped（1 passed / 1 skippedファイル）、合計
+  **13,136 passed / 0 failed / 218 skipped、545 passed / 0 failed / 20 skippedファイル**。
+  前回13,135成功から+1、218 skipは不変。CJSは別集計142 passed / 0 failed / 0 skipped。
+  typecheck / build、privacy / notices / native source metadata / ripgrep検査も成功した。
+- 実headless Chromeのja/dark・en/lightで接続4状態・再確認を通し、status以外の通信0、overflow・axe違反・page errorとも0。
+  PNG8件と結果JSONの実在・非0サイズ・成功画像と失敗画像の相違を確認してからPASSを出した。成功2画像も開いて目視した。
+- macOS arm64パッケージの実収録とnative起動smokeが成功した。MCP / sharp / PTY / tree-sitter / Desktopを検査し、終了コードだけでは判定していない。
+  初回は検証用のresourceコピー先を一段間違えてtunnelが欠落した。正確な`resources/packaging/`へ配置し直して再ビルドした。
+  製品の梱包設定を変えた問題ではない。初回失敗ログも残し、成功ログへ上書きしていない。
+  実materializerを使った合成旧版更新で旧2ファイル除去・安定パス・inode保持、Chromium ZIP / Firefox stageで現行asset収録も確認した。
+- workflowの変更はZIP収録チェックの対象ファイルだけ。actionlintは変更前後とも既存のSC2034警告1件（`attempt`未使用）が残る。
+  新しい警告ではなく、今回の収録・パッケージ検査は成功している。trigger / push条件 / workflow_dispatchは変更していない。
+- 通常版PID25120・8765・2.1.56と開発版PID89081・8766・2.1.55は両paired=true。
+  active grant=0、保存設定goal=false / workers=true / autoConnect=falseは不変。起動・停止・再起動、実Venice送信、push・PR操作は0。
+  証拠はGit除外の`outputs/venice-popup-removal-checks/`。
+  `verify.log` / `targeted-fixed.log` / `package-smoke.log` / `package-inventory.json` / `popup/` / `health.json`が最終結果。
+
+### 不明なこと / 次に確認したいこと
+
+- 個人用Chromeでの拡張再読み込みと今回の新popupの実機表示は未実施。反映時は開発用拡張だけを再読み込みし、通常版は停止しない。
+  今回のrenderは実Chromeと合成statusによる検査で、実モデル成功率の追加測定ではない。
+- content / fiber / ChatGPT DOM、旧backgroundの互換・復旧実装と専用テストはまだ残っている。
+  次は参照所有者を調べ、汎用browser-controlと承認・kernel・履歴・通知から切り離して削除する。
+  旧cookie転送backend等まで削除済みとは扱わない。旧popupの削除を理由にユーザーの保存設定や履歴を消さない。

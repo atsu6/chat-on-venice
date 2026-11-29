@@ -29,7 +29,7 @@ ChatGPTを明示登録するmanifestの場合は既存動作を保持する。
 
 manifestのdefault_popupを`venice-popup.html`へ変更した。
 既存のferroマーク、popup.cssのパレット・文字・ボタンを使い、ChatGPTの録画・上書き・session transferを表示しない。
-旧popupのソースとテストは、保持しているChatGPT対応コードと一緒に残す。
+第一段階では旧popupのソースとテストを残した。第三段階で専用部分を物理削除した。
 
 - 自拡張のこのpopupだけが`cos-venice-status`を要求できる。page / 他拡張 / 旧popupからは拒否する。
 - `venice-app-transport.js`のstatusは専用`/venice/hello`による識別だけ。通常版は選ばず、pair / tool / grantを送らない。
@@ -152,8 +152,50 @@ npm run verify:ui -- venice-workspace
 実アプリで保持したVenice履歴、共通権限、Tools & access、新しい導線、Homeの旧workerスイッチ非表示を確認した。
 実runtimeのworker設定trueをOFFへ書き換えていない。実Veniceへの追加送信、push・PRは行っていない。
 
+## 第三段階: 旧popupと専用翻訳を物理削除する
+
+実装は`d4555f4d`。旧`extension/popup.html` / `popup.js`を削除した。
+共通配色・storage読取競合・OSテーマ追従・整数ピクセル調整は`popup-shell.js`へ移し、
+実際の`venice-popup.html`から読む。既存の`popup.css`とin-page paletteの共通検査を残す。
+埋込みブラウザーのactionも読込済みmanifestに従う。Veniceの接続・権限・APIは変えない。
+
+全13カタログは保持し、旧popupだけが使う`popup_`キー1,515項目を削除した。他のキー・値・書式は変更しない。
+廃止機能専用テストの整理はユーザーが明示承認した。15件を廃止し、現行popup・依存・配布物・actionの16件を追加した。
+共通・Veniceのassertとtimeoutは緩めず、新しいskipも追加しない。ケース名と理由は`venice-popup-retirement.md`が正本。
+
+### 第三段階の再実行と結果
+
+独立worktreeでは共有node_modulesを使わず、そのworktreeで`npm ci`する。Node 22.23.5で次を実行する。
+
+```sh
+npm test -- test/extension-popup.test.ts test/extension-appearance.test.ts test/extension-i18n.test.ts test/extension-in-page-look.test.ts test/extension.test.ts test/firefox-extension-package.test.ts test/verify-release-assets.test.ts test/extension-action-popup.test.ts test/venice-popup-retirement.test.ts
+npm run verify
+npm run build
+node test/venice-popup.visual.cjs
+npm run extension:firefox:stage
+```
+
+対象9ファイル454件とCJS142件が成功。標準verifyの通常群は13,130 passed / 194 skipped（544 passed / 19 skippedファイル）、
+直列群は6 passed / 24 skipped（1 passed / 1 skippedファイル）。合計は
+**13,136 passed / 0 failed / 218 skipped、545 passed / 0 failed / 20 skippedファイル**。
+前回の13,135件から+1で、skipは変わらない。typecheck / build / notices / privacy / native source metadataも成功した。
+
+実headless Chromeでen/lightとja/dark、4種の接続状態・明示再確認を検査した。
+通信は合成status各4件だけ、overflow・axe違反・page errorは0。PNG8件とJSONの実在・非0サイズを検査後にPASSを出す。
+成功PNGを開いてferro・製品名・文言・ボタンを目視した。個人用Chromeの拡張再読み込みとは別の検査である。
+
+macOS arm64の実パッケージで、旧2ファイル不在と新popup / shell / 共通依存の実在を確認した。
+既存native runtime smokeはMCP / sharp / PTY / tree-sitter / Desktopを検査し、終了コード0。
+同じ生成物を実materializerへ与えた合成旧版更新でも、旧2ファイルの除去・安定パス・同一ディレクトリinodeを確認した。
+Chromium ZIPとFirefox stageでも同じファイル集合を検査した。これは配布物・更新の検査であり、実Venice送信の追加試行ではない。
+
+証拠はGit除外の`outputs/venice-popup-removal-checks/`。
+変更したrelease workflowは収録チェックの対象名だけ。actionlintは変更前後とも同じ既存SC2034警告1件（未使用`attempt`）が残る。
+通常版PID25120・8765と開発版PID89081・8766は両paired=true、active grant=0を確認し、起動・停止・再起動はしていない。
+実Venice送信、push、PR操作は0。開発拡張への反映は前節の再読み込み手順による。
+
 ## 次のまとまり
 
-参照元がなくなったcontent / fiber / ChatGPT DOM / 旧popup等を、必要な共通部を残して物理削除する。
+旧popupの削除に続き、content / fiber / ChatGPT DOMと旧background復旧系を、必要な共通部を残して参照所有者と一緒に整理する。
 保存だけ残す旧ChatGPT向け指示設定も、その実行所有者と一緒に整理する。
 Desktop AX / visionへの拡張より先に行う。追加の実Venice送信、push・PRはこの作業に含めない。
