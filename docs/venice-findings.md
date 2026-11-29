@@ -4056,3 +4056,51 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
   今回の画面は合成status、共有統合は合成証拠を使う。実Veniceモデル成功率の追加測定は行っていない。
 - 休止中の旧ChatGPT dispatcher・durable互換、既存のcontent翻訳と共有palette / CSSは残る。
   次は残る旧background処理と専用契約・翻訳を整理する。保存済み設定や履歴は消さず、共通承認・ツール・記録・通知を維持する。
+
+## 2026-11-30 — 旧Goal RPCと拡張専用翻訳の整理
+
+### 分かったこと
+
+- 実装は`99af9e37`。backgroundのgoal_open / goal_objective / goal_ack、対応dispatcher名、
+  専用goalMode / model待機budgetを削除した。旧manifestの合成経路でもunknown_messageで、旧HTTP routeへ転送しない。
+- settings_get / settings_set / goal_draftとjournalまで含む最初の一括案は自動審査で拒否された。
+  その案は実行せず、独立した3 RPCへ限定した。残る202関数・38 HANDLERSとVenice work-tab bridgeの本文は親HEADと一致する。
+  共通src、manifest、i18n helper、palette / CSS、依存・workflowは変更していない。
+- 全13拡張カタログを保持し、未使用content翻訳4,001件・migration警告2件と、他11言語の古いdescription / action title計22件を削除した。
+  合計4,025項目を削除し126項目を残す。残る他のキー・値・書式は維持した。
+  カタログ調査で説明のChatGPT表記を、先行対象検査で通常版CoSのtooltipを検出した。
+  ja/enの実カタログをVenice用の説明とChat On Venice (dev)へ修正し、他11言語は既存default_locale=enへfallbackする。
+- 共通i18nのgrammarサンプル19項目だけをテスト専用JSONへ分離した。中立キーへの置換を除き既存43 assertの式・期待値は同一。
+  旧reader実装やcatalog全体をfixtureへ残さない。Goal説明の既存7ケースも本文が同一で、rendererの翻訳・dynamic detail検査を残した。
+- 旧Goal mode転送・model待機2件、旧ページ用Goal説明／unchecked stop翻訳2件の計4件を廃止した。
+  RPC非転送3件、正確な固定／wrappedキー対応1件、catalog・metadata・保持境界3件の計7件を追加した。
+  混在するactivity / draftのclient所有者とmain側opening deadlineのassertは残し、ACK / worker専用部分だけを終了した。
+  台帳は`venice-goal-catalog-retirement.md`。
+- 最終標準verifyは終了コード0。通常群11,116 passed / 194 skipped（532 passed / 19 skippedファイル）、
+  直列群6 passed / 24 skipped（1 passed / 1 skippedファイル）、合計
+  **11,122 passed / 0 failed / 218 skipped、533 passed / 0 failed / 20 skippedファイル**。
+  親HEAD `7cca183f`の成功ログと全ファイルを比較し、11,119 − 4 ＋ 7 = 11,122、skip不変、説明不能な増減0を確認した。
+  対象9ファイル420件、通常npm test入口のCJS142 passed / 0 failed / 0 skipped、typecheck / buildも成功。assert / timeout緩和、新規skipはない。
+- 初回全体は通常群11,114 passed / 3 failed / 194 skipped、530 passed / 2 failed / 19 skippedファイルで停止し、直列群は未実行。
+  goal-errorsの2失敗は削除済みcontent_goal_errorキーへの参照だった。共通キー対応を独立した正確な値の検査にし、廃止済みページ登録だけを外した。
+  renderer-timeline.part1の「keeps the prior transcript inert until the selected detail arrives and fences A to B to A (deferred traces)」は、
+  line619でCURRENT A ANSWERが描画されない1失敗。該当2ファイルの単独再実行ではtimeline111件が全て成功し、最終全体でも成功した。
+  timelineの製品コード・テスト・timeoutは変更していない。非再現の失敗として残し、原因は未特定。
+  初回rawログ`verify.log`と単独ログ`failed-files.log`を残し、最終`verify-final.log`へ上書きしていない。
+- macOS arm64パッケージのnative起動smokeはMCP / sharp / PTY / tree-sitter / Desktopが成功した。
+  macOSのResources/extension、Chromium ZIP、Firefox stageで全13catalogとbackgroundの実ファイルが候補ソースと一致する。
+  テスト専用grammar fixtureはapp.asarへ入っていない。パッケージの終了コードだけで合格にしていない。
+- 実headless Chromeのja/dark・en/lightでpopupの4接続状態と再確認を通した。status各4件、overflow・axe違反・page errorは0。
+  PNG8件とJSONの実在・非0サイズ・状態別画像の相違を検査後にPASSを出し、成功2画像を開いて目視した。
+- 通常版PID25120 / 8765 / 2.1.56、開発版PID89081 / 8766 / 2.1.55は両paired=true、active grant=0。
+  goal=false / workers=true / autoConnect=falseとdev userDataは不変。通常版の起動・停止・再起動、実Venice送信、push・PR操作は0。
+  証拠はGit除外の`outputs/venice-goal-catalog-checks/`。
+  `count-accounting.json`、`preservation-audit.json`、`verify-final.log`、`targeted-final.log`、`package-smoke.log`、`artifact-inventory.json`、`popup/`、`health.json`に保存した。
+
+### 不明なこと / 次に確認したいこと
+
+- 個人用Chromeの開発拡張再読み込みと、管理画面の説明・toolbar tooltipの実表示は未実施。
+  配布物と合成popupの検証を、実Chromeへの反映済みとは扱わない。反映時も通常版を止めない。
+- 残る休止dispatcher・durable互換、settings / journalの所有境界は未整理。
+  次は呼出し元と共有機能への依存を調べ、保存設定・履歴・承認・ツール・通知を保った単位で整理する。
+  rendererの旧専用翻訳は今回変更していない。Desktop AX / visionへ進む前の残作業として保持する。

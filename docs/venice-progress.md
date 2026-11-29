@@ -7,9 +7,9 @@
 Veniceへの指示から、ローカルのファイルを読み、検索・編集し、コマンドを実行して結果を返せるようにする。
 既存CoSのElectron・ツール・承認・記録を流用し、その後にDesktopの観測と画像入力まで広げる。
 
-## 現在地 — 2026-11-29
+## 現在地 — 2026-11-30
 
-**文字作業MVPの通し基準と、推論HTTP失敗の早期伝播・自動失効・設定復元を実Chromeで確認済み。ChatGPT専用部分を整理中。拡張とElectronの送信・Goal / worker起動・UI境界を切り離し、旧popupに続きcontent / fiber / ChatGPT DOMと再注入所有者も物理削除した。次は残る旧background処理と専用翻訳の整理。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧popup・ページreaderと再注入、独立した旧Goal 3 RPCと拡張専用翻訳まで削除した。次は残るbackground dispatcher・durable互換の所有境界を確認する。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -96,10 +96,25 @@ macOS arm64パッケージのnative smoke・旧版更新、Chromium ZIP / Firefo
 通常版は維持し、実Venice送信・push・PR操作は0。個人用Chromeの拡張再読み込みは未実施。
 範囲と件数台帳は`venice-page-retirement.md`、初回失敗とログ欠落を含む検証経緯はfindingsを参照。
 
+### ChatGPT整理 — 独立した旧Goal RPCと拡張専用翻訳を整理
+
+実装は`99af9e37`。goal_open / goal_objective / goal_ackと専用budgetを削除した。
+goal_draft / settings_get / settings_setとjournalは変更せず、共通設定・履歴・承認・ツール・通知を残す。
+全13カタログを維持し、旧content翻訳・未使用警告・他言語の古いメタデータ計4,025項目を削除した。
+拡張の説明とaction tooltipをja/enで直し、他11言語は既存の英語fallbackを使う。
+
+最終標準verifyは**11,122 passed / 0 failed / 218 skipped、533 passed / 0 failed / 20 skippedファイル**。
+親HEADから廃止4件＋追加7件で差し引き+3、skip不変。全ファイルを比較し、説明不能な増減は0。
+対象9ファイル420件、別集計CJS142件、typecheck / buildも成功した。
+macOS arm64 native smoke、Chromium ZIP / Firefox stageの実収録、ja/enのpopup実描画も成功。
+初回全体の旧ページカタログ2失敗は継続する共通検査と分離した。timelineの1失敗は単独と最終全体では再現せず、原因未特定として記録した。
+通常版は維持し、実Venice送信・push・PR操作は0。個人用Chromeへの反映は開発拡張の再読み込みが必要。
+範囲・件数台帳は`venice-goal-catalog-retirement.md`、ログと切り分けはfindingsを参照。
+
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-通し基準に続き、修正版の推論HTTP失敗・自動失効・設定復元も実Chromeで確認した。拡張とElectronの起動・実行・UI境界は切り離した。旧popupとページreader・再注入所有者は削除済み。次は休止中の旧background処理と専用翻訳を整理する。承認・IPC・ツール実行・履歴・通知の共通基盤は残す。
+通し基準と推論HTTP失敗時の停止は確認済み。拡張とElectronの起動境界、旧popup・ページreader・再注入、旧Goal 3 RPCと拡張専用翻訳は整理した。次は残るdispatcher・durable互換の所有境界を確認する。settings / journalをまとめて削除せず、承認・IPC・ツール実行・履歴・通知の共通基盤は残す。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |
