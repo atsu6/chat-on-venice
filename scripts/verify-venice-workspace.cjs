@@ -74,6 +74,7 @@ app.whenReady().then(async () => {
     await js(`document.getElementById('workspaceSettings').click()`);
     await until(`document.querySelector('[data-tab="agents-tools"]')?.getBoundingClientRect().height>0`);
     assert.ok(await visible('[data-tab="agents-tools"]'));
+    assert.equal(await visible('#homeMaEnabled'),false);
     await js(`document.querySelector('[data-tab="agents-tools"]').click()`);
     await until(`document.querySelector('[data-agents-page="tools"]')?.getBoundingClientRect().height>0`);
     assert.equal(await visible('[data-agents-page="goal"]'),false);

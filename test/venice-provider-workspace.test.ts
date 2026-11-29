@@ -8,7 +8,7 @@ it('removes ChatGPT sending/Goal/worker surfaces while keeping access, files and
   const {window,state,push}=await mountChat({chatProvider:'venice'},[],{sendInput:send,openLink:open});
   const doc=window.document;
   await waitFor(()=>expect(doc.documentElement.dataset.chatProvider).toBe('venice'));
-  for(const selector of ['#composer','#sidebarScheduled','#tabs [data-tab="agents-goal"]','#tabs [data-tab="agents-workers"]','[data-agents-page="goal"]','[data-chatgpt-instructions]']) {
+  for(const selector of ['#composer','#sidebarScheduled','#tabs [data-tab="agents-goal"]','#tabs [data-tab="agents-workers"]','[data-agents-page="goal"]','[data-chatgpt-instructions]','#groups [data-group="agents"]']) {
     const node=doc.querySelector<HTMLElement>(selector)!;
     expect(node.hidden,selector).toBe(true);expect(node.inert,selector).toBe(true);
   }

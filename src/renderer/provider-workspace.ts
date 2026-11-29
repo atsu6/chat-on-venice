@@ -12,7 +12,7 @@ export function applyProviderWorkspace(state: AppState): void {
     '[data-tab="agents-goal"]', '[data-tab="agents-models"]', '[data-tab="agents-workers"]', '[data-tab="agents-browser"]',
     '[data-panel="agents-goal"]', '[data-panel="agents-models"]', '[data-panel="agents-workers"]', '[data-panel="agents-browser"]',
     '[data-agents-page="goal"]', '[data-agents-page="models"]', '[data-agents-page="workers"]', '[data-agents-page="browser"]',
-    '[data-chatgpt-instructions]', '#inputQueue', '#recoveryStatus', '#taskPlanPreview', '#finishQueue', '#scheduleLine', '#activeGoalRow', '#tourOffer'
+    '#groups [data-group="agents"]', '[data-chatgpt-instructions]', '#inputQueue', '#recoveryStatus', '#taskPlanPreview', '#finishQueue', '#scheduleLine', '#activeGoalRow', '#tourOffer'
   ];
   for (const node of document.querySelectorAll<HTMLElement>(selectors.join(','))) {
     node.dataset.chatgptOnly = ''; node.inert = true; node.hidden = true;

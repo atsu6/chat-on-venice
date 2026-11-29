@@ -11,16 +11,18 @@ import {transformSync} from 'esbuild';
 import {CHATGPT_UNAVAILABLE} from '../src/shared/chat-provider.js';
 import {configureChatProvider, chatProvider, chatgptAutomationEnabled, chatgptIpcChannel, chatgptBridgeRoute} from '../src/main/chat-provider.js';
 import {initConfigPath, defaultConfig, saveConfig} from '../src/main/config.js';
+import * as durable from '../src/main/durable.js';
 import {initDurableStore} from '../src/main/durable.js';
 import {initSessionStore, createSession, getSession, appendEvent, flushSessions} from '../src/main/session/store.js';
 import {initSecretsPath} from '../src/main/secrets.js';
-import {startBridge, shutdownBridge} from '../src/main/bridge.js';
+import {startBridge, shutdownBridge, restoreCommands} from '../src/main/bridge.js';
 import {enqueueInput} from '../src/main/session/input.js';
 import {sendDesktopInput} from '../src/main/session/start-input.js';
 import {spawn} from '../src/main/agents.js';
 import {startGoalDraft, draftTaskPlan, draftOpeningMessage, listGoalModels} from '../src/main/goal.js';
 import {makeTempDir, removeTempDir} from './helpers.js';
 let dir: string, port: number | null;
+let startupReads: string[] = [];
 beforeAll(async () => {
   dir = await makeTempDir('venice-provider-');
   initConfigPath(dir); initDurableStore(dir); initSessionStore(dir); initSecretsPath(dir);
@@ -29,7 +31,11 @@ beforeAll(async () => {
   await fs.mkdir(path.join(dir,'state'),{recursive:true});
   await fs.writeFile(path.join(dir,'state','bridge-commands.json'),'synthetic retained old command data');
   configureChatProvider('venice');
-  port = await startBridge();
+  const reads = vi.spyOn(durable, 'readDurable');
+  try {
+    port = await startBridge();
+    startupReads = reads.mock.calls.map(([name]) => name);
+  } finally { reads.mockRestore(); }
   configureChatProvider('chatgpt');
 });
 afterEach(() => {configureChatProvider('chatgpt'); vi.restoreAllMocks();});
@@ -126,5 +132,10 @@ it('wires the real entry point and every active recovery startup beneath the mai
 
 it('starts the shared listener without reading or rewriting old ChatGPT commands', async () => {
   expect(port).not.toBeNull();
+  expect(startupReads).not.toContain('bridge-commands');
+  // Positive control: the same real legacy owner reaches the instrumented reader.
+  const reads = vi.spyOn(durable, 'readDurable');
+  await restoreCommands();
+  expect(reads).toHaveBeenCalledWith('bridge-commands');
   expect(await fs.readFile(path.join(dir,'state','bridge-commands.json'),'utf8')).toBe('synthetic retained old command data');
 });
