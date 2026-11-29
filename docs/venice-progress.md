@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-30
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧popup・ページreaderと再注入、独立した旧Goal 3 RPCと拡張専用翻訳まで削除した。次は残るbackground dispatcher・durable互換の所有境界を確認する。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧popup・ページreaderと再注入、旧Goal・composer用RPCと拡張専用翻訳まで削除し、共通設定・記録は維持した。次は旧ページ由来のcatalog・plugin同期の境界を確認する。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -111,10 +111,20 @@ macOS arm64 native smoke、Chromium ZIP / Firefox stageの実収録、ja/enのpo
 通常版は維持し、実Venice送信・push・PR操作は0。個人用Chromeへの反映は開発拡張の再読み込みが必要。
 範囲・件数台帳は`venice-goal-catalog-retirement.md`、ログと切り分けはfindingsを参照。
 
+### ChatGPT整理 — 旧composer RPCと共通設定・記録を分離
+
+実装は`a4140162`。旧settings_get / settings_set / goal_draftとGoal専用journal優先待機を削除した。
+Electronのsettings:save、mainの/settings、保存値、通常journalの2枠・fairness・失敗保持は維持する。
+専用2ケースを廃止し拒否3ケースを追加。混在5ケースの共通記録条件は、通常配信・status retryで検査し続ける。
+最終標準verifyは**11,123 passed / 0 failed / 218 skipped、533 passed / 0 failed / 20 skippedファイル**。
+前回から差し引き+1、説明不能な増減0、skip不変。対象9ファイル443件、CJS142件、typecheck / buildも成功。
+Chrome ZIP / Firefox stageの実background照合も成功した。通常版は停止せず、実Venice送信・pushは行っていない。
+所有境界・ケース継続先は`venice-composer-rpc-retirement.md`、証拠と未反映のChromeはfindingsを参照。
+
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-通し基準と推論HTTP失敗時の停止は確認済み。拡張とElectronの起動境界、旧popup・ページreader・再注入、旧Goal 3 RPCと拡張専用翻訳は整理した。次は残るdispatcher・durable互換の所有境界を確認する。settings / journalをまとめて削除せず、承認・IPC・ツール実行・履歴・通知の共通基盤は残す。
+通し基準と推論HTTP失敗時の停止は確認済み。旧popup・ページreader・再注入・Goal / composer用RPC・拡張専用翻訳は整理した。次は旧ページ由来のcatalog / plugin同期を共通台帳から分離する。共通設定保存・通常journal、承認・IPC・ツール実行・履歴・通知は残す。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |

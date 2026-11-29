@@ -4104,3 +4104,33 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 残る休止dispatcher・durable互換、settings / journalの所有境界は未整理。
   次は呼出し元と共有機能への依存を調べ、保存設定・履歴・承認・ツール・通知を保った単位で整理する。
   rendererの旧専用翻訳は今回変更していない。Desktop AX / visionへ進む前の残作業として保持する。
+
+## 2026-11-30 — 旧composer RPCと共通設定・記録の分離
+
+### 分かったこと
+
+- 実装は`a4140162`。拡張のsettings_get / settings_set / goal_draftは、削除済みcontent readerだけが使っていた入口だった。
+  Electronのsettings:save IPC・preload.saveSettingsとmainの/settings APIは別経路で、保存値と一緒に維持した。
+  調査した呼出し元・ソース行、共通所有者と廃止ケース名は`venice-composer-rpc-retirement.md`を参照する。
+- Goalだけが使うdeliverConversationJournalとjournalPreferences、その優先分岐とpreferred引数を削除した。
+  2つのselectorは専用優先部分を除けば同じ処理。backgroundの他199関数の本文と、残る35 HANDLERSの実行コード、Venice work-tab blockは比較元と一致する。
+  journalCountForConversationは管理タブ閉鎖等にも使われるため残した。共通src、言語・配色、transport、カタログ、manifest、依存・workflowは不変。
+- 旧settings専用2ケースを廃止し、旧manifestでも拒否・HTTP非転送・保存言語保持を確認する3ケースを追加した。
+  新規3ケースは変更前に全て失敗し、変更後に成功した。fail-firstの360 skippedは-tの対象外件数であり、ソースにskipを追加したものではない。
+  混在5ケースの共通journal・activity条件は通常配信とstatus retryで継続する。他198テスト定義の本文は不変。
+  既存assert / timeoutを緩めず、Goal専用の呼出し・戻り値だけを終了した。
+- 対象9ファイル443件と、通常npm test入口のCJS142件が成功した。標準verifyは初回で終了コード0。
+  **11,123 passed / 0 failed / 218 skipped、533 passed / 0 failed / 20 skippedファイル**。
+  親HEAD `6f56a53d`の成功ログと全ファイルを比較し、11,122 − 2 ＋ 3 = 11,123、skip不変を確認した。
+  件数が変わったのはextension.testの360 → 361だけで、説明不能な増減は0。typecheck / build、変更JSのnode --checkも成功。
+- 既存release手順に従ってstamp付きChrome ZIPを作り、必須13資産と背景スクリプトの実収録を確認した。
+  Chrome ZIP / Firefox stageのbackgroundは候補ソースと一致し、旧3 RPCの名前は無い。ZIPにtest / src / outputs / .gitは含まれない。
+  UI・画像資産は変更していない。個人用Chromeや通常版を操作せず、実Venice送信・push・PR操作は0。
+- 証拠はGit除外の`outputs/venice-composer-rpc-checks/`。
+  `fail-first.log`、`targeted.log`、`verify.log`、`build.log`、`preservation-audit.json`、`count-accounting.json`、`distribution-inventory.json`に保存した。
+
+### 不明なこと / 次に確認したいこと
+
+- 個人用Chromeへ新ソースを反映する開発拡張の再読み込みは未実施。反映時も通常版は止めない。
+- 旧ページ由来のmodel / Projectカタログやplugin同期の入口、残るdurable互換はまだ整理していない。
+  次はそれらを共通plugin台帳・汎用browser-controlから分離する。共通設定・記録・承認・ツール・通知は維持する。
