@@ -5765,7 +5765,8 @@ ordered separately from filesystem work so async reads cannot reorder admission.
 lookup, an app-wide cap of 6,400 (200 catalog projects × 32) also bounds unresolved requests,
 including invalid project ids. Queue keys come only from the bounded project catalog; drained
 keys are removed. A failed operation releases its queue; waiting and capacity refusal are
-logged. Windows case-only renames retain their existing native-path handling. These queues
+logged. Case-only renames compare sandbox-resolved canonical paths, so case-insensitive
+filesystems preserve the requested spelling without treating a separate hard link as the same path. These queues
 cover these app-owned operations, not external OS
 writers; the adjacent pathname/sandbox rechecks remain in force.
 The renderer's `workspace-docks.ts` owns the right tool dock and

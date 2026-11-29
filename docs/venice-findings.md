@@ -3783,3 +3783,60 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
   Electronへの接続断、実shellを伴う通信断、復元後のモデル往復は未実施。通常版PID変更の理由も未確認のまま引き継ぐ。
 - 通し基準と今回の失敗経路を基に、次は残るChatGPT専用の起動・所有境界を単位ごとに整理する。共通の承認・IPC・ツール・履歴・通知は残す。
   Desktop AX / visionの前に行う。今回の1送信枠は消費済みで、追加送信はしない。
+
+
+## 2026-11-29 — Chat On Steroids 2.1.56の共通修正を選択的に導入
+
+### 分かったこと
+
+- 利用者の指示でフォーク元の2.1.56（`ebbf2ba7`）を調べ、Veniceに有用な共通修正を8系統採用した。
+  保存後readback・POSIX権限・watcher、作成／リネーム競合、Git private indexと不確定commit、
+  単位境界の丸め、Markdownコード範囲、plugin ZIP予約名拒否、長い履歴の再構築、durable読込診断。
+  元12候補のうち1件は前の取り込みに包含されており、実際のbackportは11コミット。
+  元作者とcherry-pick出典を保持。採用元→ローカルの全対応と除外理由は`venice-upstream-2.1.56.md`。
+- ローカルのv2.1.55と公開baseは履歴が異なるがtreeは完全一致した。
+  元タグは上書きせず`upstream/v2.1.55`で公開baseを参照し、95 non-mergeコミットから選んだ。
+  ChatGPT専用のmodel / Goal / worker、既存の独自branding、release version変更は採用していない。
+  部分取り込みなのでversionは2.1.55のまま。productName / appId / userData / 接続先 / grant既定値は変更していない。
+- 別worktreeに独立したnpm ciを入れ、既存node_modulesとは別inodeで共有なしを確認した。
+  source検証の正はこの候補、最終反映先は従来の`/Users/atsu/chat-on-venice`。
+  `npm exec --prefix`ではcwdが変わらず、初回の454件成功は旧rootの結果だった。
+  これを取り込み候補の証拠から外し、`npm --prefix <worktree> run ...`で候補を検証した。
+- 元修正に追加したVeniceの4終端phase回帰は、初回に4件とも失敗した。
+  履歴から計算済みのveniceRunsがcheckpointとのmergeで採用されず、古いrunが復活するのが原因。
+  `98dc560d`でderived値を採用し、completed / failed / stopped / interruptedと再起動後の状態を検査した。
+- Windows限定のcase-only renameテストを判定不変でMacにも適用したところ、このfilesystemで失敗した。
+  `04a74dbe`で検証済みcanonical destinationを比較し、大小文字だけのfile / directory改名を修正。
+  別名hard linkは同じinodeでも衝突拒否し、sandbox・symlink拒否・最終parent再検証は維持する。
+- 新しいUI文言5キーは既存の全カタログを残し、jaとenへ明示登録した。
+  保存結果のoptional chaining assertはpreview非nullを明示して強化した。
+  元Gitテストのrollback期待値変更はprivate index / 回復lock保持という安全な製品契約に対応する。
+  既存テストの削除・skip追加・assert／既存timeoutの緩和はしていない。
+
+### 検証結果
+
+- 修正後のFiles / Venice replay対象2ファイル: **67 passed / 0 failed / 0 skipped**。
+- 最終候補`04a74dbe`の標準`npm run verify`は終了コード0。
+  通常群13,077 passed / 194 skipped（538 passed / 19 skippedファイル）と
+  直列群6 passed / 24 skipped（1 passed / 1 skippedファイル）の合計は
+  **13,083 passed / 0 failed / 218 skipped、539 passed / 0 failed / 20 skippedファイル**。
+  旧13,003成功に対して+80、skip総数は変わらない。CJS6ファイルは別に**142 passed / 0 failed / 0 skipped**。
+- Node 22.23.5でtypecheck / build成功。verifyのprivacy / license notices / native source metadata /
+  ripgrep / Electron解決も成功。全体ログに既存jsdomのNodeFilter / CSS未定義等のstderrは残るが失敗は0。
+- `npm run verify:ui -- pr-workspace`が実Electronで1/1成功、renderer errorsは空配列。
+  合成backendと隔離userDataで英語／日本語の保存後通知、draft保持、revisionなしでの保存無効、
+  Refresh→再保存、820×740の狭いウィンドウを確認した。
+  PNG3件を実際に開き、更新ボタンの配置、通知の折返し、変更保持と再保存後previewを目視した。
+  UI刷新は行わず既存のパネルとコントロールを使っている。
+- 全出力はGit除外の`outputs/upstream-2.1.56-checks/`。`imports.json`、各log、`ui/`のPNG3件とJSON。
+  関連19ファイルの初回4失敗、Mac改名の初回1失敗もログに残し、成功だけに差し替えていない。
+- 反映前のhealthでは通常版8765が2.1.56、開発版8766が2.1.55で両paired=true。
+  開発版の保存grantはactive=0。通常版の起動・停止・再起動操作、push / PR、Veniceへの追加送信はしていない。
+
+### 不明なこと / 次に確認したいこと
+
+- Windows / Linux実機、パッケージ生成、実Venice往復での今回の取り込み受け入れは未実施。
+  合成6,000 tool callの再構築は欠落なし・3秒未満のassertで成功したが、公開releaseの83 MBでの速度は再測定していない。
+- npm ciのauditは既存lockで15件（moderate 8 / high 7）を報告した。依存・lockは変更せず、audit fixは今回の範囲外。
+- 次は既存ロードマップに戻り、ChatGPT専用の起動・所有境界を単位ごとに整理する。共通の承認・IPC・ツール・履歴・通知は残す。
+  Desktop AX / visionはその後。既存の実送信枠は消費済みのままで、今回追加送信はしない。

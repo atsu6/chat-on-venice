@@ -29,6 +29,17 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
   通知は`848e554c`の接続に加え、判断の純関数・全ウィンドウのフォーカス判定・対象別5分抑制・失敗ログ・クリック順序を補強した。
   2026-11-26は通常パッケージでもバナー表示・OS実クリック・対象sessionと承認画面への復帰・フォーカスを確認。通知設定のOFF復元も利用者が確認した。
 
+### Chat On Steroids 2.1.56の共通修正を選択的に取り込み
+
+2026-11-29、長い履歴の復元高速化、Filesの保存・リネーム競合対策、Git commitのindex保護、
+単位表示、Markdown、plugin ZIP検証、durable読込診断の8系統を採用した。
+Veniceの終了runが古いcheckpointから復活する問題と、このMacのcase-only renameも回帰で特定し修正した。
+ChatGPT専用のmodel / Goal / worker変更は採用せず、version表記は部分取り込みのため2.1.55を維持。
+全体は**13,083 passed / 0 failed / 218 skipped**（539 passed / 20 skippedファイル）、
+CJS **142 passed / 0 failed / 0 skipped**。typecheck / build / 標準verifyと、
+実ElectronのFiles画面・日本語のRefresh→再保存確認が成功。
+採用元・ローカルcommit対応と検証の詳細は`venice-upstream-2.1.56.md`。次の開発順序は変えない。
+
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
