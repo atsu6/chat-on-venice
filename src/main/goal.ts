@@ -1,3 +1,4 @@
+import { requireChatgptAutomation } from './chat-provider.js';
 /**
  * The goal loop — a second model, standing in for the user, that keeps a chat moving.
  *
@@ -1699,6 +1700,7 @@ export interface StartGoalDraftInput {
  * service-worker restart would drop.
  */
 export function startGoalDraft(input: StartGoalDraftInput): GoalDraftView {
+  requireChatgptAutomation();
   const existing = drafts.get(input.conversationId);
   const clientId = input.clientId ?? '';
   if (existing) expireDraftPayload(existing);
@@ -2356,6 +2358,7 @@ async function run(draft: GoalDraft): Promise<void> {
  */
 /** Finish uses the selected Goal/Loop driver; its caller owns delivery and hold release. */
 export async function draftFastFollowup(sessionId: string, signal: AbortSignal = AbortSignal.timeout(180000), preparedMessages?: ChatMessage[], publish?: GoalRequest['publish'], mode: GoalMode = 'loop'): Promise<string | null> {
+  requireChatgptAutomation();
   const backend = goalBackendFor(mode);
   const settings = getConfig().goal;
   const endpoint = goalEndpoint();
@@ -2400,6 +2403,7 @@ export async function draftFastFollowup(sessionId: string, signal: AbortSignal =
 
 /** Plans use the existing bounded Goal transport, but never its prose noise transform. */
 export async function draftTaskPlan(prompt: string, backend: 'api' | 'chatgpt', onProgress?: (progress: TaskProgressUpdate) => void, signal?: AbortSignal): Promise<string[]> {
+  requireChatgptAutomation();
   onProgress?.({ phase: 'preparing', text: '' });
   if (!prompt.trim() || prompt.length > 16000) throw new Error('Enter a task of at most 16000 characters');
   const settings = getConfig().goal;
@@ -2431,6 +2435,7 @@ export async function draftOpeningMessage(
   // A caller that itself gives up sooner (the page's request) caps the helper's own deadline.
   maxMs = Infinity
 ): Promise<{ reply: string; model: string } | { error: string; retryable?: boolean; retryAfterMs?: number }> {
+  requireChatgptAutomation();
   const goal = objective.trim();
   signal?.throwIfAborted();
   onProgress?.({ phase: 'preparing', text: '' });
@@ -3390,6 +3395,7 @@ export async function listGoalModels(
   limit = MODEL_PAGE_SIZE,
   query = ''
 ): Promise<{ models: GoalModel[]; total: number; selectedModel?: GoalModel }> {
+  requireChatgptAutomation();
   const selectedId = getConfig().goal.model;
   const models = await allGoalModels();
   const needle = query.trim().toLowerCase();

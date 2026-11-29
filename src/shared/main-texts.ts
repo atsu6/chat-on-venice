@@ -82,6 +82,7 @@ export const MAIN_TEXTS = [
   'Import Skill folder',
   'Markdown skills',
   'Choose a project folder for ChatGPT',
+  'Choose a project folder',
   'Select the tunnel executable',
   'Programs',
   'Attach files',

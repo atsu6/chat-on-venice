@@ -5738,3 +5738,12 @@ select option::checkmark { order: 1; margin-inline-start: auto; color: var(--ink
 .turn-changes-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-self: start; }
 .turn-changes-review, .turn-changes-restore { justify-self: start; }
 @media (prefers-reduced-motion: reduce) { .turn-changes-chevron { transition: none; } }
+
+/* Main owns the provider. Hide retired controls even if an older renderer paint toggles hidden. */
+html[data-chat-provider="venice"] [data-chatgpt-only] { display: none !important; }
+html[data-chat-provider="venice"] .composer-dock { margin-bottom: 20px; border-bottom-width: 1px; border-radius: 16px; }
+.venice-workspace-entry { display: flex; align-items: center; gap: 16px; margin: 0; padding: 14px 16px; }
+.venice-workspace-entry[hidden] { display: none; }
+.venice-workspace-entry p { flex: 1; margin: 0; font-size: 14px; line-height: 1.6; color: var(--soft); }
+.venice-workspace-entry button { flex: none; }
+@media (max-width: 850px) { .venice-workspace-entry { align-items: flex-start; flex-direction: column; gap: 10px; } }

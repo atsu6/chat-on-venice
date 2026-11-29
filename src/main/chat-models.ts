@@ -1,3 +1,4 @@
+import { requireChatgptAutomation } from './chat-provider.js';
 import { REASONING_EFFORTS } from '../shared/session.js';
 /** Successful account choices survive restart; request/opening authority never does. */
 import { randomUUID } from 'node:crypto';
@@ -92,6 +93,7 @@ export function requestChatModels(allowOpen = true): ChatModelCatalog {
 }
 /** An explicit UI request starts only the local browser bridge, never MCP/tunnel exposure. */
 export async function startChatModelDiscovery(allowOpen = true): Promise<ChatModelCatalog> {
+  requireChatgptAutomation();
   // Showing an existing app window is neither a refresh nor permission to open Chrome.
   if (!allowOpen && catalog.state !== 'unknown') return getChatModels();
   requestChatModels(allowOpen);

@@ -1,3 +1,4 @@
+import { requireChatgptAutomation } from '../chat-provider.js';
 import { REASONING_EFFORTS, workSequence } from '../../shared/session.js';
 /** User-authored input has one durable owner across browser and MCP delivery.
  * A claimed browser send is never automatically retried: losing the ACK is ambiguous.
@@ -1195,6 +1196,7 @@ export function withdrawUnsentRotation(id: string): Promise<'queued' | 'browser'
 
 export function enqueueInput(raw: InputArgs, finishOwner?: InputEntry['finishOwner'], options: InputCommitOptions = {}): Promise<InputEntry> {
   return serial(async () => {
+    requireChatgptAutomation();
     const input = inputArgs.parse(raw);
     const localId = input.sessionId ?? input.id;
     assertSessionNotRemoving(localId, 'enqueue input');

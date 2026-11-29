@@ -4060,5 +4060,8 @@
   "Page report truncated at 64,000 characters.": "ページからの報告は64,000文字まで記録しています。",
   "Succeeded": "成功",
   "Run permission was revoked. No further steps will run.": "runの許可が失効しました。次のステップは実行しません。",
-  "Venice is waiting for folder approval.": "Veniceがフォルダーの承認を待っています。"
+  "Venice is waiting for folder approval.": "Veniceがフォルダーの承認を待っています。",
+  "ChatGPT sending, Goal and workers are unavailable in this Venice build.": "このVenice版では、ChatGPTへの送信・ゴール・ワーカーは利用できません。",
+  "Run tasks from the Venice page panel. Approvals, files and history stay here.": "指示はVeniceのページ内パネルから実行します。承認・ファイル・履歴はこちらで確認できます。",
+  "Open Venice": "Veniceを開く"
 }

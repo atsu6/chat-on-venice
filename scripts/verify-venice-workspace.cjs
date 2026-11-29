@@ -1,0 +1,98 @@
+// Current production renderer in real Electron; only the backend is synthetic.
+// No provider requests, installed-app state or user's browser are touched.
+const {app, BrowserWindow} = require('electron');
+const {withoutScripts} = require('./ui-check-page.cjs');
+const {fixtureConfigSource, BENIGN_RENDERER_ERRORS} = require('./fixtures/app-defaults.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const root = path.resolve(__dirname, '..');
+const output = path.join(root, 'outputs/venice-workspace');
+fs.mkdirSync(output, {recursive:true});
+app.setPath('userData', path.join(output, 'runtime'));
+app.whenReady().then(async () => {
+  let win, server;
+  try {
+    const {createServer} = await import('vite');
+    const fixture = `
+      localStorage.clear(); window.fixtureErrors=[]; window.fixtureCalls=[];
+      window.addEventListener('error',e=>{if(!${JSON.stringify(BENIGN_RENDERER_ERRORS)}.includes(e.message))window.fixtureErrors.push(e.message)});
+      window.addEventListener('unhandledrejection',e=>window.fixtureErrors.push(String(e.reason)));
+      ${fixtureConfigSource()}
+      const config=fixtureConfig({ui:{autoConnect:true,theme:'dark'},goal:{enabled:true},multiAgent:{enabled:true}});
+      const state={chatProvider:'venice',displayName:'Chat On Venice (dev)',config,hasApiKey:false,hasGoalKey:false,resolvedBinary:null,bundledTunnelVersion:null,
+        status:{state:'disconnected',detail:'',publicUrl:null,localUrl:null,handshakeAt:null,lastRequestAt:null,lastToolCallAt:null,health:null,surfaces:[]},
+        bridge:{running:true,port:8766,paired:true,present:true,lastSeenAt:Date.now(),extensionVersion:'2.1.55'},
+        update:{current:'2.1.55',latest:null,stage:'idle',error:null,checkedAt:null}};
+      const rows=[{id:'recorded-history',title:'Synthetic retained history',conversationId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        chatIds:[],startedAt:1,updatedAt:10,endedAt:2,events:2,userMessages:1,toolCalls:0,lastToolCallAt:null,
+        processExitNonzero:0,toolRejected:0,toolInternalErrors:0,errors:0,estimatedTokens:0,contextTokens:0,
+        lastHandoffId:null,lastHandoffAt:null,lastTurnOutcome:'completed',activeTurnId:null,agents:[],origin:{kind:'desktop'}}];
+      const ok=data=>Promise.resolve({ok:true,data});
+      const handlers=new Map();
+      window.api=new Proxy({getState:()=>ok(state),getLog:()=>ok([]),getZoom:()=>ok(1),listProjects:()=>ok([]),
+        petsList:()=>ok({pets:[]}),petsOverlayState:()=>ok({visible:false,ready:true,activeCount:0,activityCount:0}),
+        listSessions:()=>ok({sessions:rows,total:1,nextCursor:null,activeId:null,pressure:[],blocked:[]}),
+        getSession:()=>ok({events:[
+          {seq:1,time:1,source:'extension',kind:'user_message',messageId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',message:{text:'Synthetic old question',chars:22,truncated:false}},
+          {seq:2,time:2,source:'extension',kind:'assistant_message',messageId:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',final:true,state:'final',message:{text:'Synthetic retained answer',chars:25,truncated:false}}
+        ],total:2,nextFrom:3}),
+        getSwarm:()=>ok({enabled:false,running:false,agents:[]}),getChatModels:()=>ok({state:'unknown',models:[]}),
+        listInputs:()=>ok([]),getSessionPlan:()=>ok(null),browserPreferences:()=>ok({overwrite:true,durations:false}),
+        openLink:(...args)=>{window.fixtureCalls.push({method:'openLink',args});return ok(true)},
+        skillLibrary:()=>ok({skills:[],roots:[],errors:[],includeInstructions:true}),listSkills:()=>ok([])
+      },{get:(target,key)=>key in target?target[key]:String(key).startsWith('on')?fn=>{handlers.set(key,fn);return()=>handlers.delete(key)}:
+        (...args)=>{window.fixtureCalls.push({method:key,args});return ok(null)}});
+      await import('/main.ts');
+      const {setLanguage}=await import('/i18n.ts');
+      window.fixture={setLanguage,push:()=>handlers.get('onStateChanged')?.(state)};
+      window.fixtureReady=true;
+    `;
+    server=await createServer({configFile:false,root:path.join(root,'src/renderer'),server:{host:'127.0.0.1',port:0},plugins:[{
+      name:'venice-workspace-fixture',configureServer(vite){vite.middlewares.use('/fixture.html',async(_req,res)=>{
+        const source=withoutScripts(fs.readFileSync(path.join(root,'src/renderer/index.html'),'utf8')).replace('</body>','<script type="module">'+fixture+'</script></body>');
+        res.setHeader('Content-Type','text/html');res.end(await vite.transformIndexHtml('/fixture.html',source));
+      })}
+    }]});
+    await server.listen();
+    win=new BrowserWindow({show:false,width:1280,height:900,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});
+    const js=code=>win.webContents.executeJavaScript(code);
+    const until=async expression=>{const deadline=Date.now()+12000;while(Date.now()<deadline){if(await js(expression))return;await new Promise(r=>setTimeout(r,30))}throw new Error('Timed out: '+expression+' '+JSON.stringify(await js('window.fixtureErrors')))};
+    const capture=async name=>{await js('document.getAnimations().forEach(a=>{if(a.effect.getTiming().iterations!==Infinity)a.finish()})');await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true});await new Promise(r=>setTimeout(r,150));fs.writeFileSync(path.join(output,name+'.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG())};
+    await win.loadURL(server.resolvedUrls.local[0]+'fixture.html');
+    await until('window.fixtureReady && document.documentElement.dataset.chatProvider === "venice" && document.querySelector(".sess[data-id]")');
+    await js(`document.querySelector('.sess[data-id="recorded-history"]').click()`);
+    await until('document.getElementById("timeline").innerText.includes("Synthetic retained answer") && document.getElementById("chatTitle").textContent === "Synthetic retained history"');
+    const visible = selector => js(`(()=>{const n=document.querySelector(${JSON.stringify(selector)});return !!n&&n.getBoundingClientRect().width>0&&n.getBoundingClientRect().height>0&&getComputedStyle(n).visibility!=='hidden'})()`);
+    for(const selector of ['#composer','#newChat','#sidebarScheduled','#sidebarConnection','[data-tab="agents-goal"]','[data-tab="agents-workers"]','.answer-branch','.question-edit']) assert.equal(await visible(selector),false,selector);
+    assert.ok(await visible('#openVenice'));
+    assert.ok(await visible('#timeline'));
+    assert.equal(await js('document.getElementById("openVenice").textContent'),'Open Venice');
+    await js('document.getElementById("openVenice").click()');
+    assert.deepEqual(await js('window.fixtureCalls.filter(c=>c.method==="openLink")'),[{method:'openLink',args:['https://venice.ai/chat/agent',{external:true}]}]);
+    await capture('history-en-dark');
+    await js(`document.getElementById('workspaceSettings').click()`);
+    await until(`document.querySelector('[data-tab="agents-tools"]')?.getBoundingClientRect().height>0`);
+    assert.ok(await visible('[data-tab="agents-tools"]'));
+    await js(`document.querySelector('[data-tab="agents-tools"]').click()`);
+    await until(`document.querySelector('[data-agents-page="tools"]')?.getBoundingClientRect().height>0`);
+    assert.equal(await visible('[data-agents-page="goal"]'),false);
+    assert.equal(await visible('#chatPersonalityEdit'),false);
+    assert.equal(await visible('#chatWritingStyleEdit'),false);
+    await capture('access-en-dark');
+    await js(`document.getElementById('backToChat').click();window.fixture.setLanguage('ja')`);
+    await until('document.getElementById("openVenice").textContent === "Veniceを開く"');
+    win.setSize(800,900);await capture('history-ja-narrow');
+    assert.ok(await visible('#openVenice'));
+    assert.ok(await js(`(()=>{const n=document.getElementById('openVenice').getBoundingClientRect();return n.left>=0&&n.right<=innerWidth&&n.bottom<=innerHeight})()`));
+    const calls=await js('window.fixtureCalls');
+    const forbidden=['sendInput','planTask','goalOpening','requestChatModels','resetSwarm','runScheduleNow','chatgptProjectChoices'];
+    assert.deepEqual(calls.filter(c=>forbidden.includes(c.method)),[]);
+    const errors=await js('window.fixtureErrors');assert.deepEqual(errors,[]);
+    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,openVenice:true,locales:['en','ja'],widths:[1280,800],errors};
+    fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(result,null,2));
+    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
+    console.log('PASS: Venice workspace, retained history, shared access and retired ChatGPT actions. '+output);
+  } finally {win?.destroy();await server?.close()}
+  app.exit(0);
+}).catch(error=>{console.error(error);app.exit(1)});

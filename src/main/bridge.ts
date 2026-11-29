@@ -1,3 +1,4 @@
+import { chatgptAutomationEnabled, chatgptBridgeRoute, requireChatgptAutomation } from './chat-provider.js';
 import { veniceToolGateway, veniceSenderSchema } from './venice-tool-gateway.js';
 import { modelSelectionDiagnostic, type ModelSelectionDiagnostic } from '../shared/model-selection-diagnostic.js';
 import { nextWorkerArchive, onWorkerChatReady, readyForWake, settleWorkerArchive } from './worker-archive.js';
@@ -3045,6 +3046,7 @@ export function onSessionAutomationChange(listener: (sessionId: string, on: bool
 export async function setSessionAutomation(sessionId: string, automation: SessionControlsView['automation'], afterTurn?: boolean,
   /** Who changed it, for the log (#1882). */
   from?: string): Promise<SessionControlsView> {
+  if (automation !== 'off') requireChatgptAutomation();
   const id = await controlledConversation(sessionId);
   if (automation !== 'off' && goalBlockReason(id)) throw new Error(goalWorkerChat(id) ? 'worker_goal_disabled' : 'chat_blocked');
   const mode = automation === 'off' ? goalSwitchFor(id).mode : automation;
@@ -3352,6 +3354,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       origin
     );
   }
+  if (!chatgptAutomationEnabled() && chatgptBridgeRoute(route)) return json(res, 410, { error: 'chatgpt_provider_disabled' }, origin);
   // Charge only an authenticated extension. A random local process must not be able to
   // consume the browser's shared budget before failing origin/authentication.
   if (rateLimited()) return json(res, 429, { error: 'rate_limited' }, origin);
@@ -7000,108 +7003,110 @@ async function startBridgeOnce(epoch: number, prepared?: PreparedBridge): Promis
   // any worker chat the broker is still owed — a run restored from disk at startup
   // has nobody to ask until this moment — and queue() folds a replayed worker into
   // the restored command for the same worker rather than opening a second tab.
-  await restoreChatsAtOnce().catch(() => undefined);
-  try {
-    await restoreCommands();
-  } catch (err) {
-    // Recovery is part of opening the bridge, not best-effort work after it. In particular,
-    // an expired revival cannot be pruned until its broker half is durably stopped. Leaving
-    // the loopback server published after that barrier failed creates a half-started bridge:
-    // later startBridge() calls see `server` and never retry recovery, while unrelated queue
-    // writes can erase the only durable revival row. Close this socket and make the next
-    // start perform recovery from the same durable files again.
-    if (server === instance) server = null;
-    if (port === actual) port = null;
-    bridgeRecovering = false;
-    await new Promise<void>((resolve) => instance.close(() => resolve()));
-    logWarn(`bridge startup recovery failed: ${err instanceof Error ? err.message : String(err)}`);
-    return null;
-  }
-  // A stop can arrive while durable command recovery awaits disk/broker state. Recovery may
-  // finish for consistency, but it must not cross the publication boundary afterwards: no
-  // replay listeners, no timers, and especially no browser delivery belong to a stopped app.
-  if (epoch !== bridgeLifecycleEpoch) return closeCancelledBridgeStart(instance, actual);
-  // A settings-driven stop/start is not a process restart: the in-memory commands survive,
-  // so restoreCommands() quite correctly skips their durable duplicates. stopBridge(),
-  // however, cleared their memory-only deadline timers. Re-arm those retained leases from
-  // their durable claimedAt before delivery is allowed to inspect the queue; otherwise an
-  // expired lease looks queued again and can open the same bootstrap a second time, while
-  // a still-live lease can sit forever with no timer to end it.
-  rearmRetainedCommandDeadlines();
-  dropSwarmChangeListener?.();
-  dropSwarmChangeListener = onSwarmChange(retireInactiveWorkerRecovery);
-  retireInactiveWorkerRecovery();
-  dropGoalChangeListener?.();
-  dropGoalChangeListener = onGoalChange((change) => {
-    notifyBrowserActivity(change?.conversationId, change?.streaming === true);
-  });
-  dropSessionChangeListener?.();
-  dropSessionChangeListener = onNonExtensionSessionChange((change) => {
-    if (!bridgeDesiredRunning || !server || !browserWakeConnected()) return;
-    if (change.allTranscripts) {
-      notifyBrowserActivity();
-      return;
+  if (chatgptAutomationEnabled()) {
+    await restoreChatsAtOnce().catch(() => undefined);
+    try {
+      await restoreCommands();
+    } catch (err) {
+      // Recovery is part of opening the bridge, not best-effort work after it. In particular,
+      // an expired revival cannot be pruned until its broker half is durably stopped. Leaving
+      // the loopback server published after that barrier failed creates a half-started bridge:
+      // later startBridge() calls see `server` and never retry recovery, while unrelated queue
+      // writes can erase the only durable revival row. Close this socket and make the next
+      // start perform recovery from the same durable files again.
+      if (server === instance) server = null;
+      if (port === actual) port = null;
+      bridgeRecovering = false;
+      await new Promise<void>((resolve) => instance.close(() => resolve()));
+      logWarn(`bridge startup recovery failed: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
     }
-    for (const sessionId of change.sessionIds ?? []) {
-      const target = liveConversations().find((entry) => entry.sessionId === sessionId)?.conversationId;
-      if (target) notifyBrowserActivity(target);
-    }
-  });
-  dropRunningToolListener?.();
-  dropRunningToolListener = onRunningToolChange((conversationId) => {
-    notifyBrowserActivity(conversationId);
-  });
-  dropSpawnRequestListener?.();
-  dropSpawnRequestListener = onSpawnRequest((workers) => {
-    for (const worker of workers) queueWorkerBootstrap(worker.id, worker.task, worker.model, worker.reasoningEffort, worker.runId);
-  });
-  // The same replay contract for waking a worker that already has a chat. A run restored
-  // from disk can hold a worker left in `waking` by a crash mid-revival; registering here
-  // is the first moment anything can reopen that tab for it.
-  dropReviveRequestListener?.();
-  dropReviveRequestListener = onReviveRequest((revivals: WorkerRevival[]) => {
-    for (const revival of revivals) {
-      // ChatGPT shows no message box in an archived chat: one this app archived is restored first.
-      if (!readyForWake(revival.conversationId)) continue;
-      queueWorkerRevival(revival.id, revival.conversationId, revival.messageIds, revival.runId);
-    }
-  });
-  dropWorkerChatReadyListener?.();
-  dropWorkerChatReadyListener = onWorkerChatReady((conversationId) => {
-    for (const revival of pendingWorkerRevivals()) {
-      if (revival.conversationId === conversationId) queueWorkerRevival(revival.id, revival.conversationId, revival.messageIds, revival.runId);
-    }
-  });
-  // When a run ends — cleared in the app, finished, or taken over by another chat —
-  // its worker chats must stop existing everywhere at once. A queued bootstrap that
-  // outlives its run is a tab that opens later, introduces itself as a worker of
-  // something that is gone, and cannot join.
-  //
-  // `onSwarmEnd` keeps a set of listeners, so the disposer is held and released on
-  // stop. Without that, a settings save that stops and starts the bridge left the
-  // previous listener registered and the next run end cancelled commands and typed
-  // stop notices once per restart the app had ever done.
-  dropSwarmEndListener?.();
-  dropSwarmEndListener = onSwarmEnd((reason, _retired, runId) => {
-    // Cancelling the queue stops the worker chats that have not opened yet. The ones
-    // already open are not typed into: driving somebody's conversation to tell it to
-    // stop is a second control channel, and the app has no business writing into a chat
-    // it did not open for this. A worker whose run is gone finds that out the moment it
-    // calls the connector, which is the only place it can act from anyway.
-    cancelWorkerCommands(reason, undefined, runId);
-  });
-  if (staleSwarmTimer) clearInterval(staleSwarmTimer);
-  // A stopped bridge is not a sleeping computer: the first tick of a new timer measures no gap.
-  lastRecoverySweepTickAt = 0;
-  staleSwarmTimer = setInterval(() => {
-    noteRecoverySweepTick(Date.now());
-    void runStaleSwarmSweep().catch((err: Error) => logWarn(`stale swarm sweep failed: ${err.message}`));
+    // A stop can arrive while durable command recovery awaits disk/broker state. Recovery may
+    // finish for consistency, but it must not cross the publication boundary afterwards: no
+    // replay listeners, no timers, and especially no browser delivery belong to a stopped app.
+    if (epoch !== bridgeLifecycleEpoch) return closeCancelledBridgeStart(instance, actual);
+    // A settings-driven stop/start is not a process restart: the in-memory commands survive,
+    // so restoreCommands() quite correctly skips their durable duplicates. stopBridge(),
+    // however, cleared their memory-only deadline timers. Re-arm those retained leases from
+    // their durable claimedAt before delivery is allowed to inspect the queue; otherwise an
+    // expired lease looks queued again and can open the same bootstrap a second time, while
+    // a still-live lease can sit forever with no timer to end it.
+    rearmRetainedCommandDeadlines();
+    dropSwarmChangeListener?.();
+    dropSwarmChangeListener = onSwarmChange(retireInactiveWorkerRecovery);
+    retireInactiveWorkerRecovery();
+    dropGoalChangeListener?.();
+    dropGoalChangeListener = onGoalChange((change) => {
+      notifyBrowserActivity(change?.conversationId, change?.streaming === true);
+    });
+    dropSessionChangeListener?.();
+    dropSessionChangeListener = onNonExtensionSessionChange((change) => {
+      if (!bridgeDesiredRunning || !server || !browserWakeConnected()) return;
+      if (change.allTranscripts) {
+        notifyBrowserActivity();
+        return;
+      }
+      for (const sessionId of change.sessionIds ?? []) {
+        const target = liveConversations().find((entry) => entry.sessionId === sessionId)?.conversationId;
+        if (target) notifyBrowserActivity(target);
+      }
+    });
+    dropRunningToolListener?.();
+    dropRunningToolListener = onRunningToolChange((conversationId) => {
+      notifyBrowserActivity(conversationId);
+    });
+    dropSpawnRequestListener?.();
+    dropSpawnRequestListener = onSpawnRequest((workers) => {
+      for (const worker of workers) queueWorkerBootstrap(worker.id, worker.task, worker.model, worker.reasoningEffort, worker.runId);
+    });
+    // The same replay contract for waking a worker that already has a chat. A run restored
+    // from disk can hold a worker left in `waking` by a crash mid-revival; registering here
+    // is the first moment anything can reopen that tab for it.
+    dropReviveRequestListener?.();
+    dropReviveRequestListener = onReviveRequest((revivals: WorkerRevival[]) => {
+      for (const revival of revivals) {
+        // ChatGPT shows no message box in an archived chat: one this app archived is restored first.
+        if (!readyForWake(revival.conversationId)) continue;
+        queueWorkerRevival(revival.id, revival.conversationId, revival.messageIds, revival.runId);
+      }
+    });
+    dropWorkerChatReadyListener?.();
+    dropWorkerChatReadyListener = onWorkerChatReady((conversationId) => {
+      for (const revival of pendingWorkerRevivals()) {
+        if (revival.conversationId === conversationId) queueWorkerRevival(revival.id, revival.conversationId, revival.messageIds, revival.runId);
+      }
+    });
+    // When a run ends — cleared in the app, finished, or taken over by another chat —
+    // its worker chats must stop existing everywhere at once. A queued bootstrap that
+    // outlives its run is a tab that opens later, introduces itself as a worker of
+    // something that is gone, and cannot join.
+    //
+    // `onSwarmEnd` keeps a set of listeners, so the disposer is held and released on
+    // stop. Without that, a settings save that stops and starts the bridge left the
+    // previous listener registered and the next run end cancelled commands and typed
+    // stop notices once per restart the app had ever done.
+    dropSwarmEndListener?.();
+    dropSwarmEndListener = onSwarmEnd((reason, _retired, runId) => {
+      // Cancelling the queue stops the worker chats that have not opened yet. The ones
+      // already open are not typed into: driving somebody's conversation to tell it to
+      // stop is a second control channel, and the app has no business writing into a chat
+      // it did not open for this. A worker whose run is gone finds that out the moment it
+      // calls the connector, which is the only place it can act from anyway.
+      cancelWorkerCommands(reason, undefined, runId);
+    });
+    if (staleSwarmTimer) clearInterval(staleSwarmTimer);
+    // A stopped bridge is not a sleeping computer: the first tick of a new timer measures no gap.
+    lastRecoverySweepTickAt = 0;
+    staleSwarmTimer = setInterval(() => {
+      noteRecoverySweepTick(Date.now());
+      void runStaleSwarmSweep().catch((err: Error) => logWarn(`stale swarm sweep failed: ${err.message}`));
+      void retryUnclaimedBrowserInputs().catch((err: Error) => logWarn(`unclaimed browser input recovery failed: ${err.message}`));
+    }, STALE_SWARM_SWEEP_MS);
+    staleSwarmTimer.unref?.();
+    // A failed pickup can predate bridge startup. Run one pass now as well as on the
+    // maintenance cadence; retryUnclaimedInput owns the exact same-row safety checks.
     void retryUnclaimedBrowserInputs().catch((err: Error) => logWarn(`unclaimed browser input recovery failed: ${err.message}`));
-  }, STALE_SWARM_SWEEP_MS);
-  staleSwarmTimer.unref?.();
-  // A failed pickup can predate bridge startup. Run one pass now as well as on the
-  // maintenance cadence; retryUnclaimedInput owns the exact same-row safety checks.
-  void retryUnclaimedBrowserInputs().catch((err: Error) => logWarn(`unclaimed browser input recovery failed: ${err.message}`));
+  }
   // The recorder decides when a call is Unattributed; this owns what that is worth.
   setCallAttributionListener(noteCallAttribution);
   // Restored obligations get their first pickup grace from serving startup,
@@ -7122,6 +7127,7 @@ async function startBridgeOnce(epoch: number, prepared?: PreparedBridge): Promis
 let unclaimedInputSweep: Promise<void> | null = null;
 /** Recover only a fresh, confirmed pre-Send browser pickup timeout; never recreate a prompt. */
 function retryUnclaimedBrowserInputs(): Promise<void> {
+  if (!chatgptAutomationEnabled()) return Promise.resolve();
   if (unclaimedInputSweep) return unclaimedInputSweep;
   const pass = (async () => {
     const inputs = await listInputs();
@@ -12333,6 +12339,7 @@ function clearUnattributedIncident(): void {
  * for a tab that may open in an hour.
  */
 async function deliver(): Promise<void> {
+  if (!chatgptAutomationEnabled()) return;
   try {
     await deliverOne();
   } catch (err) {
@@ -13399,6 +13406,7 @@ function planCommandRestore(
  * 1 is migrated conservatively, including resume commands whose continuation WAL survived.
  */
 export async function restoreCommands(): Promise<void> {
+  if (!chatgptAutomationEnabled()) return;
   const saved = await readDurable<{
     version?: number;
     commands?: unknown;

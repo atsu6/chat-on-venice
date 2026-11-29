@@ -1,3 +1,5 @@
+import { applyProviderWorkspace } from './provider-workspace.js';
+import { chatgptUiAvailable } from '../shared/chat-provider.js';
 import { DEFAULT_CHAT_PERSONALITY, DEFAULT_CHAT_WRITING_STYLE } from '../shared/chat-style.js';
 import { sendCheckUrl } from '../shared/send-check.js';
 import { applyPhonePush, initPhonePushSettings, readPhonePush } from './phone-push-settings.js';
@@ -2215,6 +2217,7 @@ function apply(next: AppState): void {
     : t("Recent activity only. File contents and credentials are never recorded."));
 
   chatApply(next, previousState?.config);
+  applyProviderWorkspace(next);
 
   applying = false;
 }
@@ -3208,7 +3211,7 @@ initAppShortcuts({
 const viewMenu = initViewMenu({
   search: openChatSearch,
   shortcuts: shortcutsDialog.open,
-  cosBrowser: () => state?.config.ui.chatBrowser === 'cos',
+  cosBrowser: () => chatgptUiAvailable(state) && state?.config.ui.chatBrowser === 'cos',
   showCosBrowser: () => void run(api.showCosBrowser()),
   pets: { toggle: () => pet.toggle(), visible: () => pet.isVisible() },
   zoom: { step: delta => zoom(zoomFactor + delta), reset: () => zoom(1), percent: () => zoomFactor * 100 }
@@ -3238,7 +3241,7 @@ function paletteKeys(name: string): string[] {
 void (async () => {
   await refresh();
   // A first run has nothing set up, so open on the wizard rather than an empty Home.
-  showTab(state && missingStep(state)?.step === 'folder' ? 'setup' : 'chat');
+  showTab(chatgptUiAvailable(state) && state && missingStep(state)?.step === 'folder' ? 'setup' : 'chat');
   // What's New after a real update (#1172); a first run on the Setup wizard has nothing new to show.
   const started = state as AppState | null;
   if (started && missingStep(started)?.step !== 'folder') initWhatsNew(started.update.current, started.config.ui.lastSeenVersion);

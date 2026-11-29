@@ -1,3 +1,4 @@
+import { requireChatgptAutomation } from './chat-provider.js';
 /**
  * Independent prime-owned worker families. Each active incarnation has its own maxWorkers
  * admission limit. Conversation identity resolves an owner; local names such as worker-1
@@ -2171,6 +2172,7 @@ export function requestWorkerBootstraps(ids: readonly string[], runId?: string):
  * becomes prime as a by-product of some other outcome.
  */
 export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResult {
+  requireChatgptAutomation();
   requireEnabled();
   input = { ...input, caller: exactCaller(input.caller) };
   requireFamilySelection(input.caller);

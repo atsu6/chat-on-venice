@@ -1,3 +1,4 @@
+import { chatgptAutomationEnabled } from '../chat-provider.js';
 /**
  * The built-in browser's one way in. It is opt-in: its module, and every hook that module installs,
  * load only once the built-in browser is the selected ChatGPT browser, so the default extension
@@ -48,6 +49,7 @@ export async function loadCosBrowser(): Promise<CosBrowser> {
  * and starts it right away, so it is ready to use; the other browsers never load it just to stop it.
  */
 export async function syncCosBrowser(): Promise<void> {
+  if (!chatgptAutomationEnabled()) return;
   if (getConfig().ui.chatBrowser !== 'cos') {
     loaded?.syncCosBrowser();
     return;

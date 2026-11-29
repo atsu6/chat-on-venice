@@ -1,3 +1,4 @@
+import { requireChatgptAutomation } from '../chat-provider.js';
 /** Explicit desktop sends bring up the existing connection/browser authorities. */
 import { connect, getStatus, onStatusChange } from '../connection.js';
 import { startBridge } from '../bridge.js';
@@ -86,6 +87,7 @@ async function startAcceptedInput(entry: InputEntry, controller: AbortController
   }
 }
 export async function sendDesktopInput(input: InputArgs): Promise<InputEntry> {
+  requireChatgptAutomation();
   if (stopped) throw new Error('The app is shutting down');
   if (input.mode === 'finish' || starting.has(input.id)) return enqueueInput(input);
   const controller = new AbortController(); starting.set(input.id, controller);

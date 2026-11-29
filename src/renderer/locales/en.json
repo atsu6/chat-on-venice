@@ -4145,5 +4145,8 @@
   "Too many file operations are in progress. Try again when they finish.": "Too many file operations are in progress. Try again when they finish.",
   "Another Git operation is in progress. Try again when it finishes.": "Another Git operation is in progress. Try again when it finishes.",
   "Git state needs recovery. Check this branch before retrying; index.lock was kept.": "Git state needs recovery. Check this branch before retrying; index.lock was kept.",
-  "Git committed, but a later step failed. Check the commit before trying again.": "Git committed, but a later step failed. Check the commit before trying again."
+  "Git committed, but a later step failed. Check the commit before trying again.": "Git committed, but a later step failed. Check the commit before trying again.",
+  "ChatGPT sending, Goal and workers are unavailable in this Venice build.": "ChatGPT sending, Goal and workers are unavailable in this Venice build.",
+  "Run tasks from the Venice page panel. Approvals, files and history stay here.": "Run tasks from the Venice page panel. Approvals, files and history stay here.",
+  "Open Venice": "Open Venice"
 }

@@ -38,6 +38,7 @@ const tabLabel = (button: HTMLElement): string =>
 
 /** Shown when its page is: nothing between it and the page is hidden, and no closed wizard step holds it. */
 function offered(node: HTMLElement, page: HTMLElement): boolean {
+  if (node.closest('[data-chatgpt-only]')) return false;
   for (let at: HTMLElement | null = node; at && at !== page; at = at.parentElement) {
     if (at.hidden) return false;
     if (at.classList.contains('step') && at.parentElement?.classList.contains('wizard') && !at.classList.contains('is-open')) return false;

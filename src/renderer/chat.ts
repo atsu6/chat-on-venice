@@ -1,3 +1,4 @@
+import { chatgptUiAvailable, CHATGPT_UNAVAILABLE } from '../shared/chat-provider.js';
 import type { VeniceGrantPending } from '../shared/venice-integration.js';
 import { ageOf, countdownClock } from '../shared/age.js';
 import { DEFAULT_CHAT_PERSONALITY, DEFAULT_CHAT_WRITING_STYLE, MAX_CHAT_STYLE_CHARS } from '../shared/chat-style.js';
@@ -354,7 +355,7 @@ function projectMenuItems(id: string): RowMenuItem[] {
   const link = projects.find(row => row.id === id)?.chatgpt;
   const shieldOff = projects.find(row => row.id === id)?.secretsShieldOff === true;
   const shieldEverywhere = deps.state()?.config.ui.secretsShield !== false;
-  return [
+  const items: RowMenuItem[] = [
     // The row's + button, here too, as a context menu holds every action (#1919).
     { action: 'chat-new', icon: 'i-plus', label: () => t('New chat'), title: () => t('New chat in this project'), run: () => selectNewChat(id) },
     { action: 'group-new', icon: 'i-group', label: () => t('New group'), title: () => t('Add a group to sort this project\'s chats'),
@@ -425,6 +426,7 @@ function projectMenuItems(id: string): RowMenuItem[] {
       run: () => void removeProjectFromSidebar(id)
     }
   ];
+  return items.filter(item => chatgptUiAvailable(deps.state()) || (item.action !== 'chat-new' && !item.action.startsWith('chatgpt-')));
 }
 
 const chatgptProjectPicker = createChatgptProjectPicker({
@@ -1454,6 +1456,7 @@ function sessionRow(summary: SessionSummary): HTMLElement {
   const menu = (at?: { x: number; y: number }) => ({
     owner, at, label: () => shownSessionTitle(summary), anchor: () => rowMenuButton(owner),
     items: () => {
+      if (!chatgptUiAvailable(deps.state())) return items.filter(item => !['open', 'copy-link', 'schedule'].includes(item.action ?? ''));
       const config = deps.state()?.config;
       if (summary.titleSource !== 'manual' || !summary.conversationId || !config?.sessions.checkWebChatTitles) return items;
       const browser = config.ui.chatBrowser;
@@ -2664,7 +2667,8 @@ function paintSessions(): void {
       ui(create, 'title', () => t('New chat in this project'));
       ui(create, 'aria-label', () => t('New chat in this project'));
       create.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); selectNewChat(id); });
-      heading.append(create, more);
+      if (chatgptUiAvailable(deps.state())) heading.append(create);
+      heading.append(more);
     }
     // The project's chat groups lead its list (#1038); each holds its own chats, in its own order.
     const tasks: ProjectTask[] = [];
@@ -3112,6 +3116,7 @@ async function openBookmark(sessionId: string, mark: SessionBookmark): Promise<v
 /** The Edit action under one of your questions. */
 function questionActions(event: Extract<SessionEvent, { kind: 'user_message' }>, later: number): HTMLElement {
   const bar = el('div', 'question-actions');
+  if (!chatgptUiAvailable(deps.state())) return bar;
   const edit = el('button', 'answer-action question-edit') as HTMLButtonElement;
   edit.type = 'button';
   edit.append(icon('i-pencil'));
@@ -3132,6 +3137,7 @@ async function openBranchSource(sessionId: string, messageId: string): Promise<v
 
 /** The reply a new chat may branch from: a native reply in a chat ChatGPT knows, never a worker's. */
 function branchPoint(messageId: string | undefined): typeof newChatBranch {
+  if (!chatgptUiAvailable(deps.state())) return null;
   const source = sessions.find(row => row.id === selectedId);
   if (!source || !messageId || !NATIVE_ID.test(messageId) || !source.conversationId || !NATIVE_ID.test(source.conversationId)) return null;
   if (source.origin?.kind === 'worker' || source.origin?.kind === 'helper') return null;
@@ -3782,6 +3788,7 @@ function applyUserRequests(sessionId: string | null, requests: UserRequestView[]
 let controlsAskedAt = 0;
 const RUNNING_CONTROLS_RECHECK_MS = 20_000;
 async function refreshSessionControls(): Promise<void> {
+  if (!chatgptUiAvailable(deps.state())) return;
   controlsRefreshNeeded = false;
   const id = selectedId, generation = ++controlsGeneration;
   const askedAt = controlsAskedAt = Date.now();
@@ -6702,7 +6709,7 @@ function compactionRow(block: CompactionBlock, previous?: HTMLElement, latest = 
   // without asking ChatGPT to write it again (#1215). The app refuses a summary that is no
   // longer the chat's latest, so only the newest Compact & Resume row offers it.
   const abandoned = block.notes.some((note) => ABANDONED_NOTE.test(note.message.text));
-  if (latest && abandoned && block.handoff && !block.resume && selectedId) {
+  if (chatgptUiAvailable(deps.state()) && latest && abandoned && block.handoff && !block.resume && selectedId) {
     const sessionId = selectedId, handoffId = block.handoff.handoffId;
     const reuse = el('button', 'btn compaction-reuse', () => t("Open a new chat with this summary")) as HTMLButtonElement;
     reuse.type = 'button';
@@ -7173,7 +7180,7 @@ function paintDetail(followBottom = historyBefore === null): void {
   const project = selectedLocalProject();
   $('chatProjectContext').hidden = !project;
   $('chatProjectName').textContent = project?.name ?? '';
-  ui($('chatTitle'), 'textContent', () => summary ? shownSessionTitle(summary) : t("New chat"));
+  ui($('chatTitle'), 'textContent', () => summary ? shownSessionTitle(summary) : t(chatgptUiAvailable(deps.state()) ? "New chat" : "Workspace"));
 
   paintDeliveryControls();
   paintAgentFilter();
@@ -10025,6 +10032,7 @@ async function stopCurrentTurn(): Promise<void> {
 }
 let composerDiscoveryGeneration = 0;
 async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', plan?: string[], planObjective?: string, controlAction = false): Promise<boolean | void> {
+  if (!chatgptUiAvailable(deps.state()) && !controlAction) { toast(t(CHATGPT_UNAVAILABLE)); return false; }
   const input = $<HTMLTextAreaElement>('chatInput');
   const key = draftKey();
   // Taken by this send whatever happens next, so a send that stops early marks no later message.
@@ -10201,7 +10209,7 @@ function showView(name: string): void {
   if (name === 'settings') retireDictation();
   const leavingTimeline = timelineShown() && name !== 'timeline';
   if (leavingTimeline) timelineScrollTop = pane.scrollTop;
-  $('composer').hidden = name === 'settings';
+  $('composer').hidden = name === 'settings' || !chatgptUiAvailable(deps.state());
   $('composerDock').hidden = name === 'settings';
   $('inputQueue').hidden = name !== 'timeline';
   for (const button of $('chatView').querySelectorAll<HTMLButtonElement>('[data-view]')) {
@@ -10802,13 +10810,13 @@ export function initChat(next: Deps): void {
   };
   // With ChatGPT Projects to choose from, a new project's own is decided right after it is added (#1756).
   const offerChatgptProject = (project: LocalProject, known: ReadonlySet<string>, asked: boolean) => {
-    if (asked && !known.has(project.id) && !project.chatgpt) setTimeout(() => void chatgptProjectPicker.offer(project, 'added'), 0);
+    if (chatgptUiAvailable(deps.state()) && asked && !known.has(project.id) && !project.chatgpt) setTimeout(() => void chatgptProjectPicker.offer(project, 'added'), 0);
   };
   const addLocalProject = async () => {
     const button = $<HTMLButtonElement>('addProject'); button.disabled = true;
     const generation = selectionGeneration;
     try {
-      const asked = await chatgptProjectPicker.hasChoices();
+      const asked = chatgptUiAvailable(deps.state()) && await chatgptProjectPicker.hasChoices();
       const known = new Set(projects.map(row => row.id));
       const project = await run(asked ? api.addProject({ chatgpt: 'later' }) : api.addProject());
       if (project) { showAddedProject(project, generation); offerChatgptProject(project, known, asked); }
@@ -10823,7 +10831,7 @@ export function initChat(next: Deps): void {
   const sshProjectDialog = initSshProjectDialog(api, (project, known, asked) => {
     showAddedProject(project, sshDialogGeneration);
     offerChatgptProject(project, known, asked);
-  }, async () => ({ asked: await chatgptProjectPicker.hasChoices(), known: new Set(projects.map(row => row.id)) }));
+  }, async () => ({ asked: chatgptUiAvailable(deps.state()) && await chatgptProjectPicker.hasChoices(), known: new Set(projects.map(row => row.id)) }));
   // A folder on this computer, or one on a server (#1469).
   $('addProject').addEventListener('click', event => {
     event.preventDefault();

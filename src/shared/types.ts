@@ -1,3 +1,4 @@
+import type { ChatProvider } from './chat-provider.js';
 import type { PhonePushSettings } from './phone-push.js';
 import type { ReasoningEffort, RecordingStorageLimitGiB } from './session.js';
 import type { PluginRefreshStatus } from './plugin-refresh.js';
@@ -896,6 +897,8 @@ export function browserExtensionRequired(_config: Pick<Config, 'sessions' | 'mul
 }
 
 export interface AppState {
+  /** Main-owned transport host; absent only in older ChatGPT state snapshots. */
+  chatProvider?: ChatProvider;
   /** Main-owned display key. Optional for older state snapshots; never a profile identity. */
   displayName?: 'Chat On Venice' | 'Chat On Venice (dev)' | 'Chat On Steroids' | 'Chat On Steroids (dev)';
   config: Config;

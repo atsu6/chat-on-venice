@@ -1,3 +1,5 @@
+import { CHATGPT_UNAVAILABLE } from '../shared/chat-provider.js';
+import { chatProvider, chatgptAutomationEnabled, chatgptIpcChannel, requireChatgptAutomation } from './chat-provider.js';
 import { veniceToolGateway, veniceSenderSchema } from './venice-tool-gateway.js';
 import { appBrand } from './app-brand.js';
 import { createSession as createVeniceDebugSession } from './session/store.js';
@@ -698,6 +700,7 @@ async function buildState(): Promise<AppState> {
   const config = getConfig();
   return {
     displayName: appBrand.displayName,
+    chatProvider: chatProvider(),
     config,
     status: getStatus(),
     connectorSchemas: Object.fromEntries(
@@ -728,6 +731,7 @@ async function buildState(): Promise<AppState> {
 }
 
 const SCHEDULE_SAFE_ERRORS = new Set([
+  CHATGPT_UNAVAILABLE,
   'The session exists but its metadata could not be read.',
   'Could not read scheduled-runs state',
   'The saved manual run id belongs to a different scheduled message.',
@@ -759,6 +763,7 @@ function scheduleIpcError(err: unknown): string {
 function handle<T>(channel: string, fn: (payload: unknown, event: IpcMainInvokeEvent) => Promise<T>): void {
   ipcMain.handle(channel, async (event, payload: unknown) => {
     try {
+      if (!chatgptAutomationEnabled() && chatgptIpcChannel(channel)) requireChatgptAutomation();
       return { ok: true as const, data: await fn(payload, event) };
     } catch (err) {
       // The renderer gets a generic text for schedule failures, so the log says which one failed and a safe code, never
@@ -784,6 +789,7 @@ function handle<T>(channel: string, fn: (payload: unknown, event: IpcMainInvokeE
 
 /** Shows a recorded chat's ChatGPT page: its open tab when there is one, else a new one. */
 export async function openSessionChat(id: string): Promise<void> {
+  requireChatgptAutomation();
   const summary = await getSession(id);
   const conversationId = summary?.conversationId;
   if (!conversationId || !/^[0-9a-z-]{8,64}$/i.test(conversationId)) {
@@ -1061,7 +1067,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, quitToInstall
     // commands has to happen while the bridge can still cancel those transports; stopping the
     // bridge first left queued worker/revival commands behind for a later restart to deliver.
     let authorityPersistError: Error | null = null;
-    if (!next.multiAgent.enabled) {
+    if (chatgptAutomationEnabled() && !next.multiAgent.enabled) {
       // Off pauses execution; it is not the destructive Clear swarm action. Preserve every
       // prime-owned worker history so re-enable/restart can still show and revive exact chats.
       pauseSwarmForDisable();
@@ -1082,7 +1088,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, quitToInstall
     };
     // Recording, workers and direct browser tools share the same extension transport.
     // Startup and settings saves use one eligibility rule.
-    await step(() => browserExtensionRequired(next) ? startBridge() : stopBridge());
+    await step(() => !chatgptAutomationEnabled() || browserExtensionRequired(next) ? startBridge() : stopBridge());
     if (before.ui.chatBrowser !== next.ui.chatBrowser) await step(syncCosBrowser);
     if (before.capabilities.screen !== next.capabilities.screen || before.capabilities.control !== next.capabilities.control || before.readOnly !== next.readOnly) wakeBrowserWork('browser-control');
     // Permissions and the second tunnel id both decide whether the optional Desktop
@@ -1512,7 +1518,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, quitToInstall
     const { chatgpt } = z.object({ chatgpt: z.literal('later').optional() }).strict().parse(payload ?? {});
     const window = getWindow();
     if (!window) throw new Error('No window');
-    const result = await dialog.showOpenDialog(window, { ...dialogLabel('Choose a project folder for ChatGPT'), properties: ['openDirectory'] });
+    const result = await dialog.showOpenDialog(window, { ...dialogLabel(chatgptAutomationEnabled() ? 'Choose a project folder for ChatGPT' : 'Choose a project folder'), properties: ['openDirectory'] });
     if (result.canceled || !result.filePaths[0]) return null;
     const folder = result.filePaths[0];
     try { await resolvePath(getConfig().roots, folder); }
@@ -1521,7 +1527,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, quitToInstall
       const state = await approveRoot(folder);
       push('state:changed', state);
     }
-    const project = await addProject(folder, chatgpt ? { chatgpt } : {});
+    const project = await addProject(folder, !chatgptAutomationEnabled() || chatgpt ? { chatgpt: 'later' } : {});
     push('session:changed');
     // Its native ChatGPT Project is created by the browser; tell it there is work.
     if (project.chatgpt?.state === 'requested') wakeBrowserWork();
@@ -1531,7 +1537,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, quitToInstall
   handle('projects:addRemote', async payload => {
     const { address, folder, chatgpt } = (payload ?? {}) as { address?: unknown; folder?: unknown; chatgpt?: unknown };
     if (typeof address !== 'string' || typeof folder !== 'string' || address.length > 300 || folder.length > 4096) throw new Error('Enter an SSH address and a folder');
-    const project = await addRemoteProject(address, folder, {}, chatgpt === 'later' ? { chatgpt: 'later' } : {});
+    const project = await addRemoteProject(address, folder, {}, !chatgptAutomationEnabled() || chatgpt === 'later' ? { chatgpt: 'later' } : {});
     push('session:changed');
     if (project.chatgpt?.state === 'requested') wakeBrowserWork();
     return project;
@@ -2364,7 +2370,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, quitToInstall
     await validateInputImages(input.images ?? []);
     return sendDesktopInput(input);
   });
-  handle('sessions:outbox', async () => (await listInputs()).filter((row) => row.purpose !== 'decision'));
+  handle('sessions:outbox', async () => chatgptAutomationEnabled() ? (await listInputs()).filter((row) => row.purpose !== 'decision') : []);
   handle('sessions:reorderInputs', async (payload) => {
     const { sessionId, ids } = z.object({ sessionId: z.string().min(8).max(64), ids: z.array(z.string().uuid()).min(1).max(10000) }).parse(payload);
     return reorderQueuedInputs(sessionId, ids);

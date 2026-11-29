@@ -1,3 +1,4 @@
+import { configureChatProvider, chatgptAutomationEnabled } from './chat-provider.js';
 import { veniceToolGateway } from './venice-tool-gateway.js';
 import { createVeniceNotifications, openVeniceNotification } from './venice-notifications.js';
 import { anyWindowFocused, createDesktopNoticePresenter, revealNoticeTarget } from './desktop-notification.js';
@@ -151,6 +152,7 @@ import { approvedChatGptImageRequest, RENDERER_CONTENT_SECURITY_POLICY } from '.
 import { editContextMenuTemplate } from './edit-context-menu.js';
 import { connectionLossLine, showConnectionLossNotice } from './connection-loss-notice.js';
 
+configureChatProvider('venice');
 configureAppUserModelId(app);
 
 /** Durable state file holding the multi-agent run. Hashes only, never credentials. */
@@ -226,10 +228,11 @@ function createWindow(): void {
 
   // First use discovers the account once. A restored catalog is immediately usable;
   // showing the window again may observe an existing page, never open another browser attempt.
-  window.on('show', () => {
-    if (!quitting && getChatModels().state === 'unknown') void startChatModelDiscovery(false)
-      .catch(error => logWarn(`model discovery on window open: ${error.message}`));
-  });
+  if (chatgptAutomationEnabled())
+    window.on('show', () => {
+      if (!quitting && getChatModels().state === 'unknown') void startChatModelDiscovery(false)
+        .catch(error => logWarn(`model discovery on window open: ${error.message}`));
+    });
   window.once('ready-to-show', () => {
     // A renderer can finish loading after Cmd+Q has already entered bounded teardown. Never let
     // that late native event make the app visible again while `will-quit` is draining.
@@ -332,6 +335,7 @@ function showWindow(): void {
 }
 
 setFinishNotifier((title, body, sessionId, turnId) => {
+  if (!chatgptAutomationEnabled()) return false;
   phoneNeedsYou(sessionId);
   if (window?.isFocused() || !Notification.isSupported()) return false;
   chatNoticeAt.set(sessionId, Date.now());
@@ -531,11 +535,13 @@ void app.whenReady().then(async () => {
   markStartup('config');
   setRecordingStorageLimit(getConfig().sessions.storageLimitGiB ?? DEFAULT_RECORDING_STORAGE_GIB);
   await loadConnectorProof();
-  await loadWorkerArchive();
+  if (chatgptAutomationEnabled()) await loadWorkerArchive();
   // Worker chats are archived in ChatGPT when the setting is on: a little after their worker reports
   // its task done (#1701), and once the broker retired them for good (#1460).
-  onWorkerFinished((conversationId) => queueWorkerArchives([conversationId], Date.now(), WORKER_ARCHIVE_AFTER_FINISH_MS));
-  onWorkerChatsRetired((conversationIds) => queueWorkerArchives(conversationIds));
+  if (chatgptAutomationEnabled()) {
+    onWorkerFinished((conversationId) => queueWorkerArchives([conversationId], Date.now(), WORKER_ARCHIVE_AFTER_FINISH_MS));
+    onWorkerChatsRetired((conversationIds) => queueWorkerArchives(conversationIds));
+  }
   await loadBrowserProof();
   // Plugins ChatGPT already showed the refresh feature are created: Setup need not wait for a call.
   for (const surface of await enrolledPluginSurfaces()) notePluginInstalled(surface);
@@ -724,10 +730,12 @@ void app.whenReady().then(async () => {
       if (target && !target.isDestroyed()) target.webContents.send('session:changed');
     }
   };
-  const checkSchedules = () => void runDueSchedules(Date.now(), scheduleDeps).catch(error => logWarn(`scheduled runs: the check failed (${safeFailureReason(error)})`));
-  setInterval(checkSchedules, 30_000).unref();
-  powerMonitor.on('resume', checkSchedules);
-  checkSchedules();
+  if (chatgptAutomationEnabled()) {
+    const checkSchedules = () => void runDueSchedules(Date.now(), scheduleDeps).catch(error => logWarn(`scheduled runs: the check failed (${safeFailureReason(error)})`));
+    setInterval(checkSchedules, 30_000).unref();
+    powerMonitor.on('resume', checkSchedules);
+    checkSchedules();
+  }
   // The app's own requests follow the system proxy too, not only the tunnel (#1255).
   configureAppProxy(url => session.defaultSession.resolveProxy(url), () => [
     ...(getConfig().goal.provider.kind === 'custom' ? [getConfig().goal.provider.baseUrl] : []),
@@ -744,19 +752,21 @@ void app.whenReady().then(async () => {
   nativeTheme.themeSource = getConfig().ui.theme;
   // System (#1914): the window follows the operating system when it switches.
   watchSystemTheme(() => getConfig().ui, () => window, refreshPetOverlayAppearance);
-  const savedGoalObjectives = await readDurable<GoalObjectivesSnapshot>(GOAL_OBJECTIVES_STATE);
-  if (windowActivation.isDisabled()) return;
-  restoreGoalObjectives(savedGoalObjectives);
-  const savedGoalSwitches = await readDurable<GoalSwitchesSnapshot>(GOAL_SWITCHES_STATE);
-  if (windowActivation.isDisabled()) return;
-  restoreGoalSwitches(savedGoalSwitches);
-  const savedGoalOutcomes = await readDurable<GoalOutcomesSnapshot>(GOAL_OUTCOMES_STATE);
-  if (windowActivation.isDisabled()) return;
-  restoreGoalOutcomes(savedGoalOutcomes);
-  const savedGoalReplies = await readDurable<GoalRepliesSnapshot>(GOAL_REPLIES_STATE);
-  if (windowActivation.isDisabled()) return;
-  restoreGoalReplies(savedGoalReplies);
-  restoreGoalHelperSize(await readDurable(GOAL_HELPER_SIZE_STATE));
+  if (chatgptAutomationEnabled()) {
+    const savedGoalObjectives = await readDurable<GoalObjectivesSnapshot>(GOAL_OBJECTIVES_STATE);
+    if (windowActivation.isDisabled()) return;
+    restoreGoalObjectives(savedGoalObjectives);
+    const savedGoalSwitches = await readDurable<GoalSwitchesSnapshot>(GOAL_SWITCHES_STATE);
+    if (windowActivation.isDisabled()) return;
+    restoreGoalSwitches(savedGoalSwitches);
+    const savedGoalOutcomes = await readDurable<GoalOutcomesSnapshot>(GOAL_OUTCOMES_STATE);
+    if (windowActivation.isDisabled()) return;
+    restoreGoalOutcomes(savedGoalOutcomes);
+    const savedGoalReplies = await readDurable<GoalRepliesSnapshot>(GOAL_REPLIES_STATE);
+    if (windowActivation.isDisabled()) return;
+    restoreGoalReplies(savedGoalReplies);
+    restoreGoalHelperSize(await readDurable(GOAL_HELPER_SIZE_STATE));
+  }
   // Request ownership must exist before either side of the bridge can race in. A request id
   // that was proved yesterday remains the same workflow today even if its ChatGPT tab closed.
   await restoreRequestCorrelations();
@@ -771,87 +781,89 @@ void app.whenReady().then(async () => {
   if (windowActivation.isDisabled()) return;
   // This computer's learned hold after a new tunnel-client (#1788), before any tunnel starts.
   await restoreRouteHold();
-  setAgentConversationLookup(agentConversation);
-  // The prime's chat is the user's own, so no extension report can name it. It is bound
-  // when the recorder manages to place the prime's first call. See recordToolCall.
-  setAgentBinder(bindConversation);
-  // Before anything can call an agent tool, and before a run is restored: the broker
-  // decides whether a previous run has been abandoned partly from which ChatGPT tabs are
-  // open, and without this it can only answer "I cannot see" — which it treats, on
-  // purpose, as a reason to leave the existing run alone.
-  // How a fresh chat opens when no browser can be asked to open it. The app asks the OS for
-  // the ChatGPT URL, which launches the browser if it is closed and creates the tab if there
-  // is none — the two cases the old "wait for a ChatGPT tab to poll us" delivery could never
-  // handle. Wired before any restored command is delivered, so a resume queued yesterday opens
-  // as soon as the bridge starts rather than waiting for the user to visit ChatGPT.
-  //
-  // It is deliberately not how a page-driven Compact & Resume opens chat B. The OS resolves a
-  // URL to whichever browser instance last had focus, which is a different window — and can be
-  // a browser without this extension in it — from the one holding chat A. That decision belongs
-  // to the browser that owns the source chat; see bridge.ts::offerPlacement.
-  setBrowserOpener(async (url) => {
-    // Let the command owner report launch failure; another browser may belong to another account.
-    await openInPreferredBrowser(url);
-  });
+  if (chatgptAutomationEnabled()) {
+    setAgentConversationLookup(agentConversation);
+    // The prime's chat is the user's own, so no extension report can name it. It is bound
+    // when the recorder manages to place the prime's first call. See recordToolCall.
+    setAgentBinder(bindConversation);
+    // Before anything can call an agent tool, and before a run is restored: the broker
+    // decides whether a previous run has been abandoned partly from which ChatGPT tabs are
+    // open, and without this it can only answer "I cannot see" — which it treats, on
+    // purpose, as a reason to leave the existing run alone.
+    // How a fresh chat opens when no browser can be asked to open it. The app asks the OS for
+    // the ChatGPT URL, which launches the browser if it is closed and creates the tab if there
+    // is none — the two cases the old "wait for a ChatGPT tab to poll us" delivery could never
+    // handle. Wired before any restored command is delivered, so a resume queued yesterday opens
+    // as soon as the bridge starts rather than waiting for the user to visit ChatGPT.
+    //
+    // It is deliberately not how a page-driven Compact & Resume opens chat B. The OS resolves a
+    // URL to whichever browser instance last had focus, which is a different window — and can be
+    // a browser without this extension in it — from the one holding chat A. That decision belongs
+    // to the browser that owns the source chat; see bridge.ts::offerPlacement.
+    setBrowserOpener(async (url) => {
+      // Let the command owner report launch failure; another browser may belong to another account.
+      await openInPreferredBrowser(url);
+    });
 
-  // Persistence is a process-lifetime dependency of the broker, not a feature-toggle
-  // dependency. Multi-agent can be enabled from Settings without restarting the process;
-  // keeping both sinks wired from startup guarantees the first spawn can cross its durable
-  // acceptance barrier even when this launch began with multi-agent disabled.
-  onSwarmPersist(() => writeDurableSoon(SWARM_STATE, snapshotSwarm()));
-  onSwarmPersistNow((snapshot) => writeDurableNow(SWARM_STATE, snapshot));
+    // Persistence is a process-lifetime dependency of the broker, not a feature-toggle
+    // dependency. Multi-agent can be enabled from Settings without restarting the process;
+    // keeping both sinks wired from startup guarantees the first spawn can cross its durable
+    // acceptance barrier even when this launch began with multi-agent disabled.
+    onSwarmPersist(() => writeDurableSoon(SWARM_STATE, snapshotSwarm()));
+    onSwarmPersistNow((snapshot) => writeDurableNow(SWARM_STATE, snapshot));
 
-  // A multi-agent run outlives this process. Restoring it before the bridge starts
-  // means a worker that never joined gets its chat re-requested through the same queue
-  // as a fresh one, rather than being stranded with a key nobody has.
-  onRetiredWorkersPersist(() => writeDurableSoon(RETIRED_WORKERS_STATE, snapshotRetiredWorkers()));
-  onRetiredWorkersPersistNow((snapshot) => writeDurableNow(RETIRED_WORKERS_STATE, snapshot));
-  const retiredWorkers = await readDurable<RetiredWorkersSnapshot>(RETIRED_WORKERS_STATE);
-  if (windowActivation.isDisabled()) return;
-  restoreRetiredWorkers(retiredWorkers);
-  const savedSwarm = await readDurable<SwarmSnapshot>(SWARM_STATE);
-  if (windowActivation.isDisabled()) return;
-  // From the saved snapshot itself, so families the restore prunes as expired keep their names in
-  // history; in the background, since startup does not wait on presentation.
-  void archiveWorkerAssignments(savedSwarm);
-  restoreSwarm(savedSwarm);
-  // Restore only marker-verified leases after broker identity is loaded and before any
-  // browser/MCP worker can execute. An existing isolated worker retains its assigned
-  // checkout even if autoWorktrees has subsequently been turned Off in Settings.
-  if (getConfig().roots.length > 0) {
-    try {
-      // Recovery is authorized only by the durable broker workers loaded above, not by
-      // self-asserting filesystem markers left from unaccepted or pruned allocations.
-      const recovered = await restoreManagedWorktrees(getConfig().roots, managedWorkerRecoveryIdentities());
-      logInfo(`worktrees: restored ${recovered.restored.length} worker workspace(s); refused ${recovered.rejected.length} invalid marker(s)`);
-    } catch (error) {
-      // No marker is accepted on failure; workspace resolution must still require an
-      // exact active lease rather than silently sending this worker into the prime cwd.
-      logWarn(`worktrees: restore failed: ${error instanceof Error ? error.message : String(error)}`);
+    // A multi-agent run outlives this process. Restoring it before the bridge starts
+    // means a worker that never joined gets its chat re-requested through the same queue
+    // as a fresh one, rather than being stranded with a key nobody has.
+    onRetiredWorkersPersist(() => writeDurableSoon(RETIRED_WORKERS_STATE, snapshotRetiredWorkers()));
+    onRetiredWorkersPersistNow((snapshot) => writeDurableNow(RETIRED_WORKERS_STATE, snapshot));
+    const retiredWorkers = await readDurable<RetiredWorkersSnapshot>(RETIRED_WORKERS_STATE);
+    if (windowActivation.isDisabled()) return;
+    restoreRetiredWorkers(retiredWorkers);
+    const savedSwarm = await readDurable<SwarmSnapshot>(SWARM_STATE);
+    if (windowActivation.isDisabled()) return;
+    // From the saved snapshot itself, so families the restore prunes as expired keep their names in
+    // history; in the background, since startup does not wait on presentation.
+    void archiveWorkerAssignments(savedSwarm);
+    restoreSwarm(savedSwarm);
+    // Restore only marker-verified leases after broker identity is loaded and before any
+    // browser/MCP worker can execute. An existing isolated worker retains its assigned
+    // checkout even if autoWorktrees has subsequently been turned Off in Settings.
+    if (getConfig().roots.length > 0) {
+      try {
+        // Recovery is authorized only by the durable broker workers loaded above, not by
+        // self-asserting filesystem markers left from unaccepted or pruned allocations.
+        const recovered = await restoreManagedWorktrees(getConfig().roots, managedWorkerRecoveryIdentities());
+        logInfo(`worktrees: restored ${recovered.restored.length} worker workspace(s); refused ${recovered.rejected.length} invalid marker(s)`);
+      } catch (error) {
+        // No marker is accepted on failure; workspace resolution must still require an
+        // exact active lease rather than silently sending this worker into the prime cwd.
+        logWarn(`worktrees: restore failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      if (windowActivation.isDisabled()) return;
     }
+    if (!getConfig().multiAgent.enabled) {
+      // A feature toggle is a pause, not Clear swarm. Canonicalize any active incarnation left by
+      // a crash into stopped prime-owned history before the bridge exists, then make that safer
+      // projection durable. Re-enabling later in this process or after another restart recovers the
+      // same exact worker conversations without letting disabled workers consume execution slots.
+      pauseSwarmForDisable('multi-agent mode is disabled');
+      await writeDurableNow(SWARM_STATE, snapshotSwarm());
+      if (windowActivation.isDisabled()) return;
+    }
+    // Continuation recovery is after swarm restore because an interrupted durable rebind may
+    // have to finish publishing the prime transfer that was frozen in that snapshot.
+    setContinuationRecoveryHooks({
+      repairPrimeTransfer: repairPrimeConversationAfterRecovery,
+      hasPrimeFleet: primeFleetIn
+    });
+    const savedContinuations = await readDurable<ContinuationSnapshot>(CONTINUATIONS_STATE);
+    if (windowActivation.isDisabled()) return;
+    await restoreContinuations(savedContinuations);
+    if (windowActivation.isDisabled()) return;
+    await reconcileAgentRequestOwners();
     if (windowActivation.isDisabled()) return;
   }
-  if (!getConfig().multiAgent.enabled) {
-    // A feature toggle is a pause, not Clear swarm. Canonicalize any active incarnation left by
-    // a crash into stopped prime-owned history before the bridge exists, then make that safer
-    // projection durable. Re-enabling later in this process or after another restart recovers the
-    // same exact worker conversations without letting disabled workers consume execution slots.
-    pauseSwarmForDisable('multi-agent mode is disabled');
-    await writeDurableNow(SWARM_STATE, snapshotSwarm());
-    if (windowActivation.isDisabled()) return;
-  }
-  // Continuation recovery is after swarm restore because an interrupted durable rebind may
-  // have to finish publishing the prime transfer that was frozen in that snapshot.
-  setContinuationRecoveryHooks({
-    repairPrimeTransfer: repairPrimeConversationAfterRecovery,
-    hasPrimeFleet: primeFleetIn
-  });
-  const savedContinuations = await readDurable<ContinuationSnapshot>(CONTINUATIONS_STATE);
-  if (windowActivation.isDisabled()) return;
-  await restoreContinuations(savedContinuations);
-  if (windowActivation.isDisabled()) return;
-  await reconcileAgentRequestOwners();
-  if (windowActivation.isDisabled()) return;
   // Runtime GC consumes restored broker/session/exec ownership only. It owns no worker lifecycle
   // state and does not run until its first coarse interval after this point.
   startAgentRuntimeGc();
@@ -942,7 +954,7 @@ void app.whenReady().then(async () => {
   // ipc.ts uses the same eligibility rule when settings change.
   // The CoS browser starts once the bridge listens: its extension looks for the app as soon as it
   // loads, and a miss would leave it waiting for its next retry.
-  if (browserExtensionRequired(getConfig())) {
+  if (!chatgptAutomationEnabled() || browserExtensionRequired(getConfig())) {
     void startBridge().finally(() => void syncCosBrowser());
   } else void syncCosBrowser();
   // Opt-in, and only once every fact it projects has been restored. ipc.ts starts and stops it
@@ -950,7 +962,7 @@ void app.whenReady().then(async () => {
   if (getConfig().controlApi.enabled) {
     startControlApi().catch((error: Error) => logWarn(`control API did not start: ${error.message}`));
   }
-  if (getConfig().ui.autoConnect) void connect();
+  if (chatgptAutomationEnabled() && getConfig().ui.autoConnect) void connect();
   void resumeUpdateRefresh().catch((error: Error) => logWarn(`update refresh did not resume: ${error.message}`));
 
   // Never awaited: an unreachable GitHub, a slow download or a broken release must not delay a
