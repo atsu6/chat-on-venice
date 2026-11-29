@@ -3845,3 +3845,60 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - npm ciのauditは既存lockで15件（moderate 8 / high 7）を報告した。依存・lockは変更せず、audit fixは今回の範囲外。
 - 次は既存ロードマップに戻り、ChatGPT専用の起動・所有境界を単位ごとに整理する。共通の承認・IPC・ツール・履歴・通知は残す。
   Desktop AX / visionはその後。既存の実送信枠は消費済みのままで、今回追加送信はしない。
+
+
+## 2026-11-29 — ChatGPT専用整理の第一段階: 拡張の起動・復旧境界
+
+### 分かったこと
+
+- 利用者から、共通の承認・ツール・履歴・通知を残し、通常版維持・pushなしで整理を進める指示を受けた。
+  文字作業MVPと通信失敗の基準を基に、最初のまとまりを拡張の起動・接続・復旧に絞った。実装は`97acff72`。
+- 静的登録と回復注入だけをVenice専用にしても、worker起動のensurePaired / reportPresence、install / startup / alarm、
+  ログインwatcher、旧popupから通常bridgeへ進むコードが残っていた。
+  この整理では、それらの実行入口と旧messageをmanifestのprovider判定で休止し、旧discoveryから通常版を探索しない。
+  staleなalarmも自拡張の`clf-bridge-drain`だけをclearし、再登録しない。
+- 新しい永続フラグやブランド名との結合は作らず、既存manifestの登録hostを唯一の判断にした。
+  ChatGPT対応manifestの既存動作は残す。旧token / journal / ACK / revival等は消さず、Venice所有者へ読み込んで再送・移行しない。
+  Venice用のbrowserIdだけを同じ値で復元し、既存の独立transportとgrantライフサイクルを維持した。
+- 新しいVenice専用popupは、既存ferroとパレットを使って接続先の識別に絞った。
+  正しいVenice appを発見したことと、run権限の承認を分け、録画・上書き・session transferの操作を表示しない。
+  `cos-venice-status`は自拡張の当該popupだけに応答する。専用helloだけを使い、pair / tool / grantを送らずtokenも返さない。
+  自動pollはなく、popupを開いた時と再確認だけ。新規8キーはja/enへ明示登録し、他言語は既存fallbackを使う。
+- `src/`、承認UI、kernel、ローカルツール、runのプロセス所有、履歴、通知のコードは変更していない。
+  共通のbrowser-control実装も削除しない。Venice作業タブのDOM・local tool・navigation / tab-close失効を保持した。
+  Electron側のChatGPT送信・Goal / worker起動、旧content / fiber / ChatGPT DOM / popup等の物理削除は残っている。
+  整理全体の完了とは扱わず、次のまとまりへ引き継ぐ。
+
+### 検証と修正経緯
+
+- 新規17件は全background workerを現在のVenice manifestと合成Chrome APIで実行する。
+  起動・install / startup / alarm・ChatGPTタブ変化でHTTP / タブ探索・操作 / 注入0、旧8メッセージの入口拒否、
+  通常版除外・異なる送信元の拒否、i18n / Venice tool dispatchとtab-close失効を検査した。
+- 初回はCJSの旧部分harnessに新しいprovider判定が無く1件失敗した。
+  helperへ実際の判定コードと明示的なChatGPT対応manifestを与え、従来dispatcherのassertは変えず維持した。
+  現在のVenice専用manifestは新しい全workerテストで別に検証する。CJSは142 passed / 0 failed / 0 skippedへ復帰した。
+- 対象5ファイルは448 passed / 0 failed / 0 skipped。既存テストの削除・skip・assert／timeout緩和はない。
+- 実Chromium画面の最初の失敗は合成i18n応答の不足。実カタログを返すようharnessを直した。
+  新しいHTMLの参照先も旧action名から正しい`extension_name`へ修正した。
+  最終はen/lightとja/darkで正常・未検出・不一致・app側切断、再確認が成功。statusは各4件だけ、axe違反・page error・横溢れ0。
+  PNG8件とresult.jsonの実在・非0サイズ、正常と未検出のPNGの非同一を検査後にPASSを出す。
+  実PNGを開いて製品名・ferro・日本語の折返し・ボタンを確認した。
+- 最終候補`97acff72`の`npm run verify`は終了コード0。
+  通常群13,094 passed / 194 skipped（539 passed / 19 skippedファイル）、
+  直列群6 passed / 24 skipped（1 passed / 1 skippedファイル）の合計は
+  **13,100 passed / 0 failed / 218 skipped、540 passed / 0 failed / 20 skippedファイル**。
+  13,083成功から新規17件の増加で、既存skip総数は218のまま。CJS142件はこの数字と別集計。
+  privacy / notices / native source metadata / ripgrep / typecheck / Electron解決が成功、buildも終了コード0。
+  既存jsdomのDOM未定義・未実装APIのstderrは消すために無関係な修正をせず、そのまま残している。
+- 通常版PID25120 / 8765は2.1.56、開発版PID25622 / 8766は2.1.55で両paired=true、保存grantのactive=0。
+  両アプリの起動・停止・再起動操作はしていない。実Veniceへの追加送信とpush / PRは0。
+- 証拠はGit除外の`outputs/chatgpt-cleanup-20261129/`。最終画面は`popup-fixed.log`と`popup/`。
+  初回のCJS / 画面失敗ログも残す。手順と残す境界は`venice-chatgpt-cleanup.md`、契約は統合計画§18。
+
+### 不明なこと / 次に確認したいこと
+
+- 個人用Chromeの開発用拡張を再読み込みしての実機受け入れは未実施。実Veniceへの追加送信は0。
+  新しいpopupとworkerを実際に使うには、開発用拡張だけを再読み込みする。通常版や既存ChatGPTページは自動操作していない。
+- 次はElectron側のChatGPT専用送信・Goal / worker / compact復旧の起動入口とrendererの操作導線を一緒に整理する。
+  共有のbridge listener、承認、kernel、履歴、通知は残す。参照が消えた専用コードの物理削除はその後に行う。
+  Desktop AX / visionはこの整理より後。push・PR作成はしない。

@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-29
 
-**文字作業MVPの通し基準と、推論HTTP失敗の早期伝播・自動失効・設定復元を実Chromeで確認済み。次はChatGPT専用部分の整理。Desktopはその後。**
+**文字作業MVPの通し基準と、推論HTTP失敗の早期伝播・自動失効・設定復元を実Chromeで確認済み。ChatGPT専用部分を整理中。拡張の起動・復旧境界は切り離し、次はElectron側。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -21,7 +21,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
   今回の別課題はread → find → patch → exec → doneが1試行中1完走。値だけのsummary、4ツールの実記録、編集結果、HTTP5件全200・欠落なしを確認した。
   read / findは実モデルで各1回を連ね、正解一致まで確認した（read/find試行2件中1件成功）。
   別枠の新規chat read/done試験は3件中、今回1件が完走・以前2件は失効停止。今回の実read1件・正解一致を実台帳とcanonical履歴で確認した。
-- 最新の全体検証（2026-11-27 / `d940239c`）: Vitest **13,003 passed / 0 failed / 218 skipped**、
+- 通信失敗修正時の全体検証（2026-11-27 / `d940239c`）: Vitest **13,003 passed / 0 failed / 218 skipped**、
   ファイル **539 passed / 0 failed / 20 skipped**。通知までの12,984件に接続分離15件・探索診断と実HTTP連結2件、今回の通信失敗回帰2件を追加した。
   先行した3失敗は、テストの判定を変えずrunnerの並列上限を直して解消した（`7aa17bcb`）。
   通常経路のCJSは**142 passed / 0 failed / 0 skipped**（今回13件追加）。判定・timeout・既存skipは変更していない。
@@ -40,10 +40,22 @@ CJS **142 passed / 0 failed / 0 skipped**。typecheck / build / 標準verifyと�
 実ElectronのFiles画面・日本語のRefresh→再保存確認が成功。
 採用元・ローカルcommit対応と検証の詳細は`venice-upstream-2.1.56.md`。次の開発順序は変えない。
 
+### ChatGPT整理 — 拡張の起動・復旧境界を切り離し
+
+第一段階の実装は`97acff72`。現在のVenice-only manifestでは、通常bridgeへの自動pair / presence / 再送、
+ChatGPTの復旧・ログインwatcher・旧messageを休止した。旧storageや履歴は消さない。
+専用popupはVenice endpointの識別だけで、開くだけではpair / grantを送らない。
+共通の承認・kernel・ツール・履歴・通知、Veniceの作業タブDOMと失効は維持する。
+対象448テストとCJS142件、en/ja・light/darkのheadless実描画が成功。
+最終候補の全体は**13,100 passed / 0 failed / 218 skipped**（540 passed / 20 skippedファイル）。
+CJSは別に**142 passed / 0 failed / 0 skipped**。typecheck / build / 標準verifyも成功。
+Chromeに読まれている版への反映は開発用拡張の再読み込みが必要で、実機受け入れは未実施。
+次はElectron側の専用起動とUI導線、その後に未参照コードの物理削除。詳細は`venice-chatgpt-cleanup.md`。
+
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-通し基準に続き、修正版の推論HTTP失敗・自動失効・設定復元も実Chromeで確認した。次に不要な処理を単位ごとに整理する。承認・IPC・ツール実行・履歴・通知の共通基盤は残す。
+通し基準に続き、修正版の推論HTTP失敗・自動失効・設定復元も実Chromeで確認した。拡張の起動・復旧境界は切り離した。次にElectron側を単位ごとに整理する。承認・IPC・ツール実行・履歴・通知の共通基盤は残す。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |

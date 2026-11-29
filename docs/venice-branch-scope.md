@@ -171,6 +171,16 @@ reportPresence → askChatGptSignedInにはVenice-only判定がなく、条件�
 先に既存の失敗伝播を早め、共有の承認・IPC・kernel・プロセス管理・履歴・通知を残して専用処理を切り分ける。単なる文字列一致でファイルやテストを削らない。
 根拠は`outputs/venice-mvp/workflow-20261127-870176bd5a/interference-audit.json`と`result.json`。再照合手順は`venice-mvp-check.md`の通し基準節。
 
+### 2026-11-29: 残っていた通常bridge起動を休止
+
+`97acff72`で上記の整理候補に着手した。manifestがVeniceだけなら、起動・install / startup / alarm・
+ChatGPTタブイベント・旧messageからの探索、pair、presence、復旧、journal再送を行わない。
+旧保存値は消さず採用・移行を止め、Venice用browserIdと独立transportだけを使う。
+新しい専用popupはVeniceの識別だけを行い、ChatGPT録画・上書き・session transferを提示しない。
+従来コードとテストは保持し、物理削除はまだ行っていない。共有kernel・承認・履歴・通知、VeniceのDOM / grant失効は維持した。
+境界、17件の全worker回帰、対象448件とCJS142件、画面確認は`venice-chatgpt-cleanup.md`を参照。
+個人用Chromeへ再読み込みしての実測は未実施であり、通常版のChatGPT操作を実機で試してはいない。
+
 ## 旧b8688e12の全変更ファイル
 
 ブランド専用ファイルは0件。ブランドと基盤が同居する14件は拡張の13言語catalogとmanifest。

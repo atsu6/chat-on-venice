@@ -863,14 +863,22 @@ Veniceのローカル通信は、通常版の接続port / tokenを借りない�
   通常版の専用helloが失敗しても、その通常版へのpairやツール送信は行わない。
 - 接続先とcredentialはbackgroundだけの`chrome.storage.session`へ、`cosVeniceAppConnection`として保持する。
   MV3復帰後も同じ接続先を先に確認する。ページやモデルへtokenを返さない。
-- backgroundの`/venice/`分岐だけがこの接続を使う。それ以外の探索順、token、意図的なDisconnectの扱いは既存のまま。
-  Veniceアプリ側のDisconnectは専用helloと401で尊重し、自動的に解除しない。
+- backgroundの`/venice/`分岐と専用popupの識別がこの接続を使う。Veniceだけのmanifestでは旧ChatGPT bridgeの自動起動・探索・復旧を休止する。
+  ChatGPT対応manifestでは従来の探索順とtokenを保持する。Veniceアプリ側のDisconnectは専用helloと401で尊重し、自動的に解除しない。
 - pairingは既存`POST /pair {reuse:true}`を使う。401は実行前の拒否として、この接続だけを1回再取得する。
   ネットワーク例外、429、実行結果不明ではtransportからツールを再送しない。再取得は既存callId台帳を使う。
 - 接続先の識別と、runのファイル・write・shell同意は別。正しいアプリに接続できても、runのroot承認まではツールを実行しない。
 
 再実行は`venice-mvp-check.md`を参照。拡張のソースを変えた場合は、開発用拡張自体の再読み込み後、検証用Veniceページも再読み込みする。
 通常版の終了や、Consoleからのtoken取得・debug grantによる代用はしない。
+
+### 2026-11-29: 拡張のChatGPT起動・復旧を休止
+
+`chatgptBridgeEnabled()`は既存manifestを唯一のprovider判断にする。Veniceだけのビルドでは、
+worker起動・install / startup / alarm・ChatGPTタブイベント・旧runtime要求から通常bridgeや復旧を開始しない。
+旧token / journal / revivalをVeniceへ採用せず、保存値そのものは残す。
+`cos-venice-status`は自拡張の`venice-popup.html`だけに公開し、専用helloで識別する。popupを開くだけでpair / grantは送らない。
+Veniceのgrantライフサイクル・作業タブDOM・kernel・履歴・通知は維持する。詳細は`venice-chatgpt-cleanup.md`。
 
 ## 19. 推論応答の通信失敗を早期に終了する
 
