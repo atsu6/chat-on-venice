@@ -287,8 +287,17 @@ GeneralのfollowUp / enterSends / playfulContinue / mentionCore / mentionPlugins
 専用19キーを13カタログから削除する。旧ChatGPTの承認説明とVenice grant承認は別の所有者で、後者は変更しない。
 専用4ケース廃止・新規4ケースと、共有Setup / 導入図 / 現行Veniceの実Electron検査は`venice-setup-guide-retirement.md`。
 
+## 第十三段階: 旧接続案内・実行ブラウザー選択を削除する
+
+実装`fb28e409`。旧ログイン・ログアウト・実行ブラウザー選択と、ChatGPTへのプラグイン追加・refresh案内を所有者ごと削除した。
+拡張導入は同じDOMを現行Veniceからdialogで開く。導入先の選択はローカル表示だけで、旧ui値と未設定の区別を維持する。
+profile / APIキー・権限とMCP設定、ローカルProject・承認・ツール・履歴・通知・Core Stopは変更しない。
+共通Setupは旧ChatGPTへの追加ステップを除く6ステップ。設定完了・導入完了をproviderのタスク成功とは扱わない。
+専用5ケース廃止・新規8ケース、混在検査と共通i18nの継続先は`venice-connection-ui-retirement.md`。
+最終標準verifyは10,782 passed / 0 failed / 218 skipped。CJS142件、typecheck / buildと4実Electron検査も成功した。
+
 ## 次のまとまり
 
-残る非表示Setupの接続案内・ブラウザー選択の専用参照を、共通profile / APIキー・権限と拡張導入から分離する。
-翻訳だけを先に削除しない。ローカルProject・承認・ツール・履歴・通知とCore Stop、保存済み設定・互換receiptを維持する。
+非表示Browserページに残る旧background tab / refresh / browser preferences等の動作設定を、共通bridge port・Disconnect・履歴保存から切り分ける。
+参照中の翻訳や保存済み設定だけを先に削除しない。ローカルProject・承認・ツール・履歴・通知・Core Stopと互換receiptを維持する。
 Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。

@@ -4397,3 +4397,44 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - 旧接続案内とブラウザー選択の専用参照を、残す資格情報・権限・拡張導入から切り分ける。
   現行Venice UI、ローカルProject・承認・ツール・履歴・通知・Core Stopと既存記録を維持する。
+
+
+## 2026-11-30 — 旧接続案内・実行ブラウザー選択UIの整理
+
+### 分かったこと
+
+- 実装`fb28e409`、比較元`4b1a0570`。旧Setupのログイン/ログアウト・実行ブラウザー選択・ChatGPTへのプラグイン追加とworkspace admin案内を削除した。
+  common profile / APIキー・権限とMCP接続設定は維持する。拡張導入のブラウザー選択は残し、同じ導入DOMを現行Veniceからdialogで開く。
+  ローカルProject・承認・gateway / kernel・履歴・通知・CoreプロセスStop、main / preload / sharedと拡張本体の変更は0。
+- 共有設定の保存は旧chatBrowser / cosBrowserMinimizeの値と未設定を保持する。導入先の選択や再描画で保存しない。
+  native dialogの開閉・再利用、導入図とキーボード操作、フォルダーを開く既存APIを継続した。
+  ブラウザー切替後の遅延open応答やコピー失敗では成功表示しない。導入・ログイン・実Veniceタスク成功を別の状態として扱う。
+- MCPの待受・client接触・tool callは観測値で表示する。bigRequestは従来どおりlastRequestAtを表示し、ラベルを「最後のMCPリクエスト」にした。
+  共有の接続名・URL・資格情報と明示的な外部ブラウザー導線は保持し、ChatGPTのinstalledAtによる最後のSetupステップだけを外した。
+  旧実行先アイコン1件と専用CSS、未使用のsign-in / sign-out glyph定義2行を削除した。フォント本体と拡張導入の79資産は維持する。
+- 親のmain関数92個のうち82本文は不変。変更7、専用3削除・導入dialog関数1追加で最終90個。
+  ソース内のid付きinput / select / textareaは153個から151個へ。削除は旧ブラウザー選択2個だけで、残りの開始タグは不変。
+  新規コピー34キーはja/enへ登録。他言語は既存の英語fallbackを使う。廃止した公開件数の1キーとその複数形だけ13カタログから削除し、その他の既存値変更は0。
+- 初回全体は`icon-font.test.ts`の未使用sign-in / sign-out定義2個と、`runtime-enable-and-extension.test.ts`の旧browserContinue前提で2失敗した。
+  前者は製品CSSの収録定義を同期し、テストは不変。後者は廃止ボタンのassertだけを不在・新dialog入口のassertへ変更した。
+  ZIP / 固定release / preload / IPCと共通の復旧・記録のassertは維持した。修正後の対象5ファイル93件、別のPlugins29件が成功した。
+- 最終標準verifyは終了コード0。**10,782 passed / 0 failed / 218 skipped、534 passed / 0 failed / 20 skippedファイル**（554ファイル）。
+  親10,779から専用5件廃止・新規8件で+3、全554ファイルを照合して説明不能な増減0・skip不変。
+  part1は71→70、part2は71→68、part3は75→74、新規8だけが件数差。廃止名と混在検査の継続先は`venice-connection-ui-retirement.md`。
+  CJS142件、typecheck / build、変更CJSの構文検査も成功した。表示確認で重複していたMCP説明1段落を外した追補は、同じ29テスト・build・実Electronで再確認した。
+- 実Electronの4検査（browser-setup / setup-guide / setup-access / venice-workspace）が成功した。
+  現行Veniceの導入dialog・Plugins / 接続フォーム・履歴・Tools & access・General、ja/enと800px狭幅を確認した。
+  旧互換Setup fixtureの導入headerも、見出しと選択肢が重ならないことを矩形検査と実画像で確認した。
+  harnessのPlugins入口は実DOMのsidebarPluginsを使い、可視状態から遷移する。PNG46件・結果JSON3件の実在と非0サイズを検査して保存した。
+  通常版・常用開発アプリ・個人用Chromeは未操作。実Venice送信、push・PR操作も0。
+  証拠はGit除外の`outputs/venice-connection-ui-checks/`にあるfail-first / targeted / final-targeted / plugins-final / typecheck / build / verify-first / verify、
+  UIログと画像・結果、preservation-audit / catalog-audit / count-accounting / ui-inventory。
+
+### 不明なこと
+
+- 常用開発アプリへの反映と実拡張の再導入は未実施。今回の画面検査は隔離userData・合成backendの実Electronで、実サーバーや個人用ブラウザーには接続していない。
+- 非表示Browserページのbackground tab / refresh / browser preferences等には専用参照が残る。共通bridge port・Disconnectと履歴設定との境界は次のまとまりへ引き継ぐ。
+
+### 次に確認したいこと
+
+- 残る旧Browser動作設定の所有者を、共通接続・履歴保存から切り分ける。保存済み値・資格情報・権限とローカルProject・承認・ツール・履歴・通知・Core Stopを維持する。

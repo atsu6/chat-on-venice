@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-30
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。Generalの旧設定・ツアーに続き、非表示Setupの画像ガイドと専用承認説明を削除した。共通フォーム・資格情報・権限は維持。次は残る旧接続案内・ブラウザー選択を共有管理から分離する。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧接続案内・ログインと実行ブラウザー選択UIを削除し、拡張導入はVeniceから直接開けるようにした。共通フォーム・資格情報・権限と保存済み設定は維持。次は残る非表示Browser動作設定の参照整理。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -432,3 +432,15 @@ Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確�
   証跡は`outputs/venice-notifications-packaged/runtime-nOBI12/`。検証用子プロセスは正常終了し、通常アプリ・開発サーバは再起動していない。
 - 正のharnessは`test/venice-notifications.visual.cjs`と`test/venice-notifications.packaged.cjs`。仕様・コマンドは計画§17。証跡はGit除外のoutputs配下。
   実Venice送信とスマホへの実送信は行っていない。attestationは保留。Chat On Steroidsへ提出済みのPRとそのブランチは変更しない。
+
+### ChatGPT整理 — 接続案内・実行ブラウザー選択を共有管理から分離
+
+実装は`fb28e409`。旧ログイン・実行先選択・ChatGPTへのプラグイン追加案内を削除した。
+拡張導入は同じDOMをVeniceのdialogで開く。導入先は表示内の選択だけで、保存済み実行ブラウザーを上書きしない。
+共通profile / APIキー・権限・MCP接続、ローカルProject・承認・ツール・履歴・通知・Core Stopは維持する。
+
+最終標準verifyは**10,782 passed / 0 failed / 218 skipped、534 passed / 0 failed / 20 skippedファイル**（554ファイル）。
+親10,779件から専用5件廃止・新規8件で差し引き+3、説明不能な増減0。CJS142件、typecheck / buildと4実Electron検査も成功した。
+初回全体の2失敗は、未使用glyph定義と旧Continue前提の混在assertを修正して解消した。判定やtimeout・skipの緩和はない。
+導入図の狭幅重なりも解消し、現行Veniceからの導入・共通Plugins設定を含めPNG46件と結果JSON3件を保持する。
+通常版・常用開発アプリ・個人用Chromeは未操作。実送信、push・PR操作も0。詳細と廃止台帳は`venice-connection-ui-retirement.md`。
