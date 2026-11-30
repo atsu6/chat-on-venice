@@ -132,10 +132,21 @@ Chrome ZIP / Firefox stageの実収録も成功した。範囲と全廃止定義
 今回の接続確認では8765 / 8766のlistenerと該当アプリプロセスが無く、両bridgeに本日00:30の停止ログがあった。
 起動・停止は操作せず、ライブ反映・Chrome再読み込みは未確認としてfindingsに記録した。push・実Venice送信は0。
 
+### ChatGPT整理 — 旧Project作成とWeb入力配送を所有者ごと削除
+
+実装は`fedb170c`。拡張のproject_create / project_unavailable / desktop_input、Project補助タブと入力prepare / offer / 高速retryを削除した。
+共通ローカルProject・承認・Coreツールとstdin / poll / Stop・履歴・通知は維持する。
+保存済みinput receiptのACK再送、Project→会話のbind、journalの順序と共通更新保護も残し、storageを消す移行は追加しない。
+最終標準verifyは**10,944 passed / 0 failed / 218 skipped、532 passed / 0 failed / 20 skippedファイル**。
+旧専用132件廃止＋新規8件で前回から−124、全552ファイル照合で説明不能な増減0、skip不変。
+対象9ファイル543件、CJS142件、typecheck / build、Chrome ZIP / Firefox stageの実background照合も成功した。
+範囲・全廃止ケースと共通検査の継続先は`venice-project-input-retirement.md`。実機反映・個人用Chromeの再読み込みは未実施。
+通常版の操作、実Venice送信、push・PR操作は0。証拠はfindingsを参照する。
+
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-通し基準と推論HTTP失敗時の停止は確認済み。旧popup・reader・Goal / composer・拡張翻訳と旧カタログ／コネクター観測は整理した。次は旧NativeProject作成と専用入力配送を、ローカルProject・共通ツールから分離する。共通設定保存・通常journal、承認・IPC・ツール実行・履歴・通知は残す。
+通し基準と推論HTTP失敗時の停止は確認済み。旧popup・reader・Goal / composer・拡張翻訳、旧カタログ／コネクター観測、旧NativeProject作成・Web入力配送は整理した。次は残るChatGPT command / resume / Stop専用配送とrenderer専用翻訳を、共通ブラウザー操作・CoreプロセスStopから分離する。共通設定保存・通常journal・既存receipt、承認・IPC・ツール実行・ローカルProject・履歴・通知は残す。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |

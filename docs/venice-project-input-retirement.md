@@ -150,7 +150,7 @@ npm run extension:firefox:stage
 対象9ファイル543件と通常npm test入口のCJS142件、typecheck / buildが成功した。
 標準verifyは10,944 passed / 0 failed / 218 skipped、532 passed / 20 skippedファイル。
 親の成功ログと全552ファイルを照合し、11,068 − 132 ＋ 8 = 10,944、skip不変、説明不能な増減0を確認した。
-変更はdesktop-input 176 → 70、extension 362 → 344だけ。他のテストファイルは件数も本文も変更していない。
+変更はdesktop-input 176 → 70、extension 362 → 344だけ。他のテストファイルは実行件数不変。background-windowは抽出終端だけを移し、ケース本文は同一。
 残る175関数・27 RPCの本文とVenice blockは親と一致する。変更した共通3関数とunpairは旧所有者の呼出しだけを除いた。
 廃止・移行対象以外のextension197定義・desktop-input30定義は本文同一（新規拒否ケースを含む）。
 Chrome ZIPの必須13資産とFirefox stageの実backgroundも候補ソースと一致した。UI・実接続の確認とは区別する。
