@@ -1,7 +1,7 @@
 import { applyStoredApiKeys, initStoredApiKeys } from './stored-api-keys.js';
 import { chatgptUiAvailable, CHATGPT_UNAVAILABLE } from '../shared/chat-provider.js';
 import type { VeniceGrantPending } from '../shared/venice-integration.js';
-import { ageOf, countdownClock } from '../shared/age.js';
+import { ageOf } from '../shared/age.js';
 import { hasProviderDirective, resolvedCapture, withoutProviderDirectives } from '../shared/content-reference.js';
 import { completedDilText } from '../shared/dil-tables.js';
 import { markdownCodeRanges } from '../shared/markdown-code.js';
@@ -58,14 +58,12 @@ import { sanitizeHtmlTree } from './sanitize-html.js';
 import { drawMath, mathExtensions, separateDisplayMath, type MathSlots } from './math.js';
 import { installFormulaMenu } from './formula-menu.js';
 import { isAstraModel } from '../shared/chat-models.js';
-import { supportsFinishAutomation } from '../shared/finish.js';
 import { answerAnchors, messageAnswerAnchors } from '../shared/markdown-export.js';
-import type { InputImage, InputAttachment, InputAutomation } from '../shared/input.js';
+import type { InputImage, InputAttachment } from '../shared/input.js';
 import { authoredTextOf, injectableAttachments, queuedFollowup, MAX_INPUT_IMAGES } from '../shared/input.js';
 import type { InputArgs, InputEntry } from '../main/session/input.js';
 import type { DictationEvent } from '../shared/dictation.js';
 import { PROJECT_COLORS, type LocalProject, type ProjectColor } from '../shared/projects.js';
-import type { TaskProgress } from '../shared/task-progress.js';
 import type { RunningExecProcess } from '../shared/background-exec.js';
 /**
  * Desktop chat workspace: recorded prose/tool truth, exact-session controls and a composer.
@@ -508,7 +506,7 @@ async function removeProjectFromSidebar(id: string): Promise<void> {
         const authoredDraft = authoredComposerText();
         selectedProjectId = null; selectionGeneration++; chatFind?.selectionChanged(); replaceComposerDraft();
         // Keep the visible draft and its attachments while moving to unfiled.
-        inputDrafts.set(draftKey(), authoredDraft); inputDrafts.delete(oldKey); newChatTasks.delete(oldKey);
+        inputDrafts.set(draftKey(), authoredDraft); inputDrafts.delete(oldKey);
         skillPicker?.restore();
         const images = imageDrafts.get(oldKey);
         if (images) setDraftAttachments(draftKey(), images);
@@ -593,7 +591,6 @@ const inputDrafts = createComposerDrafts({
   // A restart ends an edit the way leaving its chat does: the draft from before it comes back.
   savedText: (key, text) => editingQuestion?.sessionId === key ? editingQuestion.previousDraft : text
 });
-const newChatTasks = new Map<string, { objective: string; automation: string; loopDelivery: string }>();
 const imageDrafts = new Map<string, Array<InputImage | InputAttachment>>();
 const startingInputs = new Map<string, InputEntry>();
 let publishedDraftAttachments: string | undefined;
@@ -647,11 +644,6 @@ function dismissInputNotice(id: string): void {
 function authoredComposerText(): string { return skillPicker?.authoredText() ?? $<HTMLTextAreaElement>('chatInput').value; }
 function rememberDraft(): void {
   inputDrafts.set(draftKey(), authoredComposerText());
-  if (selectedId === null) newChatTasks.set(draftKey(), {
-    objective: $<HTMLTextAreaElement>('sessionObjective').value,
-    automation: $<HTMLSelectElement>('chatAutomation').value,
-    loopDelivery: $<HTMLSelectElement>('loopDelivery').value
-  });
 }
 let skillPicker: ReturnType<typeof initSkills> | undefined;
 
@@ -949,17 +941,10 @@ export function initComposerDictation(): void {
 }
 function restoreDraft(): void {
   skillPicker?.close();
-  cancelGoalRequest();
-  $('activeGoalRow').hidden = true; $('recoveryStatus').hidden = true;
+  $('recoveryStatus').hidden = true;
   $<HTMLTextAreaElement>('chatInput').value = inputDrafts.get(draftKey()) ?? '';
   skillPicker?.restore();
-  const task = selectedId === null ? newChatTasks.get(draftKey()) : undefined;
-  const automation = $<HTMLSelectElement>('chatAutomation'); automation.value = task?.automation ?? 'off'; delete automation.dataset.edited;
-  $<HTMLSelectElement>('loopDelivery').value = task?.loopDelivery ?? 'finish';
-  paintLoopDeliveryTitle();
-  $<HTMLTextAreaElement>('sessionObjective').value = task?.objective ?? '';
-  delete $('sessionObjective').dataset.edited; delete $('sessionObjective').dataset.sessionId; delete $('sessionObjective').dataset.saved;
-  paintTaskActions(); paintComposerImages();
+  paintComposerImages();
 }
 function paintComposerImages(): void {
   const key = draftKey();
@@ -1479,26 +1464,14 @@ let renaming: { id: string; original: string; value: string; start: number; end:
 
 /** Slash commands that act on the open chat; New Chat does not offer them. */
 const CHAT_COMMANDS = new Set(['rename', 'pin', 'status', 'compact', 'copy', 'export', 'share', 'find']);
-/** The commands that switch how the next message is sent; their rest is that message. */
-const MODE_COMMANDS = new Set(['goal', 'loop']);
 
 /** What a slash command does, picked from the composer menu or typed at the start of a message. */
 function runComposerCommand(name: string): void {
   if (name === 'compact') { $('compactSession').click(); return; }
-  if (name === 'goal' || name === 'loop') {
-    const automation = $<HTMLSelectElement>('chatAutomation'); automation.value = name;
-    automation.dispatchEvent(new Event('change', { bubbles: true }));
-    return;
-  }
   runSlashCommand(name);
 }
 
-/**
- * A message typed or pasted as `/goal …` and sent without the menu (2.1.41 release round) went out as a
- * Skill named "goal" and failed. A leading app command now means that command, as if picked from the
- * menu, unless a Skill has the name. Goal and Loop then send the rest the way their mode does;
- * any other command runs and leaves the rest in the composer.
- */
+/** A leading app command runs without sending its rest; actual Skills keep their authored prefix. */
 async function sendTypedCommand(controlAction: boolean, delivery?: 'auto' | 'after-turn'): Promise<void> {
   const input = $<HTMLTextAreaElement>('chatInput');
   const typed = /^\s*\/([a-z][a-z-]*)(?=\s|$)/i.exec(input.value);
@@ -1516,10 +1489,6 @@ async function sendTypedCommand(controlAction: boolean, delivery?: 'auto' | 'aft
   input.value = rest;
   input.dispatchEvent(new Event('input', { bubbles: true }));
   runComposerCommand(name);
-  if (!MODE_COMMANDS.has(name) || !rest.trim()) return;
-  // Cmd/Ctrl+Shift+Enter's other way reaches the rest too.
-  if (delivery) void sendComposer(delivery);
-  else $<HTMLFormElement>('composer').requestSubmit();
 }
 function openChatSummary(): SessionSummary | null {
   return selectedId === null ? null : sessions.find(row => row.id === selectedId) ?? null;
@@ -3232,7 +3201,6 @@ let controlledHeldTurnId: string | null = null;
 let controlledConversationId: string | null = null;
 let controlledSelection = -1;
 let controlledStopPending = false;
-let controlledFinishWaiting = false;
 /** No page picked up this chat's repairs, so recovery gave up on it (#1787). */
 let controlledPageless = false;
 let controlledQueueAtFinish = false;
@@ -3243,89 +3211,6 @@ let pendingComposerInputs: InputEntry[] = [];
 /** Whether this window has read the outbox yet; prompt recall needs it to tell the app's sends from yours. */
 let composerInputsLoaded = false;
 let inputQueueGeneration = 0;
-let goalIntentGeneration = 0;
-let goalProgress: (Omit<TaskProgress, 'phase'> & { phase: string; selection: number; inputId?: string }) | null = null;
-function cancelGoalRequest(): void {
-  const requestId = goalProgress?.requestId;
-  goalProgress = null;
-  if (requestId) void api.cancelTaskRequest?.(requestId);
-  paintGoalProgress();
-}
-type GoalDraftPresentation = { stage: string; model: string; text: string; error: string | null };
-let goalDraftView: GoalDraftPresentation | null = null;
-let goalWaitView: import('../shared/goal.js').GoalWait | null = null;
-let finishGoalDraftView: GoalDraftPresentation | null = null;
-function localizedGoalError(error: string): string {
-  const message = goalErrorMessage(error);
-  const delivery = /^The helper prompt could not be delivered\. (.+)$/.exec(message);
-  if (delivery) return t('The helper prompt could not be delivered. {0}', [delivery[1]!]);
-  const http = /^The continuation provider rejected the request \(HTTP (\d{3})\)\. Check its status and the configured model or endpoint\.$/.exec(message);
-  if (http) return t('The continuation provider rejected the request (HTTP {0}). Check its status and the configured model or endpoint.', [http[1]!]);
-  const code = /^The continuation could not proceed\. Check the app diagnostics for details \(([^)]+)\)\.$/.exec(message);
-  if (code) return t('The continuation could not proceed. Check the app diagnostics for details ({0}).', [code[1]!]);
-  return t(message);
-}
-function paintGoalProgress(): void {
-  let row = document.getElementById('goalLifecycle');
-  if (!row) { row = el('div', 'queued-input'); row.id = 'goalLifecycle'; row.setAttribute('role', 'status'); $('activeGoalRow').before(row); }
-  const progress = goalProgress?.selection === selectionGeneration ? goalProgress : null;
-  const entry = progress?.inputId ? pendingComposerInputs.find(item => item.id === progress.inputId) : undefined;
-  const finishDraft = controlledSessionId === selectedId && controlledSelection === selectionGeneration ? finishGoalDraftView : null;
-  const draft = finishDraft ?? (controlledSessionId === selectedId && controlledSelection === selectionGeneration ? goalDraftView : null);
-  const wait = controlledSessionId === selectedId && controlledSelection === selectionGeneration ? goalWaitView : null;
-  const off = $<HTMLSelectElement>('chatAutomation').value === 'off';
-  if (off && !finishDraft) { row.hidden = true; row.replaceChildren(); row.setAttribute('aria-busy', 'false'); return; }
-  let phase = progress?.phase ?? '';
-  let text = progress?.text ?? '', error = progress?.error;
-  if (entry) { phase = entry.state; error = entry.error ?? undefined; }
-  if (draft && (!off || finishDraft) && (finishDraft || !['saving', 'failed'].includes(phase))) { phase = draft.stage; text = draft.text; error = draft.error ?? undefined; }
-  else if (wait && !['saving', 'failed'].includes(phase)) { phase = 'settling'; text = ''; error = undefined; }
-  // The next step's draft waits for the Goal step reviewer before it asks the helper (#1832).
-  if (phase === 'sending' && wait?.reason === 'reviewer') { phase = 'settling'; text = ''; error = undefined; }
-  // A ready message held before Send by Chats working at once says why, not "Message ready" (CodeRabbit on #2051).
-  if (phase === 'ready' && (wait?.reason === 'slots' || wait?.reason === 'paused')) { phase = 'settling'; text = ''; error = undefined; }
-  const labels: Record<string, string> = { saving: t("Saving task…"), saved: t("Task saved · waiting for the next completed answer"),
-    preparing: t("Preparing the opening message…"), generating: t("Generating the opening message…"), ready: t("Message ready · awaiting ChatGPT delivery"),
-    sending: t("Preparing a continuation…"), answering: t("Generating a continuation…"), queued: t("Opening message queued"),
-    browser: t("Sending opening message to ChatGPT…"), sent: t("Opening message sent"), tool: t('Opening message delivered to the active turn'),
-    failed: t("Task could not continue"), cancelled: t("Opening message cancelled"), paused: t("Automation paused · task text preserved"), 'no-reply': t("Goal reached") };
-  if (phase === 'retrying') { text = ''; error = undefined; }
-  labels.retrying = t("Provider busy · retry {0}{1}", [progress?.attempt ?? '', progress?.retryAt ? t(' at {0}', [new Date(progress.retryAt).toLocaleTimeString(currentLanguage())]) : '']);
-  const mode = $<HTMLSelectElement>('chatAutomation').value === 'loop' ? t('Loop') : t('Goal');
-  labels.settling = `${mode} · ${wait?.reason === 'native-busy' ? t('ChatGPT resumed work · waiting before retry') : wait?.reason === 'silence' ? t('Waiting before recovery reload') : wait?.reason === 'quiet' ? t('Waiting for tool inactivity') :
-    wait?.reason === 'reviewer' ? t('Waiting for the reviewer') : wait?.reason === 'workers' ? t('Waiting for this chat’s sub-agents') : wait?.reason === 'tools' ? t('Waiting for running tools') : wait?.reason === 'listening' ? t('Waiting for activity after recovery') : wait?.reason === 'closed' ? t('Paused until this chat is open in the browser') : wait?.reason === 'slots' ? t('Waiting for a free slot (Chats working at once)') : wait?.reason === 'paused' ? t('ChatGPT asked to slow down') : t('Answer settling')}`;
-  // The dock already describes this same silence/listening deadline. Keep the
-  // Loop/Goal task controls, but do not present its shared wait as another action.
-  const sharedRecoveryWait = phase === 'settling' && wait?.until !== undefined &&
-    ['silence', 'listening', 'native-busy', 'quiet'].includes(wait.reason) && controlledRecovery.some(countdown =>
-      ['silence', 'post-reload', 'native-busy', 'thinking-failed'].includes(countdown.kind) &&
-      countdown.deadline === wait.until && (countdown.visibleAt ?? 0) <= Date.now());
-  // "Goal reached" is said by the Goal row itself; a second row would only repeat it.
-  row.hidden = !phase || sharedRecoveryWait || (phase === 'no-reply' && !error && goalReachedShown());
-  if (row.hidden) { row.replaceChildren(); row.setAttribute('aria-busy', 'false'); return; }
-  const busy = ['settling', 'saving', 'preparing', 'generating', 'retrying', 'sending', 'answering', 'browser', 'queued', 'ready'].includes(phase) && !error &&
-    !(phase === 'settling' && wait?.reason === 'closed');
-  row.setAttribute('aria-busy', String(busy));
-  const marker = el('span', busy ? 'session-status is-working' : 'session-status');
-  const body = el('div', 'queue-label'); body.append(el('span', '', error ? `${labels.failed}: ${localizedGoalError(error)}` : labels[phase] ?? phase));
-  if (text && ['generating', 'answering', 'preparing'].includes(phase)) { const preview = el('pre', 'goal-live-preview', text.slice(-8000)); body.append(preview); }
-  row.replaceChildren(marker, body);
-  // Nothing settles while the chat is closed; opening it is the way on, as from its sidebar row.
-  if (phase === 'settling' && wait?.reason === 'closed' && selectedId) {
-    const id = selectedId;
-    row.append(dockAction(() => t("Open this chat in your browser"), 'i-out', () => void run(api.openSessionChat(id))));
-  }
-  if (phase === 'settling' && wait?.until) {
-    const seconds = Math.max(0, Math.ceil((wait.until - Date.now()) / 1000));
-    const left = countdownClock(seconds);
-    // The reviewer's deadline is when Goal goes on without the review (#1832), not another check.
-    const timer = el('span', 'recovery-countdown', wait.reason === 'reviewer'
-      ? (seconds ? t('Continues without the review in {0}', [left]) : t('Continuing without the review…'))
-      : wait.reason === 'paused' ? t('Resumes in {0}', [left])
-      : seconds ? t('Check in {0}', [left]) : t('Checking for activity…'));
-    timer.setAttribute('role', 'timer'); timer.setAttribute('aria-live', 'off'); row.append(timer);
-  }
-}
 const cancelledStarts = new Set<string>();
 function inputBelongsToCurrentSelection(entry: Pick<InputEntry, 'id' | 'sessionId' | 'deliveredSessionId'>): boolean {
   return selectedId === null
@@ -3355,7 +3240,6 @@ function followUpQueues(): boolean {
 }
 let paintedPendingCancel: { id: string; target: string | null; selection: number } | null = null;
 function paintDeliveryControls(): void {
-  paintGoalProgress();
   for (const button of document.querySelectorAll<HTMLButtonElement>('#finishQueue .queue-send-now')) button.hidden = !canSendQueuedNow();
   const working = selectedId !== null && controlledSessionId === selectedId && controlledSelection === selectionGeneration && controlledTurnId !== null;
   const queueAtFinish = selectedId !== null && controlledSessionId === selectedId && controlledSelection === selectionGeneration && controlledQueueAtFinish;
@@ -3365,11 +3249,6 @@ function paintDeliveryControls(): void {
   const nativeFiles = files.some(file => 'id' in file) && !(canInject && injectableAttachments(files));
   $('queueAtFinish').hidden = !queueAtFinish || nativeFiles;
   ui($('afterTurnLabel'), 'textContent', () => queueAtFinish && !nativeFiles ? t("Queue at Session finish") : t("After this turn"));
-  const generate = $<HTMLButtonElement>('generateFinishGoal');
-  const queued = [...startingInputs.values(), ...pendingComposerInputs].some(entry =>
-    (entry.sessionId ?? entry.deliveredSessionId) === selectedId && ['queued', 'browser', 'tool'].includes(entry.state));
-  generate.hidden = !working || !controlledFinishWaiting || queued || controlledStopPending || !!finishGoalDraftView;
-  generate.disabled = generate.dataset.busy === `${selectedId}:${controlledTurnId}`;
   const sendOption = $<HTMLSelectElement>('sendMode').querySelector('option[value="auto"]');
   const immediateLabel = () => nativeFiles && working ? t("After this turn") : canSendDirectly ? t("Send directly") : canInject ? t("Inject now") : t("Send");
   if (sendOption) ui(sendOption, 'textContent', immediateLabel);
@@ -3413,97 +3292,6 @@ function dockAction(label: string | (() => string), symbol: string, click: (even
   const description = typeof label === 'function' ? label : () => label;
   button.type = 'button'; ui(button, 'title', description); ui(button, 'aria-label', description);
   button.append(icon(symbol)); button.onclick = click; return button;
-}
-/** Whether the selected chat's last Goal decision, still current, was "the goal is met". */
-function goalReachedShown(): boolean {
-  return controlledSessionId === selectedId && controlledSelection === selectionGeneration && goalDraftView?.stage === 'no-reply' &&
-    !finishGoalDraftView;
-}
-function paintActiveGoal(): void {
-  const row = $('activeGoalRow');
-  const mode = $<HTMLSelectElement>('chatAutomation').value;
-  row.hidden = mode === 'off';
-  if (row.hidden) { row.replaceChildren(); return; }
-  const objective = $<HTMLTextAreaElement>('sessionObjective').value.trim();
-  // A run whose helper decided the goal is met has ended; the objective stays for a later message.
-  const reached = mode === 'goal' && goalReachedShown();
-  const label = el('span', 'queue-label', () => `${mode === 'loop' ? t("Loop") : reached ? t("Goal reached") : t("Pursuing goal")}${objective ? ' · ' + objective : ''}`);
-  label.title = objective;
-  row.replaceChildren(icon(reached ? 'i-check' : 'i-pulse'), label,
-    dockAction(() => t("Pause automation"), 'i-power', () => { const select = $<HTMLSelectElement>('chatAutomation'); select.value = 'off'; select.dispatchEvent(new Event('change')); }),
-    dockAction(() => t("Edit task"), 'i-pencil', event => {
-      // This opener is outside the menu; its click must not immediately dismiss it.
-      event.stopPropagation();
-      openObjectiveEditor();
-    }));
-}
-// A mode-menu pencil edits that mode's objective without switching automation;
-// Save applies the objective and turns the mode on through the existing path.
-let objectiveEditMode: 'goal' | 'loop' | null = null;
-// Saving hands progress and failures to the dock's lifecycle row; the editor closes.
-function closeObjectiveEditor(): void {
-  $<HTMLDetailsElement>('composerSettings').open = false;
-  $('composerSettings').querySelector<HTMLElement>('summary')!.focus();
-}
-function openObjectiveEditor(mode: 'goal' | 'loop' | null = null): void {
-  const current = $<HTMLSelectElement>('chatAutomation').value;
-  const next = mode && mode !== current ? mode : null;
-  if (next && next !== $<HTMLSelectElement>('sessionObjectiveMode').value) {
-    cancelGoalRequest(); goalIntentGeneration++;
-    $('sessionObjective').dataset.edited = 'true'; delete $('sessionObjective').dataset.saved;
-  }
-  objectiveEditMode = next; paintAutomationSwitch();
-  $('composerSettings').classList.remove('mode-picker');
-  $<HTMLDetailsElement>('composerSettings').open = true;
-  $<HTMLTextAreaElement>('sessionObjective').focus();
-}
-/** The option names stay short; the title says what the chosen timing does. */
-function paintLoopDeliveryTitle(): void {
-  const select = $<HTMLSelectElement>('loopDelivery');
-  ui(select, 'title', () => select.value === 'after-turn'
-    ? t("At Session Finish, or as a new message after verified turn completion")
-    : t("Only inside the Session Finish tool result; never start a new turn"));
-}
-function paintTaskActions(): void {
-  const objective = $<HTMLTextAreaElement>('sessionObjective');
-  const save = $<HTMLButtonElement>('saveSessionObjective');
-  const off = $<HTMLSelectElement>('chatAutomation').value === 'off' && !objectiveEditMode;
-  objective.hidden = off;
-  document.querySelector<HTMLLabelElement>('label[for="sessionObjective"]')!.hidden = off;
-  save.hidden = off;
-  const saved = objective.dataset.saved === objective.value && !!objective.value.trim();
-  save.disabled = objective.disabled || !objective.value.trim() || save.dataset.busy === 'true' || saved;
-  ui(save.querySelector('span')!, 'textContent', () => save.dataset.busy === 'true' ? t("Saving…") : saved ? t("Saved") : t("Save task"));
-}
-function paintLoopDelivery(): void {
-  const model = confirmedComposerModel();
-  $('loopDeliveryRow').hidden = deps.state()?.config.ui.finishTool !== true || !model ||
-    !supportsFinishAutomation($<HTMLSelectElement>('chatAutomation').value as InputAutomation, model.model, model.reasoningEffort);
-}
-function openingLoopDelivery(): boolean | undefined {
-  return selectedId === null ? $<HTMLSelectElement>('loopDelivery').value === 'after-turn' : undefined;
-}
-function paintAutomationSwitch(): void {
-  paintLoopDelivery();
-  paintGoalProgress();
-  paintActiveGoal();
-  const select = $<HTMLSelectElement>('chatAutomation');
-  const mode = select.value;
-  $('composerModeIcon').className = `ico ph ph-${mode === 'loop' ? 'arrows-clockwise' : mode === 'goal' ? 'target' : 'chat-circle'}`;
-  $('composerSettings').dataset.mode = mode;
-  ui($('composerModeLabel'), 'textContent', () => mode === 'off' ? t('Normal') : mode === 'goal' ? t('Goal') : t('Loop'));
-  for (const button of $('automationSwitch').querySelectorAll<HTMLButtonElement>('[data-mode]')) {
-    button.setAttribute('aria-checked', String(button.dataset.mode === select.value));
-    button.disabled = select.disabled;
-  }
-  for (const button of $('automationSwitch').querySelectorAll<HTMLButtonElement>('[data-edit-mode]')) button.disabled = select.disabled;
-  if (objectiveEditMode === select.value) objectiveEditMode = null;
-  const editMode = objectiveEditMode ?? (select.value === 'loop' ? 'loop' : 'goal');
-  $<HTMLSelectElement>('sessionObjectiveMode').value = editMode;
-  const loop = editMode === 'loop';
-  ui(document.querySelector('label[for="sessionObjective"]')!, 'textContent', () => loop ? t("Loop instructions") : t("Goal"));
-  ui($<HTMLTextAreaElement>('sessionObjective'), 'placeholder', () => loop ? t("What should each continuation focus on?") : t("Optional. Leave empty to work toward what you asked in this chat."));
-  paintTaskActions();
 }
 /** The selected chat's steps for the person (#1695), from its controls; cards and the dock line read them. */
 let userRequestsFor: { sessionId: string; requests: UserRequestView[]; readAt: number } | null = null;
@@ -3564,7 +3352,6 @@ async function refreshSessionControls(): Promise<void> {
   const planHost = $('agentPlan');
   if (planHost.dataset.sessionId !== (id ?? '')) renderAgentPlan(planHost, id, null);
   if ((userRequestsFor?.sessionId ?? null) !== id) applyUserRequests(id, null);
-  const menu = $('sessionControls');
   if (controlledSessionId !== id || controlledSelection !== selectionGeneration) {
     // Retire the previous selection's projection before awaiting the new owner's IPC.
     // Replace the translation binding too, so a locale refresh cannot revive its status.
@@ -3573,27 +3360,16 @@ async function refreshSessionControls(): Promise<void> {
     // The previous chat's offer must not stay on the next one (CodeRabbit on #2019).
     clearSummaryOffer();
   }
-  paintAutomationSwitch();
-  if (!id) { controlledSessionId = null; controlledTurnId = null; controlledHeldTurnId = null; controlledPageless = false; paintDeliveryControls(); menu.hidden = false;
-    $<HTMLTextAreaElement>('sessionObjective').disabled = false;
-    paintTaskActions();
+  if (!id) { controlledSessionId = null; controlledTurnId = null; controlledHeldTurnId = null; controlledPageless = false; paintDeliveryControls();
     for (const action of ['compactSession', 'cancelCompaction', 'resumeLastSummary']) $(action).hidden = true;
     return; }
-  const opening = pendingComposerInputs.find(row => row.opening && row.sessionId === id && ['queued', 'browser'].includes(row.state));
   if (!sessions.find(row => row.id === id)?.conversationId) {
     controlledSessionId = id; controlledSelection = selectionGeneration; controlledTurnId = null; controlledHeldTurnId = null;
     controlledCanInject = false; controlledCanSendDirectly = false; controlledQueueAtFinish = false;
-    controlledStopPending = false; controlledFinishWaiting = false; controlledPageless = false;
-    menu.hidden = false;
-    goalDraftView = null; goalWaitView = null; finishGoalDraftView = null; controlledRecovery = [];
-    $<HTMLSelectElement>('chatAutomation').value = opening?.automation ?? 'off';
-    $<HTMLSelectElement>('loopDelivery').value = opening?.loopAfterTurn ? 'after-turn' : 'finish';
-    paintLoopDeliveryTitle();
-    const objective = $<HTMLTextAreaElement>('sessionObjective');
-    objective.value = opening?.objective ?? ''; objective.disabled = true;
-    objective.dataset.sessionId = id;
+    controlledStopPending = false; controlledPageless = false;
     for (const action of ['compactSession', 'cancelCompaction', 'resumeLastSummary']) $(action).hidden = true;
-    paintAutomationSwitch(); paintDeliveryControls(); repaintHeld();
+    controlledRecovery = [];
+    paintDeliveryControls(); repaintHeld();
     return;
   }
   const controls = await run(api.getSessionControls(id));
@@ -3607,11 +3383,7 @@ async function refreshSessionControls(): Promise<void> {
   controlledTurnId = controls?.activeTurnId ?? null;
   controlledHeldTurnId = controls?.heldTurnId ?? null;
   controlledConversationId = controls?.conversationId ?? null;
-  goalDraftView = controls?.goalDraft ?? null;
-  goalWaitView = controls?.goalWait ?? null;
-  finishGoalDraftView = controls?.finishGoalDraft ?? null;
   controlledStopPending = controls?.stopPending === true;
-  controlledFinishWaiting = controls?.finishWaiting === true;
   controlledPageless = controls?.pageless === true;
   controlledQueueAtFinish = controls?.queueAtFinish === true;
   controlledCanInject = controls?.canInject ?? controlledTurnId !== null;
@@ -3620,25 +3392,8 @@ async function refreshSessionControls(): Promise<void> {
   paintDeliveryControls();
   paintStateLine();
   repaintHeld();
-  menu.hidden = !controls;
   $('compactSession').hidden = !controls;
   if (!controls) { $('cancelCompaction').hidden = true; clearSummaryOffer(); return; }
-  const objective = $<HTMLTextAreaElement>('sessionObjective');
-  if (objective.dataset.sessionId !== id || !objective.dataset.edited) {
-    objective.value = controls.objective;
-    objective.dataset.saved = controls.objective;
-    objective.dataset.sessionId = id;
-    delete objective.dataset.edited;
-    $<HTMLSelectElement>('sessionObjectiveMode').value = controls.automation === 'loop' ? 'loop' : 'goal';
-  }
-  objective.disabled = !!controls.blocked;
-  paintTaskActions();
-  const draftMode = $<HTMLSelectElement>('chatAutomation');
-  if (!draftMode.dataset.edited) draftMode.value = controls.automation;
-  if (!$<HTMLSelectElement>('loopDelivery').disabled)
-    $<HTMLSelectElement>('loopDelivery').value = controls.loopAfterTurn ? 'after-turn' : 'finish';
-  paintLoopDeliveryTitle();
-  paintAutomationSwitch();
   $<HTMLButtonElement>('compactSession').disabled = !!controls.blocked || !!controls.job?.busy;
   $('cancelCompaction').hidden = !controls.job?.busy;
   // A Compact & Resume that ChatGPT never wrote a summary for (it may no longer serve the chat at all)
@@ -8099,11 +7854,9 @@ function paintStateLine(): void {
   // The turn lines carry the caption outside developer mode; the header keeps developer detail.
   note.classList.toggle('is-mirrored', !developer);
   const recovering = paintRecoveryStatus();
-  const goalWaiting = controlledSessionId === selectedId && controlledSelection === selectionGeneration && !!goalWaitView;
-  if (goalWaiting) paintGoalProgress();
   // A stopped line is the app's word too, and it lapses the same way when the page comes back idle.
   const stoppedShown = tone === 'is-bad' && working !== true && !developer;
-  if (visible && (ticking || recovering || goalWaiting || stoppedShown)) durationTimer = window.setTimeout(paintStateLine, 1000);
+  if (visible && (ticking || recovering || stoppedShown)) durationTimer = window.setTimeout(paintStateLine, 1000);
   if (visible && (ticking || stoppedShown) && Date.now() - controlsAskedAt >= RUNNING_CONTROLS_RECHECK_MS) void refreshSessionControls();
   repaintBadges();
 }
@@ -8502,11 +8255,6 @@ export function chatApply(state: AppState, previous?: Config): void {
   $<HTMLInputElement>('allowUnattributedCalls').disabled = config.multiAgent.strictChatAllowlist === true;
 
   applyStoredApiKeys(state);
-  const automation = $<HTMLSelectElement>('chatAutomation');
-  automation.disabled = false;
-  ui(automation, 'title', () => t('Continue this chat automatically'));
-  paintAutomationSwitch();
-
   // Extension bridge. Connecting is automatic, so this reports rather than asks.
   const browserRequired = browserExtensionRequired(config);
   $<HTMLButtonElement>('bridgeUnpair').disabled = !bridge.paired;
@@ -8759,7 +8507,7 @@ async function adoptAcceptedOpening(entry: InputEntry): Promise<boolean> {
   const images = imageDrafts.get(from);
   if (images) setDraftAttachments(summary.id, images);
   selectSession(summary.id);
-  inputDrafts.delete(from); deleteDraftAttachments(from); newChatTasks.delete(from);
+  inputDrafts.delete(from); deleteDraftAttachments(from);
   return true;
 }
 /** A repaint for when the oldest shown page hold lapses, so a reason no page repeats goes away. */
@@ -9283,7 +9031,6 @@ async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', control
     ...(chosenMode === 'tool' ? { delivery: 'tool' as const } : {}),
     ...(mode === 'auto' && selectedId && controlledSessionId === selectedId && controlledSelection === generation &&
       controlledCanInject && images.some(file => 'id' in file) && injectableAttachments(images) ? { attachmentDelivery: 'tool' as const } : {}) };
-  const objective = mode === 'finish' ? undefined : $<HTMLTextAreaElement>('sessionObjective').value.trim() || undefined;
   const authoredSource = 'text' as const;
   // Branch in new chat (#482): the first message of a branch, or its retry before ChatGPT has it.
   const reserved = sessionId ? sessions.find(row => row.id === sessionId) : undefined;
@@ -9291,7 +9038,7 @@ async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', control
     ? { sessionId: newChatBranch.sessionId, conversationId: newChatBranch.conversationId, messageId: newChatBranch.messageId }
     : reserved?.origin?.branchOf && reserved.origin.fromSessionId && !reserved.conversationId
       ? { sessionId: reserved.origin.fromSessionId, ...reserved.origin.branchOf } : undefined;
-  setStartingInput(id, { id, sessionId, projectId, text, ...attachmentPayload, ...(branch ? { branch } : {}), ...(edit ? { edit } : {}), objective, authoredSource, mode: mode === 'finish' ? 'finish' : mode === 'auto' ? 'auto' : 'after-turn',
+  setStartingInput(id, { id, sessionId, projectId, text, ...attachmentPayload, ...(branch ? { branch } : {}), ...(edit ? { edit } : {}), authoredSource, mode: mode === 'finish' ? 'finish' : mode === 'auto' ? 'auto' : 'after-turn',
     dueAt, ...modelSettings, state: 'queued', owner: null, createdAt: dueAt, conversationId: null });
   replaceComposerDraft();
   input.value = ''; inputDrafts.delete(key);
@@ -9311,7 +9058,7 @@ async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', control
   void refreshInputQueue();
   paintDeliveryControls();
   try {
-    const result = await run(api.sendInput({ id, sessionId, projectId, text, ...attachmentPayload, ...(branch ? { branch } : {}), ...(edit ? { edit } : {}), objective, authoredSource, automation: mode === 'finish' ? undefined : $<HTMLSelectElement>('chatAutomation').value as InputAutomation, loopAfterTurn: openingLoopDelivery(), mode: mode === 'finish' ? 'finish' : mode === 'auto' ? 'auto' : 'after-turn', dueAt, ...modelSettings }));
+    const result = await run(api.sendInput({ id, sessionId, projectId, text, ...attachmentPayload, ...(branch ? { branch } : {}), ...(edit ? { edit } : {}), authoredSource, mode: mode === 'finish' ? 'finish' : mode === 'auto' ? 'auto' : 'after-turn', dueAt, ...modelSettings }));
     if (cancelledStarts.has(id)) return;
     if (!result) {
       // A disk failure after outbox commit still owns this input. Keep its exact
@@ -9341,9 +9088,6 @@ async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', control
     inputQueueGeneration++;
     pendingComposerInputs = [...pendingComposerInputs.filter(row => row.id !== result.id), result];
     showAutoSkillReceipt(result);
-    if (sessionId === null && selectionGeneration === generation && pendingNewInput?.id === id && result.automation &&
-        ($<HTMLSelectElement>('chatAutomation').value !== result.automation || openingLoopDelivery() !== result.loopAfterTurn))
-      await run(api.setInputAutomation(result.id, $<HTMLSelectElement>('chatAutomation').value as InputAutomation, openingLoopDelivery()));
     if (sessionId === null && selectionGeneration === generation) {
       pendingNewInput = { id: result.id, generation };
       await adoptAcceptedOpening(result);
@@ -9638,7 +9382,6 @@ export function initChat(next: Deps): void {
     }
   });
   initChatModels(() => {
-    paintLoopDelivery();
     const config = deps.state()?.config;
     if (config) paintContextMeter(sessions.find(session => session.id === selectedId) ?? null, config, confirmedComposerModel());
   });
@@ -9655,143 +9398,6 @@ export function initChat(next: Deps): void {
     $<HTMLSelectElement>('sendMode').value = button.dataset.delivery!;
     paintDeliveryControls();
   });
-  $('automationSwitch').addEventListener('click', (event) => {
-    const edit = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-edit-mode]');
-    if (edit) {
-      if (edit.disabled) return;
-      openObjectiveEditor(edit.dataset.editMode as 'goal' | 'loop');
-      return;
-    }
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-mode]');
-    if (!button || button.disabled) return;
-    const select = $<HTMLSelectElement>('chatAutomation');
-    select.value = button.dataset.mode!;
-    select.dispatchEvent(new Event('change'));
-    $<HTMLDetailsElement>('composerSettings').open = false;
-    $('composerSettings').querySelector<HTMLElement>('summary')!.focus();
-  });
-  $('chatAutomation').addEventListener('change', async () => {
-    goalIntentGeneration++;
-    const select = $<HTMLSelectElement>('chatAutomation');
-    objectiveEditMode = null;
-    cancelGoalRequest();
-    if (select.value === 'off') goalDraftView = null;
-    select.dataset.edited = 'true'; paintAutomationSwitch();
-    const id = selectedId, generation = selectionGeneration;
-    const mode = select.value as InputAutomation;
-    const opening = id && pendingComposerInputs.find(row => row.sessionId === id && row.opening && !row.deliveredAt && ['queued', 'browser'].includes(row.state));
-    if (opening) {
-      inputQueueGeneration++;
-      opening.automation = mode;
-      await run(api.setInputAutomation(opening.id, mode));
-      void refreshInputQueue(); return;
-    }
-    if (!id) {
-      const pending = pendingNewInput;
-      if (pending?.generation === generation) await run(api.setInputAutomation(pending.id, mode));
-      return;
-    }
-    select.disabled = true; paintAutomationSwitch();
-    try { await run(api.setSessionAutomation(id, mode)); }
-    finally {
-      select.disabled = false;
-      if (id === selectedId && generation === selectionGeneration) { delete select.dataset.edited; void refreshSessionControls(); }
-      paintAutomationSwitch();
-    }
-  });
-  paintLoopDeliveryTitle();
-  $('loopDelivery').addEventListener('change', async () => {
-    const id = selectedId, generation = selectionGeneration;
-    const select = $<HTMLSelectElement>('loopDelivery');
-    paintLoopDeliveryTitle();
-    const opening = id && pendingComposerInputs.find(row => row.sessionId === id && row.opening && !row.deliveredAt && ['queued', 'browser'].includes(row.state));
-    if (opening) {
-      inputQueueGeneration++;
-      opening.loopAfterTurn = select.value === 'after-turn';
-      opening.automation = $<HTMLSelectElement>('chatAutomation').value as InputAutomation;
-      await run(api.setInputAutomation(opening.id, opening.automation, opening.loopAfterTurn));
-      void refreshInputQueue(); return;
-    }
-    if (!id) {
-      const pending = pendingNewInput;
-      if (pending?.generation === generation)
-        await run(api.setInputAutomation(pending.id, $<HTMLSelectElement>('chatAutomation').value as InputAutomation, select.value === 'after-turn'));
-      return;
-    }
-    select.disabled = true;
-    try { await run(api.setSessionAutomation(id, $<HTMLSelectElement>('chatAutomation').value as InputAutomation, select.value === 'after-turn')); }
-    finally {
-      select.disabled = false;
-      if (id === selectedId && generation === selectionGeneration) void refreshSessionControls();
-    }
-  });
-  $('sessionObjective').addEventListener('input', () => { cancelGoalRequest(); goalIntentGeneration++; $('sessionObjective').dataset.edited = 'true'; delete $('sessionObjective').dataset.saved; paintTaskActions(); });
-  $('sessionObjectiveMode').addEventListener('change', () => { cancelGoalRequest(); goalIntentGeneration++; $('sessionObjective').dataset.edited = 'true'; delete $('sessionObjective').dataset.saved; paintTaskActions(); });
-  for (const buttonId of ['saveSessionObjective'] as const) {
-    $(buttonId).addEventListener('click', async () => {
-      const id = selectedId;
-      const objective = $<HTMLTextAreaElement>('sessionObjective');
-      if (!id) {
-        const draft = objective.value, mode = $<HTMLSelectElement>('sessionObjectiveMode').value as 'goal' | 'loop';
-        if (!draft.trim()) return;
-        const settings = confirmedComposerModel();
-        if (!settings) { toast(t('Reload model choices and select an available model and thinking effort before sending.')); return; }
-        closeObjectiveEditor();
-        const selection = selectionGeneration, intent = goalIntentGeneration, requestId = crypto.randomUUID();
-        const projectId = selectedProjectId;
-        const { model, reasoningEffort } = settings;
-        const automation = $<HTMLSelectElement>('chatAutomation');
-        automation.value = mode;
-        automation.dataset.edited = 'true'; paintAutomationSwitch();
-        goalProgress = { requestId, selection, phase: 'preparing', text: '' };
-        const button = $<HTMLButtonElement>(buttonId); button.dataset.busy = 'true'; paintTaskActions(); paintGoalProgress();
-        const current = () => selectedId === null && selectionGeneration === selection && goalIntentGeneration === intent && objective.value === draft && automation.value === mode;
-        try {
-          const result = await api.draftGoalOpening(draft.trim(), mode, requestId);
-          const opening = result.ok ? result.data : null;
-          if (!result.ok && current() && goalProgress?.requestId === requestId) goalProgress.error = result.error;
-          if (!current()) { if (goalProgress?.requestId === requestId) { goalProgress.phase = 'paused'; paintGoalProgress(); } return; }
-          if (!opening) { if (goalProgress?.requestId === requestId) { goalProgress.phase = 'failed'; goalProgress.error ||= 'Opening message generation failed'; paintGoalProgress(); } return; }
-          const dueAt = Date.now(), inputId = crypto.randomUUID();
-          const entry: InputEntry = { id: inputId, sessionId: null, projectId, text: opening.reply, objective: draft.trim(), authoredSource: 'objective', automation: mode,
-            loopAfterTurn: openingLoopDelivery(),
-            mode: 'auto', dueAt, model, reasoningEffort, state: 'queued', owner: null, createdAt: dueAt, conversationId: null };
-          setStartingInput(inputId, entry); pendingNewInput = { id: inputId, generation: selection };
-          goalProgress = { requestId, selection, inputId, phase: 'queued', text: '' }; paintDeliveryControls();
-          try {
-            const accepted = await run(api.sendInput(entry));
-            if (accepted) { inputQueueGeneration++; pendingComposerInputs = [...pendingComposerInputs.filter(row => row.id !== inputId), accepted];
-              // Off may arrive while sendInput is still validating/enqueuing, before
-              // the outbox row exists. Reconcile that same pending intent after acceptance.
-              if (selectionGeneration === selection && pendingNewInput?.id === inputId &&
-                  (automation.value !== mode || openingLoopDelivery() !== entry.loopAfterTurn))
-                await run(api.setInputAutomation(inputId, automation.value as InputAutomation, openingLoopDelivery()));
-              await adoptAcceptedOpening(accepted);
-              if (current()) objective.dataset.saved = draft;
-            } else if (goalProgress?.requestId === requestId) { goalProgress.phase = 'failed'; goalProgress.error = 'Opening message could not be queued'; }
-          } finally { forgetStartingInput(inputId); paintDeliveryControls(); void refreshInputQueue(); }
-        } finally { delete button.dataset.busy; paintTaskActions(); }
-        return;
-      }
-      if (objective.dataset.sessionId !== id) return;
-      const selection = selectionGeneration, draft = objective.value;
-      const text = objective.value.trim();
-      if (!text) return;
-      closeObjectiveEditor();
-      const mode = $<HTMLSelectElement>('sessionObjectiveMode').value as 'goal' | 'loop';
-      const button = $<HTMLButtonElement>(buttonId); button.dataset.busy = 'true'; paintTaskActions();
-      const requestId = crypto.randomUUID(); goalProgress = { requestId, selection, phase: 'saving', text: '' }; paintGoalProgress();
-      try {
-        const saved = await run(api.setSessionObjective(id, text, mode));
-        if (goalProgress?.requestId === requestId) { goalProgress.phase = saved ? 'saved' : 'failed'; if (!saved) goalProgress.error = 'Task could not be saved'; paintGoalProgress(); }
-        if (saved && selectedId === id && selectionGeneration === selection && objective.value === draft &&
-            $<HTMLSelectElement>('sessionObjectiveMode').value === mode) { delete objective.dataset.edited; objective.dataset.saved = objective.value; }
-      } finally {
-        delete button.dataset.busy; paintTaskActions();
-        if (selectedId === id) void refreshSessionControls();
-      }
-    });
-  }
   $('resumeLastSummary').addEventListener('click', async () => {
     const id = selectedId, button = $<HTMLButtonElement>('resumeLastSummary'), handoffId = button.dataset.handoffId;
     // One request per chat at a time, each chat on its own (CodeRabbit on #2019); its answer belongs to the
@@ -9904,18 +9510,6 @@ export function initChat(next: Deps): void {
       return result.data;
     } });
   skillPicker.restore();
-  $('generateFinishGoal').addEventListener('click', async () => {
-    const button = $<HTMLButtonElement>('generateFinishGoal'), id = selectedId, turnId = controlledTurnId;
-    if (!id || !turnId || button.hidden || button.disabled || controlledSessionId !== id || controlledSelection !== selectionGeneration) return;
-    const owner = `${id}:${turnId}`;
-    button.dataset.busy = owner; paintDeliveryControls();
-    try { await run(api.generateFinishGoal(id, turnId)); }
-    finally {
-      if (button.dataset.busy === owner) delete button.dataset.busy;
-      if (selectedId === id) void refreshSessionControls();
-      else paintDeliveryControls();
-    }
-  });
   $('composer').addEventListener('dragover', event => {
     if (!event.dataTransfer?.types.some(type => type === 'text/plain') || event.dataTransfer.types.includes('Files')) return;
     event.preventDefault(); event.dataTransfer.dropEffect = 'copy';
@@ -10034,7 +9628,7 @@ export function initChat(next: Deps): void {
     recall = null;
     // The same message recalled again later must change the live region to be read again.
     const recalled = $('recallAnnounce'); if (recalled.textContent) recalled.textContent = '';
-    paintDeliveryControls(); paintTaskActions();
+    paintDeliveryControls();
   });
   $('chatInput').addEventListener('keydown', (event) => {
     // A slash or @file menu on screen keeps its arrows, also while it loads, has no choices, or is
@@ -10057,15 +9651,6 @@ export function initChat(next: Deps): void {
       // A leading app command runs as Enter would run it, not as a Skill directive.
       if (/^\s*\/[a-z]/i.test($<HTMLTextAreaElement>('chatInput').value)) void sendTypedCommand(false, other);
       else void sendComposer(other);
-    }
-  });
-  $('composerSettings').addEventListener('toggle', paintTaskActions);
-  $('composerSettings').querySelector('summary')!.addEventListener('click', () => {
-    // Retain the same contents through closing; switching views here on close
-    // would flash the task editor during the exit transition.
-    if (!$<HTMLDetailsElement>('composerSettings').open) {
-      $('composerSettings').classList.add('mode-picker');
-      if (objectiveEditMode) { objectiveEditMode = null; paintAutomationSwitch(); }
     }
   });
   initContextMeter();
@@ -10391,9 +9976,5 @@ export function initChat(next: Deps): void {
 
   api.onSessionChanged(scheduleReload);
   api.onBackgroundProcessesChanged(refreshBackgroundProcesses);
-  api.onTaskProgress(progress => {
-    if (!goalProgress || progress.requestId !== goalProgress.requestId || goalProgress.selection !== selectionGeneration) return;
-    Object.assign(goalProgress, progress); paintGoalProgress();
-  });
   api.onSwarmChanged(paintSwarm);
 }

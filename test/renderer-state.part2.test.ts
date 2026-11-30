@@ -979,8 +979,6 @@ it('always requires the live browser because recording is an invariant', async (
   expect(browserStep.hidden).toBe(false);
   expect(browserStep.classList.contains('is-current')).toBe(true);
   expect(doc.getElementById('bridgeState')!.textContent).not.toContain('not needed');
-  expect((doc.getElementById('chatAutomation') as HTMLSelectElement).disabled).toBe(false);
-  expect(doc.getElementById('chatAutomation')!.title).toContain('Continue');
 });
 
 /**

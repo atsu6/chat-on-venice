@@ -1,5 +1,4 @@
-// "Chats working at once" (#1694): the retained app-wide pause with Resume now, and what a chat
-// says while its automatic step waits for a slot. Real production renderer with synthetic IPC.
+// "Chats working at once" (#1694): the retained app-wide pause with Resume now, and its queued scheduled input waiting for a slot. Real production renderer with synthetic IPC.
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = process.env.COS_UI_ROOT || path.resolve(__dirname, '..');
@@ -49,17 +48,13 @@ app.whenReady().then(async () => {
   const notice = await js(`({text:document.getElementById('automaticPauseText').textContent,title:document.getElementById('resumeAutomaticSends').title})`);
   assert.match(notice.text, /^ChatGPT asked to slow down\. Automatic messages resume at \d/);
   assert.match(notice.title, /may slow them down again/);
-  // What the chat says while its next Loop step waits.
-  await js(`composerFixture.controls.automation='loop';composerFixture.controls.goalWait={reason:'paused',until:window.pauseUntil};composerFixture.notify()`);
-  await until(`/ChatGPT asked to slow down/.test(document.getElementById('goalLifecycle')?.textContent ?? '')`);
-  assert.match(await js(`document.getElementById('goalLifecycle')?.textContent ?? ''`), /Resumes in \d+:\d\d/);
   await shot('paused.png');
   await js(`document.getElementById('resumeAutomaticSends').click()`);
   await until(`window.resumed===1 && document.getElementById('automaticPause').hidden`);
 
-  // Waiting for a slot: the Loop row and a queued scheduled run say so.
-  await js(`composerFixture.controls.goalWait={reason:'slots'};window.inputs=[{id:'sched-1',sessionId:'composer-preview',text:'Check the open issues',mode:'auto',state:'queued',owner:null,createdAt:Date.now(),dueAt:0,conversationId:'preview-chat',model:null,reasoningEffort:null,scheduled:{scheduleId:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',dueAt:Date.now(),late:false},slotWait:'slots'}];composerFixture.notify()`);
-  await until(`/Waiting for a free slot \\(Chats working at once\\)/.test(document.getElementById('goalLifecycle')?.textContent ?? '')`);
+  // A queued scheduled run still says why it waits for capacity.
+  await js(`window.inputs=[{id:'sched-1',sessionId:'composer-preview',text:'Check the open issues',mode:'auto',state:'queued',owner:null,createdAt:Date.now(),dueAt:0,conversationId:'preview-chat',model:null,reasoningEffort:null,scheduled:{scheduleId:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',dueAt:Date.now(),late:false},slotWait:'slots'}];composerFixture.notify()`);
+  await until(`/Waiting for a free slot \\(Chats working at once\\)/.test(document.querySelector('[data-input-id="sched-1"]')?.textContent ?? '')`);
   await shot('waiting.png');
   win.setContentSize(760, 900); await until('innerWidth===760'); await pause(150);
   assert.equal(await js(`document.getElementById('chatBody').scrollWidth<=document.getElementById('chatBody').clientWidth+1`), true);

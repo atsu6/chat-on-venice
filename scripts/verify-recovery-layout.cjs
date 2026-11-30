@@ -35,8 +35,6 @@ app.whenReady().then(async () => {
     document.body.replaceChildren(sprite, dock, composer);
     document.body.style.cssText = 'padding-top:70px;display:block';
     dock.hidden = false;
-    const goal = document.getElementById('activeGoalRow'); goal.hidden = false;
-    goal.innerHTML = '<svg class="ico"><use href="#i-pulse"/></svg><span class="queue-label">Loop · Continue the requested work and verify the result.</span><button class="dock-action" aria-label="Pause automation">⏻</button>';
     const plan = document.getElementById('agentPlan'); plan.hidden = false;
     plan.innerHTML = '<summary class="agent-plan-heading">Plan <span class="agent-plan-count">2 / 7</span></summary>';
     document.getElementById('chatInput').placeholder = 'Ask anything…';
@@ -101,9 +99,6 @@ app.whenReady().then(async () => {
         const words = document.createElement('span'); words.textContent = sample.action;
         button.append(glyph, words); return button;
       });
-      document.querySelector('#activeGoalRow .queue-label').textContent = sample.next === 'goal'
-        ? 'Goal · Complete the requested task and verify the result.'
-        : 'Loop · Continue the requested work and verify the result.';
       // A glyph first used here is not drawn until its font has loaded.
       return document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     })()`);

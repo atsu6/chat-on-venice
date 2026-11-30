@@ -132,7 +132,7 @@ app.whenReady().then(async () => {
       for (const id of ['createPlan','taskPlanPreview']) assert.equal(await js(`document.getElementById('${id}')===null`),true,id);
       await js(`document.querySelector('[data-tab="agents-tools"]').click()`);
       await until(`document.querySelector('.automation-content').dataset.agentsCurrent==='tools'`);
-      for(const selector of ['[data-tab="agents-goal"]','[data-tab="agents-models"]','[data-tab="agents-workers"]','#goalPrompt','#goalProvider','#goalPick','#maWorkers','#swarmReset'])assert.equal(await js(`document.querySelector(${JSON.stringify(selector)})===null`),true,selector);
+      for(const selector of ['[data-tab="agents-goal"]','[data-tab="agents-models"]','[data-tab="agents-workers"]','#goalPrompt','#goalProvider','#goalPick','#maWorkers','#swarmReset','#composerSettings','#sessionObjective','#goalLifecycle','#activeGoalRow','#generateFinishGoal'])assert.equal(await js(`document.querySelector(${JSON.stringify(selector)})===null`),true,selector);
       for(const id of ['goalKey','goalKeyRemove','goalCustomKey','goalCustomKeyRemove'])assert.ok(await visible('#'+id),id);
       await js(`document.getElementById('goalKeyField').scrollIntoView({block:'center'})`);
       if(locale==='en-desktop') {
@@ -207,7 +207,7 @@ app.whenReady().then(async () => {
     assert.deepEqual([savedSettings.sessions.advisoryTokens,savedSettings.sessions.limitTokens,savedSettings.sessions.checkWebChatTitles],[12345,77777,true]);
     assert.deepEqual([savedSettings.compaction.auto,savedSettings.compaction.autoTokens,savedSettings.compaction.handoffLength],[false,45678,'short']);
     const calls=await js('window.fixtureCalls');
-    const forbidden=['sendInput','draftTaskPlan','planTask','goalOpening','requestChatModels','resetSwarm','runScheduleNow','chatgptProjectChoices','markTourDone','openChatGpt','signOutChatGpt','showCosBrowser','browserPreferences','resetPluginRefresh','answerPluginRefreshOffer','clearImageStorage','listGoalModels','requestChatModels','resetSwarm'];
+    const forbidden=['draftGoalOpening','generateFinishGoal','setSessionObjective','setSessionAutomation','setInputAutomation','cancelTaskRequest','sendInput','draftTaskPlan','planTask','goalOpening','requestChatModels','resetSwarm','runScheduleNow','chatgptProjectChoices','markTourDone','openChatGpt','signOutChatGpt','showCosBrowser','browserPreferences','resetPluginRefresh','answerPluginRefreshOffer','clearImageStorage','listGoalModels','requestChatModels','resetSwarm'];
     assert.deepEqual(calls.filter(c=>forbidden.includes(c.method)),[]);
     for (const [locale,width] of [['en',1280],['ja',800]]) {
       await resizeWindow(win,width,900);

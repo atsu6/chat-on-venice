@@ -14,7 +14,7 @@ it.each(['en', 'ja'] as const)('removes the legacy workflow generator while reta
   }
   const { APP_COMMANDS } = await import('../src/renderer/skills.js');
   expect(APP_COMMANDS.map(row => String(row.command)).includes('plan')).toBe(false);
-  expect(APP_COMMANDS.some(row => row.command === 'goal')).toBe(true);
+  expect(APP_COMMANDS.some(row => row.command === 'review')).toBe(true);
   expect(mounted.calls).toEqual([]);
 });
 

@@ -16,15 +16,6 @@ vi.mock('../src/renderer/file-code-editor.js', () => ({
 }));
 
 
-// 2.1.41 bug hunt: a ready plan had already taken the request out of the composer, so Cancel plan
-// (whose tooltip promises to keep the draft) or deleting its last stage lost the request outright.
-
-
-// #1428: in a chat with nothing running, the plan used to be queued "at Session finish" right
-// away, and Session finish only comes at the end of a turn. Nothing started until the person
-// sent some other message.
-
-
 it('retries a materialized finish checkpoint without recreating its already independent siblings', async () => {
   const { w, live, append } = await boot([]);
   live.inputs = [{ id: 'failed-first-checkpoint', sessionId: summary([]).id, text: 'Retry just this checkpoint', stages: ['Deleted sibling'],
@@ -109,199 +100,22 @@ it('does not retarget an awaiting Stop after leaving and reselecting the same ch
   expect(w.document.getElementById('agentPlan')!.textContent).not.toContain('Stale plan');
 });
 
-it('streams a new Goal opening, queues it once, and displays authoritative delivery failure', async () => {
-  const { w, live, progress, append } = await boot([], false);
-  let finish!: (value: any) => void;
-  const opening = vi.fn((_text: string, _mode: string, _requestId: string) => new Promise(resolve => { finish = resolve; }));
-  (w as any).api.draftGoalOpening = opening;
-  const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
-  objective.value = 'Implement and verify'; objective.dispatchEvent(new w.Event('input'));
-  (w.document.getElementById('saveSessionObjective') as HTMLButtonElement).click();
-  const row = w.document.getElementById('goalLifecycle')!;
-  expect(row.textContent).toContain('Preparing the opening message');
-  expect(row.getAttribute('aria-busy')).toBe('true');
-  const requestId = opening.mock.calls[0]![2];
-  progress({ requestId: 'unrelated-request', phase: 'generating', text: 'Wrong Goal' });
-  expect(row.textContent).not.toContain('Wrong Goal');
-  progress({ requestId, phase: 'retrying', text: '', error: 'rate_limited', attempt: 2, retryAt: Date.now() + 30000 });
-  expect(row.textContent).toContain('Provider busy · retry 2');
-  expect(row.getAttribute('aria-busy')).toBe('true');
-  progress({ requestId, phase: 'generating', text: 'Inspect the existing code first' });
-  expect(row.textContent).toContain('Inspect the existing code first');
-  expect(live.sent).toEqual([]);
-  finish({ ok: true, data: { reply: 'Inspect and implement the task', model: 'fixture' } });
-  await settle();
-  expect(live.sent).toHaveLength(1);
-  expect(live.sent[0]).toMatchObject({ text: 'Inspect and implement the task', objective: 'Implement and verify', automation: 'goal', authoredSource: 'objective' });
-  expect(row.textContent).toContain('Opening message queued');
-  live.inputs = live.inputs.map(input => ({ ...input, state: 'failed', error: 'Model could not be selected' }));
-  await append([]);
-  expect(row.textContent).toContain('Model could not be selected');
-  expect(row.getAttribute('aria-busy')).toBe('false');
-});
 
-it('preserves an Off goal and never sends its late generated opening after Off and On', async () => {
-  const { w, live, progress } = await boot([], false);
-  const cancel = vi.fn(async () => ({ ok: true, data: true }));
-  (w as any).api.cancelTaskRequest = cancel;
-  let finish!: (value: any) => void;
-  let requestId = '';
-  (w as any).api.draftGoalOpening = (_text: string, _mode: string, id: string) => { requestId = id; return new Promise(resolve => { finish = resolve; }); };
-  const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
-  objective.value = 'Keep this objective'; objective.dispatchEvent(new w.Event('input'));
-  w.document.getElementById('saveSessionObjective')!.click();
-  for (const mode of ['off', 'goal']) (w.document.querySelector(`#automationSwitch [data-mode="${mode}"]`) as HTMLButtonElement).click();
-  expect(cancel).toHaveBeenCalledWith(requestId);
-  progress({ requestId, phase: 'generating', text: 'Late provider text' });
-  finish({ ok: true, data: { reply: 'Must not send', model: 'fixture' } });
-  await settle();
-  expect(live.sent).toEqual([]);
-  expect(objective.value).toBe('Keep this objective');
-  expect(w.document.getElementById('goalLifecycle')!.hidden).toBe(true);
-  expect(w.document.getElementById('goalLifecycle')!.textContent).not.toContain('Late provider text');
-});
 
-it.each(['navigate', 'objective edit', 'mode change', 'automation change'] as const)('cancels native Goal generation on %s and ignores stale progress', async (action) => {
-  const { w, live, progress } = await boot([], false);
-  const api = (w as any).api;
-  api.cancelTaskRequest = vi.fn(async () => ({ ok: true, data: true }));
-  let finish!: (value: any) => void;
-  api.draftGoalOpening = vi.fn(() => new Promise(resolve => { finish = resolve; }));
-  const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
-  objective.value = 'Original task'; objective.dispatchEvent(new w.Event('input'));
-  w.document.getElementById('saveSessionObjective')!.click();
-  const requestId = api.draftGoalOpening.mock.calls[0][2];
-  if (action === 'navigate') {
-    (w.document.querySelector('#sessionList [data-id]') as HTMLElement).click();
-    await settle();
-  } else if (action === 'objective edit') {
-    objective.value = 'Replacement task'; objective.dispatchEvent(new w.Event('input'));
-  } else if (action === 'mode change') {
-    const mode = w.document.getElementById('sessionObjectiveMode') as HTMLSelectElement;
-    mode.value = 'loop'; mode.dispatchEvent(new w.Event('change'));
-  } else {
-    (w.document.querySelector('#automationSwitch [data-mode="loop"]') as HTMLButtonElement).click();
-  }
-  expect(api.cancelTaskRequest).toHaveBeenCalledWith(requestId);
-  progress({ requestId, phase: 'generating', text: 'Obsolete provider progress' });
-  expect(w.document.getElementById('goalLifecycle')!.textContent).not.toContain('Obsolete provider progress');
-  finish({ ok: true, data: { reply: 'Obsolete opening', model: 'fixture' } });
-  await settle();
-  expect(live.sent).toHaveLength(0);
-});
 
-it('shows Loop settling, its real waiting deadline, and generated text in the same row', async () => {
-  // The clock stands still, so a slow run cannot tick the countdown from 2:05 to 2:04 (2.1.47 round).
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date(2026, 9, 28, 12, 0));
-  try {
-    const { w, append } = await boot([]);
-    const api = (w as any).api;
-    const controls = { automation: 'loop', objective: 'Continue the task', blocked: '', job: null,
-      goalWait: { reason: 'quiet', until: Date.now() + 125_000 }, goalDraft: null as unknown };
-    api.getSessionControls = async () => ({ ok: true, data: controls });
-    await append([]);
-    const row = w.document.getElementById('goalLifecycle')!;
-    expect(row.hidden).toBe(false);
-    expect(row.textContent).toContain('Loop · Waiting for tool inactivity');
-    expect(row.querySelector('[role="timer"]')?.textContent).toContain('2:05');
-    expect(row.getAttribute('aria-busy')).toBe('true');
-    controls.goalDraft = { stage: 'answering', model: 'fixture', text: 'Continue with the remaining checks', error: null };
-    await append([]);
-    expect(w.document.getElementById('goalLifecycle')).toBe(row);
-    expect(row.textContent).toContain('Generating a continuation');
-    expect(row.textContent).toContain('Continue with the remaining checks');
-    expect(row.querySelector('[role="timer"]')).toBeNull();
-    controls.automation = 'off'; await append([]);
-    expect(row.hidden).toBe(true);
-    expect(row.textContent).toBe('');
-  } finally { vi.useRealTimers(); }
-});
 
-it('names the wait for this chat’s own sub-agents without inventing a countdown', async () => {
-  const { w, append } = await boot([]);
-  const api = (w as any).api;
-  // The wait ends when the last worker stops, which is not a time this page can predict, so
-  // the row says what it is waiting for and shows no timer at all.
-  const controls = { automation: 'loop', objective: 'Continue the task', blocked: '', job: null,
-    goalWait: { reason: 'workers' }, goalDraft: null as unknown };
-  api.getSessionControls = async () => ({ ok: true, data: controls });
-  await append([]);
-  const row = w.document.getElementById('goalLifecycle')!;
-  expect(row.hidden).toBe(false);
-  expect(row.textContent).toContain('Loop · Waiting for this chat’s sub-agents');
-  expect(row.querySelector('[role="timer"]')).toBeNull();
-  expect(row.getAttribute('aria-busy')).toBe('true');
-  api.getSessionControls = async () => ({ ok: true, data: { ...controls, goalWait: null } });
-  await append([]);
-  expect(row.hidden).toBe(true);
-});
+
+
+
+
+
 
 // CodeRabbit on #2051: a ready message held before Send by Chats working at once says why.
-it('names the slot wait of a ready Goal message instead of calling it ready', async () => {
-  const { w, append } = await boot([]);
-  const api = (w as any).api;
-  const draft = { token: 'g1', turnId: 't1', stage: 'ready', text: '', reply: 'Run the final check', backend: 'templates', model: 'Offline Goal' };
-  api.getSessionControls = async () => ({ ok: true, data: { automation: 'goal', objective: 'Ship it', blocked: '', job: null,
-    goalWait: { reason: 'slots' }, goalDraft: draft } });
-  await append([]);
-  const row = w.document.getElementById('goalLifecycle')!;
-  expect(row.textContent).toContain('Goal · Waiting for a free slot (Chats working at once)');
-  expect(row.textContent).not.toContain('Message ready');
-  api.getSessionControls = async () => ({ ok: true, data: { automation: 'goal', objective: 'Ship it', blocked: '', job: null,
-    goalWait: null, goalDraft: draft } });
-  await append([]);
-  expect(row.textContent).toContain('Message ready');
-});
 
-it('names the wait for the Goal step reviewer (#1832)', async () => {
-  const { w, append } = await boot([]);
-  const api = (w as any).api;
-  api.getSessionControls = async () => ({ ok: true, data: { automation: 'goal', objective: 'Ship it', blocked: '', job: null,
-    goalWait: { reason: 'reviewer', until: Date.now() + 300_000 }, goalDraft: null as unknown } });
-  await append([]);
-  const row = w.document.getElementById('goalLifecycle')!;
-  expect(row.hidden).toBe(false);
-  expect(row.textContent).toContain('Goal · Waiting for the reviewer');
-  expect(row.getAttribute('aria-busy')).toBe('true');
-  // At the deadline Goal goes on without the review, so the countdown says that, not "Check in".
-  expect(row.querySelector('[role="timer"]')?.textContent).toMatch(/^Continues without the review in [45]:\d\d$/);
-  // The next step's draft waits for the review before asking the helper: it says so, not "Preparing".
-  api.getSessionControls = async () => ({ ok: true, data: { automation: 'goal', objective: 'Ship it', blocked: '', job: null,
-    goalWait: { reason: 'reviewer', until: Date.now() + 300_000 }, goalDraft: { stage: 'sending', model: 'fixture', text: '', error: null } } });
-  await append([]);
-  expect(row.textContent).toContain('Goal · Waiting for the reviewer');
-  expect(row.textContent).not.toContain('Preparing a continuation');
-});
 
-it('says a Goal waits for its closed chat, without a spinner or a countdown', async () => {
-  const { w, append } = await boot([]);
-  const api = (w as any).api;
-  // The person closed the chat's tab before the Goal decided; nothing settles until it opens again.
-  api.getSessionControls = async () => ({ ok: true, data: { automation: 'goal', objective: 'Ship the release', blocked: '', job: null,
-    goalWait: { reason: 'closed' }, goalDraft: null } });
-  await append([]);
-  const row = w.document.getElementById('goalLifecycle')!;
-  expect(row.hidden).toBe(false);
-  expect(row.textContent).toContain('Goal · Paused until this chat is open in the browser');
-  expect(row.textContent).not.toContain('Answer settling');
-  expect(row.getAttribute('aria-busy')).toBe('false');
-  expect(row.querySelector('.session-status.is-working')).toBeNull();
-  expect(row.querySelector('[role="timer"]')).toBeNull();
-  // The row offers the way on: opening the chat, as its sidebar row does.
-  const opened: string[] = [];
-  api.openSessionChat = async (id: string) => { opened.push(id); return { ok: true, data: true }; };
-  const open = row.querySelector<HTMLButtonElement>('button.dock-action')!;
-  expect(open.getAttribute('aria-label')).toBe('Open this chat in your browser');
-  open.click();
-  await waitFor(() => expect(opened).toHaveLength(1));
-  // Any other wait has no such button.
-  api.getSessionControls = async () => ({ ok: true, data: { automation: 'goal', objective: 'Ship the release', blocked: '', job: null,
-    goalWait: { reason: 'settling' }, goalDraft: null } });
-  await append([]);
-  expect(row.textContent).toContain('Answer settling');
-  expect(row.querySelector('button.dock-action')).toBeNull();
-});
+
+
+
 
 it('follows the accepted New Chat receipt while preserving a typed follow-up', async () => {
   const { w, live, append } = await boot([], false);
@@ -318,107 +132,31 @@ it('follows the accepted New Chat receipt while preserving a typed follow-up', a
   expect(composer.value).toBe('Follow-up while delivery is pending');
 });
 
-it('shows Pro Loop delivery before sending and freezes changes made while the opening is being accepted', async () => {
-  const { w, live } = await boot([], false, [], [], { pro: true });
-  (await (w as any).api.getState()).data.config.ui.finishTool = true;
-  const row = w.document.getElementById('loopDeliveryRow')!;
-  const effort = w.document.getElementById('composerReasoning') as HTMLSelectElement;
-  const delivery = w.document.getElementById('loopDelivery') as HTMLSelectElement;
-  const choose = (value: string) => { effort.value = value; effort.dispatchEvent(new w.Event('change')); };
-  w.document.querySelector<HTMLButtonElement>('#automationSwitch [data-mode="loop"]')!.click();
-  expect(row.hidden).toBe(true);
-  choose('pro'); expect(row.hidden).toBe(false);
-  expect(delivery.value).toBe('finish');
-  // The choice names when Loop continues, and its title says what that means.
-  expect(row.firstChild!.textContent).toBe('When to continue');
-  expect([...delivery.options].map(option => option.textContent)).toEqual(['Session Finish only', 'Also after the turn']);
-  expect(delivery.title).toBe('Only inside the Session Finish tool result; never start a new turn');
-  delivery.value = 'after-turn'; delivery.dispatchEvent(new w.Event('change'));
-  expect(delivery.title).toBe('At Session Finish, or as a new message after verified turn completion');
-  choose('high'); expect(row.hidden).toBe(true);
-  choose('pro'); expect(row.hidden).toBe(false);
-  expect(delivery.value).toBe('after-turn');
-  const api = (w as any).api;
-  const originalSend = api.sendInput;
-  let accept!: () => void;
-  api.sendInput = vi.fn((input: InputArgs) => new Promise(resolve => { accept = () => resolve(originalSend(input)); }));
-  api.setInputAutomation = vi.fn(async () => ({ ok: true, data: true }));
-  (w.document.getElementById('chatInput') as HTMLTextAreaElement).value = 'First Pro Loop message';
-  w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
-  await settle();
-  expect(api.sendInput.mock.calls[0][0]).toMatchObject({ sessionId: null, automation: 'loop', loopAfterTurn: true });
-  delivery.value = 'finish'; delivery.dispatchEvent(new w.Event('change'));
-  accept(); await settle();
-  expect(api.setInputAutomation).toHaveBeenLastCalledWith(live.sent[0]!.id, 'loop', false);
-  w.document.querySelector<HTMLButtonElement>('#automationSwitch [data-mode="goal"]')!.click();
-  expect(row.hidden).toBe(true);
-  w.document.getElementById('newChat')!.click();
-  expect(delivery.value).toBe('finish');
-});
 
-it.each(['goal', 'loop'] as const)('keeps Astra %s selected when changing delivery and hides finish choices when finish is disabled', async mode => {
-  const { w, append } = await boot([], true, [], [], { astra: true });
-  const api = (w as any).api;
-  const state = (await api.getState()).data;
-  state.config.ui.finishTool = true;
-  const getSession = api.getSession;
-  api.getSession = async (...args: unknown[]) => {
-    const result = await getSession(...args);
-    result.data.summary.selectedModel = { conversationId: 'chat-b', model: 'gpt-6-pro', reasoningEffort: 'pro', observedAt: Date.now() };
-    return result;
-  };
-  const model = w.document.getElementById('composerModel') as HTMLSelectElement;
-  model.value = 'gpt-6-pro'; model.dispatchEvent(new w.Event('change'));
-  const controls = { sessionId: summary([]).id, conversationId: 'chat-b', automation: mode, loopAfterTurn: false, blocked: '' };
-  api.getSessionControls = async () => ({ ok: true, data: controls });
-  api.setSessionAutomation = vi.fn(async (_id: string, next: string, afterTurn: boolean) => {
-    controls.automation = next as typeof mode; controls.loopAfterTurn = afterTurn;
-    return { ok: true, data: controls };
-  });
-  await append([]);
-  // Re-select after the session's recorded model projection has settled.
-  model.value = 'gpt-6-pro'; model.dispatchEvent(new w.Event('change'));
-  const row = w.document.getElementById('loopDeliveryRow')!;
-  const delivery = w.document.getElementById('loopDelivery') as HTMLSelectElement;
-  expect(row.hidden).toBe(false);
-  delivery.value = 'after-turn'; delivery.dispatchEvent(new w.Event('change'));
-  await settle();
-  expect(api.setSessionAutomation).toHaveBeenLastCalledWith(summary([]).id, mode, true);
-  expect((w.document.getElementById('chatAutomation') as HTMLSelectElement).value).toBe(mode);
-  state.config.ui.finishTool = false;
-  await append([]);
-  expect(row.hidden).toBe(true);
-  expect(delivery.value).toBe('after-turn');
-  state.config.ui.finishTool = true;
-  model.value = 'gpt-6-pro'; model.dispatchEvent(new w.Event('change'));
-  expect(row.hidden).toBe(false);
-  expect(delivery.value).toBe('after-turn');
-});
 
-it('applies Off to the exact accepted New Chat opening while preserving an unrelated composer draft', async () => {
+
+
+it('preserves an unrelated composer draft through acceptance and ACK of a New Chat opening', async () => {
   const { w, live, append } = await boot([], false);
   const api = (w as any).api;
-  api.draftGoalOpening = vi.fn(async () => ({ ok: true, data: { reply: 'Say hello once', model: 'fixture' } }));
-  const controls = api.getSessionControls;
-  api.getSessionControls = async (id: string) => { const result = await controls(id); result.data.objective = 'Greeting goal'; return result; };
-  api.setInputAutomation = vi.fn(async (id: string, mode: 'off' | 'goal' | 'loop') => {
-    live.inputs = live.inputs.map(row => row.id === id ? { ...row, automation: mode } : row);
-    return { ok: true, data: true };
+  let accept!: (result: unknown) => void;
+  api.sendInput = vi.fn((request: InputArgs) => {
+    live.sent.push(request);
+    return new Promise(resolve => { accept = resolve; });
   });
+  api.setInputAutomation = vi.fn();
   const composer = w.document.getElementById('chatInput') as HTMLTextAreaElement;
-  composer.value = 'Keep my separate draft';
-  const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
-  objective.value = 'Greeting goal'; objective.dispatchEvent(new w.Event('input'));
-  w.document.getElementById('saveSessionObjective')!.click(); await settle();
-  expect(live.sent).toHaveLength(1);
-  const id = live.sent[0]!.id;
-  (w.document.querySelector('#automationSwitch [data-mode="off"]') as HTMLButtonElement).click(); await settle();
-  expect(api.setInputAutomation).toHaveBeenCalledWith(id, 'off');
+  composer.value = 'Say hello once';
+  w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => expect(live.sent).toHaveLength(1));
+  composer.value = 'Keep my separate draft'; composer.dispatchEvent(new w.Event('input'));
+  const row = { ...live.sent[0]!, state: 'queued', createdAt: Date.now(), conversationId: null, owner: null } as InputEntry;
+  live.inputs.push(row); accept({ ok: true, data: row }); await settle();
   live.inputs = live.inputs.map(row => ({ ...row, state: 'sent', deliveredSessionId: summary([]).id }));
   await append([]);
   expect(composer.value).toBe('Keep my separate draft');
-  expect(objective.value).toBe('Greeting goal');
   expect(live.sent).toHaveLength(1);
+  expect(api.setInputAutomation).not.toHaveBeenCalled();
 });
 
 it('preserves composer drafts across chat and settings navigation without forcing a fixed height', async () => {
@@ -474,103 +212,36 @@ it('marks chats that hold an unsent draft, and gives drafts back after a restart
   expect(after.querySelector(`#sessionList .sess[data-id="${first.id}"] .sess-draft-mark`)).toBeNull();
 });
 
-it('renders existing-chat Goal draft stages from main controls without starting another request', async () => {
-  const { w, append } = await boot([]);
-  const api = (w as any).api;
-  const original = api.getSessionControls;
-  let draft = { stage: 'answering', model: 'fixture', text: 'Actual continuation text', error: null as string | null };
-  api.getSessionControls = async (id: string) => ({ ok: true, data: { ...(await original(id)).data, automation: 'goal', goalDraft: draft } });
-  const opening = vi.fn(); api.draftGoalOpening = opening;
-  await append([]);
-  const row = w.document.getElementById('goalLifecycle')!;
-  expect(row.textContent).toContain('Actual continuation text');
-  expect(row.getAttribute('aria-busy')).toBe('true');
-  draft = { ...draft, stage: 'ready' }; await append([]);
-  expect(row.textContent).toContain('awaiting ChatGPT delivery');
-  draft = { ...draft, stage: 'failed', error: 'no_api_key' }; await append([]);
-  expect(row.textContent).toContain('No API key is configured for the continuation provider.');
-  expect(row.textContent).not.toContain('no_api_key');
-  expect(row.getAttribute('aria-busy')).toBe('false');
-  expect(opening).not.toHaveBeenCalled();
-});
 
-it('says the goal was reached instead of still pursuing it, and only once', async () => {
-  // Found on Windows (2026-10-04): the helper decided the goal was met and sent nothing, yet the
-  // row kept saying "Pursuing goal", so the run looked as if it were still working.
-  const { w, append } = await boot([]);
-  const api = (w as any).api;
-  const original = api.getSessionControls;
-  let draft: unknown = { stage: 'no-reply', model: 'fixture', text: '', error: null };
-  api.getSessionControls = async (id: string) => ({ ok: true, data: { ...(await original(id)).data, automation: 'goal',
-    objective: 'Write one poem about tides', goalDraft: draft } });
-  await append([]);
-  const goalRow = w.document.getElementById('activeGoalRow')!;
-  expect(goalRow.textContent).toContain('Goal reached · Write one poem about tides');
-  expect(goalRow.textContent).not.toContain('Pursuing goal');
-  expect(goalRow.querySelector('.ico')!.className).toContain('ph-check');
-  // Pause and Edit stay: the objective can be continued or changed.
-  expect(goalRow.querySelectorAll('.dock-action')).toHaveLength(2);
-  expect(w.document.getElementById('goalLifecycle')!.hidden).toBe(true);
-  // A newer turn replaces the outcome; the run is pursuing again.
-  draft = null; await append([]);
-  expect(goalRow.textContent).toContain('Pursuing goal · Write one poem about tides');
-  expect(goalRow.querySelector('.ico')!.className).toContain('ph-activity');
-});
 
-it('shows the immediate recovery deadline before a draft exists and clears it on fresh work', async () => {
-  const { w, append } = await boot([]);
-  const api = (w as any).api, original = api.getSessionControls;
-  let goalWait: object | null = { reason: 'silence', until: Date.now() + 120_000 };
-  api.getSessionControls = async (id: string) => ({ ok: true, data: { ...(await original(id)).data,
-    automation: 'loop', goalWait, goalDraft: null } });
-  await append([]);
-  const row = w.document.getElementById('goalLifecycle')!;
-  expect(row.hidden).toBe(false);
-  expect(row.textContent).toContain('Loop · Waiting before recovery reload');
-  expect(row.querySelector('[role="timer"]')).not.toBeNull();
-  goalWait = null;
-  await append([]);
-  expect(row.hidden).toBe(true);
-});
+
+
+
 
 it.each([
   { reason: 'silence', kind: 'silence' },
   { reason: 'listening', kind: 'post-reload' },
   { reason: 'native-busy', kind: 'native-busy' },
   { reason: 'quiet', kind: 'post-reload' }
-] as const)('shows the shared $reason deadline once while keeping independent Loop waits', async ({ reason, kind }) => {
+] as const)('shows the shared $reason recovery deadline and respects its visibleAt boundary', async ({ kind }) => {
   const { w, append } = await boot([]);
   const api = (w as any).api, original = api.getSessionControls;
   const deadline = Date.now() + 60_000;
-  const goalWait = { reason, until: deadline };
   const recovery = [{ kind: kind as string, deadline, visibleAt: 0 }];
   api.getSessionControls = async (id: string) => ({ ok: true, data: { ...(await original(id)).data,
-    automation: 'loop', objective: 'Keep working', goalWait, recovery, goalDraft: null } });
+    recovery } });
   await append([]);
-  const lifecycle = w.document.getElementById('goalLifecycle')!;
-  expect(lifecycle.hidden).toBe(true);
-  expect(lifecycle.querySelector('[role="timer"]')).toBeNull();
   expect(w.document.getElementById('recoveryStatus')!.hidden).toBe(false);
-  expect(w.document.getElementById('activeGoalRow')!.hidden).toBe(false);
   expect(w.document.querySelectorAll('#composerDock [role="timer"]')).toHaveLength(1);
 
-  // A different deadline is independent, even when both owners happen to be waiting.
-  goalWait.until += 15_000;
+  recovery[0]!.visibleAt = deadline - 15_000;
   await append([]);
-  expect(lifecycle.hidden).toBe(false);
-  expect(w.document.querySelectorAll('#composerDock [role="timer"]')).toHaveLength(2);
-
-  // A hidden recovery row must not swallow the only visible indication of a wait.
-  goalWait.until = deadline; recovery[0]!.visibleAt = deadline - 15_000;
-  await append([]);
-  expect(lifecycle.hidden).toBe(false);
   expect(w.document.getElementById('recoveryStatus')!.hidden).toBe(true);
-
-  // Attribution and pickup have their own actions, even at the same timestamp.
+  expect([...w.document.querySelectorAll('#composerDock [role="timer"]')].filter(node => !node.closest('[hidden]'))).toHaveLength(0);
   recovery[0]!.visibleAt = 0; recovery[0]!.kind = 'pickup';
   await append([]);
-  expect(lifecycle.hidden).toBe(false);
-  expect(w.document.querySelectorAll('#composerDock [role="timer"]')).toHaveLength(2);
+  expect(w.document.getElementById('recoveryStatus')!.hidden).toBe(false);
+  expect(w.document.querySelectorAll('#composerDock [role="timer"]')).toHaveLength(1);
 });
 
 it.each([false, true])('does not redisplay the old reload receipt after Continue starts the next turn (developer mode: %s)', async developerMode => {
@@ -607,59 +278,26 @@ it('lets a later error replace a reload\'s receipt, so the row says what is happ
   expect(host.querySelector('.queue-label')?.textContent).toBe('Message delivery timed out. Please try again. Retry');
 });
 
-it('reuses the Goal animation for a session-finish draft while ordinary automation is off', async () => {
-  const { w, append } = await boot([]);
-  const api = (w as any).api, original = api.getSessionControls;
-  let finishGoalDraft: object | null = { stage: 'answering', model: 'fixture', text: 'Next useful action', error: null };
-  api.getSessionControls = async (id: string) => ({ ok: true, data: { ...(await original(id)).data, automation: 'off', finishGoalDraft } });
-  await append([]);
-  const row = w.document.getElementById('goalLifecycle')!;
-  expect(row.hidden).toBe(false);
-  expect(row.textContent).toContain('Next useful action');
-  expect(row.getAttribute('aria-busy')).toBe('true');
-  finishGoalDraft = null; await append([]);
-  expect(row.hidden).toBe(true);
-  expect(row.getAttribute('aria-busy')).toBe('false');
-});
 
-it('shows the active finish animation after an earlier ordinary Goal save failed', async () => {
-  const { w, append } = await boot([]);
-  const api = (w as any).api, original = api.getSessionControls;
-  let finishGoalDraft: object | null = null;
-  api.getSessionControls = async (id: string) => ({ ok: true, data: { ...(await original(id)).data, automation: 'goal', finishGoalDraft } });
-  api.setSessionObjective = vi.fn(async () => ({ ok: false, error: 'Save failed' }));
-  await append([]);
-  const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
-  objective.value = 'Verify remaining work'; objective.dispatchEvent(new w.Event('input'));
-  w.document.getElementById('saveSessionObjective')!.click(); await settle();
-  const row = w.document.getElementById('goalLifecycle')!;
-  expect(row.textContent).toContain('Task could not be saved');
-  finishGoalDraft = { stage: 'answering', model: 'fixture', text: 'Check the active task', error: null };
-  await append([]);
-  expect(row.textContent).toContain('Check the active task');
-  expect(row.textContent).not.toContain('Task could not be saved');
-  expect(row.getAttribute('aria-busy')).toBe('true');
-  expect(row.querySelector('.session-status.is-working')).not.toBeNull();
-});
 
-it('offers Generate Goal only at an empty finish wait and preserves the manual draft', async () => {
+
+
+it('preserves the manual follow-up draft when finish waiting changes without sending a generated Goal', async () => {
   const { w, append, live } = await boot([]);
   const api = (w as any).api, original = api.getSessionControls;
   let waiting = false;
   api.getSessionControls = async (id: string) => ({ ok: true, data: { ...(await original(id)).data, finishWaiting: waiting } });
-  const generate = vi.fn(async () => ({ ok: true, data: 'Goal queued' })); api.generateFinishGoal = generate;
-  const button = w.document.getElementById('generateFinishGoal') as HTMLButtonElement;
-  await append([]); expect(button.hidden).toBe(true);
-  waiting = true; await append([]); expect(button.hidden).toBe(false);
+  const generate = vi.fn(); api.generateFinishGoal = generate;
   const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
   input.value = 'My own follow-up'; input.dispatchEvent(new w.Event('input', { bubbles: true }));
-  expect(input.disabled).toBe(false);
-  button.click(); await settle();
-  expect(generate).toHaveBeenCalledWith(summary(live.events).id, 'held-turn');
-  expect(input.value).toBe('My own follow-up');
-  live.inputs.push({ id: 'pending', sessionId: summary(live.events).id, state: 'queued', mode: 'finish', text: 'Prior task', dueAt: Date.now(), createdAt: Date.now() } as InputEntry);
-  await append([]); expect(button.hidden).toBe(true);
-  button.click(); await settle(); expect(generate).toHaveBeenCalledTimes(1);
+  for (waiting of [false, true, false]) {
+    await append([]);
+    expect(input.disabled).toBe(false);
+    expect(input.value).toBe('My own follow-up');
+    expect(w.document.getElementById('generateFinishGoal')).toBeNull();
+  }
+  expect(generate).not.toHaveBeenCalled();
+  expect(live.sent).toHaveLength(0);
 });
 
 it('offers a per-task post-turn opt-in only for Astra', async () => {
@@ -1299,4 +937,21 @@ it('shows a new chat\'s first sentences in the timeline and keeps the live row f
   await append([]); await append([]);
   expect(shown()).toBe('Running echo two');
   expect(w.document.querySelectorAll('#timeline .ev.is-interim')).toHaveLength(1);
+});
+
+it('does not rewrite stored Goal metadata when sending an ordinary existing-chat message', async () => {
+  const { w, append, live } = await boot([]);
+  const api = (w as any).api, original = api.getSessionControls;
+  const stored = { automation: 'goal', objective: 'Synthetic saved objective', loopAfterTurn: true };
+  api.getSessionControls = async (id: string) => ({ ok: true, data: { ...(await original(id)).data, ...stored } });
+  api.setSessionAutomation = vi.fn(); api.setSessionObjective = vi.fn(); api.setInputAutomation = vi.fn();
+  await append([]);
+  const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
+  input.value = 'Ordinary authored message';
+  w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => expect(live.sent).toHaveLength(1));
+  expect(live.sent[0]).toMatchObject({ text: 'Ordinary authored message', sessionId: summary([]).id });
+  for (const key of ['objective', 'automation', 'loopAfterTurn']) expect(live.sent[0]).not.toHaveProperty(key);
+  expect(stored).toEqual({ automation: 'goal', objective: 'Synthetic saved objective', loopAfterTurn: true });
+  for (const method of ['setSessionAutomation', 'setSessionObjective', 'setInputAutomation']) expect(api[method]).not.toHaveBeenCalled();
 });

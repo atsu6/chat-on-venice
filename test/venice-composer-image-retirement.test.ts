@@ -7,7 +7,7 @@ it('does not offer the retired provider image generator as an app command', asyn
   const { APP_COMMANDS } = await import('../src/renderer/skills.js');
   const names = APP_COMMANDS.map(row => String(row.command));
   expect(names).not.toContain('image');
-  expect(names).toContain('goal');
+  expect(names).toContain('model');
   expect(names).toContain('review');
 });
 

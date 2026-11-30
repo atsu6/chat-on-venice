@@ -1,8 +1,7 @@
 /**
  * Unsent composer text, one draft per draft key (a chat's session id, `project:<id>` or `new`).
  * The text is also written to this window's local storage, like the sidebar pins, so a draft
- * survives a restart. Only text is kept there: staged files and a new chat's Goal/Loop choices
- * stay window-local. The saved copy is bounded; the newest drafts win.
+ * survives a restart. Only text is kept there: staged files stay window-local. The saved copy is bounded; the newest drafts win.
  */
 const STORAGE_KEY = 'chat-on-steroids.composer-drafts';
 const MAX_SAVED = 100;

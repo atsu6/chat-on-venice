@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
   const html = 'data:text/html;charset=utf-8,' + encodeURIComponent(`<style>${css}</style>
     <div data-panel="chat" style="height:100vh"><section class="card is-session" style="height:100%">
     <div class="subhead">Plan layout check</div><div id="chatBody" class="scroll"><div style="height:2000px">Conversation</div></div>
-    <div class="composer-dock" id="composerDock"><div class="composer-dock-body"><section class="agent-plan" id="agentPlan" hidden></section><div id="queue" hidden><div class="queued-input">Queued instruction</div></div><div id="activeGoalRow" hidden>Goal</div></div></div>
+    <div class="composer-dock" id="composerDock"><div class="composer-dock-body"><section class="agent-plan" id="agentPlan" hidden></section><div id="queue" hidden><div class="queued-input">Queued instruction</div></div><div id="independentStatus" hidden class="queued-input">Independent status</div></div></div>
     <form id="composer" class="composer"><textarea rows="1">A draft stays here</textarea></form><div id="chatFoot"></div>
     </section></div><script>
     const frames = async (count = 2) => { for(let i = 0; i < count; i++) await new Promise(requestAnimationFrame); };
@@ -87,14 +87,14 @@ app.whenReady().then(async () => {
           const otherChatClosed = !host.querySelector('details').open;
           await settleDock();
           const dock = document.getElementById('composerDock');
-          const queue = document.getElementById('queue'), goal = document.getElementById('activeGoalRow');
+          const queue = document.getElementById('queue'), status = document.getElementById('independentStatus');
           const composer = document.getElementById('composer');
           const completions = [];
           for (const siblings of [true, false]) {
-            queue.hidden = goal.hidden = !siblings;
+            queue.hidden = status.hidden = !siblings;
             PlanProbe.renderAgentPlan(host, 'completion-' + siblings, plan);
             await settleDock();
-            const offsets = [queue, goal].map(e => e.getBoundingClientRect().top - composer.getBoundingClientRect().top);
+            const offsets = [queue, status].map(e => e.getBoundingClientRect().top - composer.getBoundingClientRect().top);
             PlanProbe.renderAgentPlan(host, 'completion-' + siblings, {...plan, plan: plan.plan.map(step => ({...step, status:'completed'}))});
             const completedShell = host.querySelector('details');
             const animation = completedShell?.getAnimations()[0];
@@ -116,7 +116,7 @@ app.whenReady().then(async () => {
               minPlanHeight = Math.min(minPlanHeight, height);
               maxPlanHeightShift = Math.max(maxPlanHeightShift, Math.abs(height - startPlanHeight));
               if (siblings) {
-                [queue, goal].forEach((e, index) => {
+                [queue, status].forEach((e, index) => {
                   maxShift = Math.max(maxShift, Math.abs(e.getBoundingClientRect().top - composer.getBoundingClientRect().top - offsets[index]));
                 });
                 minOpacity = Math.min(minOpacity, Number(getComputedStyle(dock).opacity));

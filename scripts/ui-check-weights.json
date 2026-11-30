@@ -29,7 +29,6 @@
  "verify-effort-slider.cjs": 12,
  "verify-feedback-dialog.cjs": 42,
  "verify-follow-output.cjs": 10,
- "verify-goal-progress.cjs": 4,
  "verify-goal-status-layout.cjs": 1,
  "verify-history-scroll.cjs": 9,
  "verify-inline-recorded-diffs.cjs": 7,

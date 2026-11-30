@@ -675,12 +675,11 @@ it.each([
   expect((await sendDuringTurn(followUp, { ...modifier, shiftKey: true })).sent.mode).toBe(mode);
 });
 
-it('runs a typed /goal sent with Cmd/Ctrl+Shift+Enter during a turn and sends the rest the other way', async () => {
-  const { w, live } = await typedDuringTurn('/goal Reply with exactly: done');
+it('sends an actual Loop Skill with Cmd/Ctrl+Shift+Enter during a turn the other way', async () => {
+  const { w, live } = await typedDuringTurn('/loop Reply with exactly: done', [{ id: 'loop', name: 'Loop Skill' }]);
   expect(w.document.getElementById('sendOptions')!.hidden).toBe(false);
-  expect((w.document.getElementById('chatAutomation') as HTMLSelectElement).value).toBe('goal');
   expect(live.sent).toHaveLength(1);
-  expect(live.sent[0]).toMatchObject({ text: 'Reply with exactly: done', automation: 'goal', mode: 'after-turn' });
+  expect(live.sent[0]).toMatchObject({ text: '/loop Reply with exactly: done', mode: 'after-turn' });
 });
 
 it('runs a typed /rename sent with Cmd/Ctrl+Shift+Enter during a turn without sending anything', async () => {
@@ -714,8 +713,10 @@ it('keeps an unregistered /image intact without setting the provider-only flag',
 it('lists the Codex slash commands in the composer menu', async () => {
   const { w, input } = await slash('');
   const listed = [...w.document.querySelectorAll<HTMLElement>('#skillPicker .slash-menu-option')].map(row => row.title);
-  expect(listed).toEqual(expect.arrayContaining(['/goal', '/loop', '/compact', '/model', '/reasoning', '/new', '/rename', '/pin',
+  expect(listed).toEqual(expect.arrayContaining(['/compact', '/model', '/reasoning', '/new', '/rename', '/pin',
     '/status', '/review', '/init', '/usage', '/plugins', '/pet', '/feedback', '/copy', '/export', '/find']));
+  expect(listed).not.toContain('/goal');
+  expect(listed).not.toContain('/loop');
   expect(input.value).toBe('/');
 });
 
@@ -764,23 +765,9 @@ it('opens New chat, Usage, Plugins, Pets and the diagnostics report from their c
   expect(w.document.querySelector('[data-tab="usage"]')!.classList.contains('is-sel') || w.document.querySelector('[data-tab="usage"]')!.getAttribute('aria-selected') === 'true').toBe(true);
 });
 
-it('runs a typed /goal as the Goal command and sends the rest as its message', async () => {
-  const { w, live } = await typed('/goal Reply with exactly: done');
-  expect((w.document.getElementById('chatAutomation') as HTMLSelectElement).value).toBe('goal');
-  expect(live.sent.at(-1)).toMatchObject({ text: 'Reply with exactly: done', automation: 'goal' });
-  expect(live.sent.some((sent: any) => /^\/goal/.test(sent.text))).toBe(false);
-});
 
-it('leaves a bare /goal waiting for its message', async () => {
-  const app = await boot([]);
-  (app.w as any).api.skillLibrary = async () => ({ ok: true, data: { skills: [], roots: [], errors: [], includeInstructions: true } });
-  const input = app.w.document.getElementById('chatInput') as HTMLTextAreaElement;
-  const submit = () => app.w.document.getElementById('composer')!.dispatchEvent(new app.w.Event('submit', { bubbles: true, cancelable: true }));
-  input.value = '/goal'; submit(); await settle(); await settle();
-  expect((app.w.document.getElementById('chatAutomation') as HTMLSelectElement).value).toBe('goal');
-  expect(app.live.sent).toHaveLength(0);
-  expect(input.value).toBe('');
-});
+
+
 
 it('runs a typed /rename on the open chat without sending anything', async () => {
   const { w, live, input } = await typed('/rename', [], true);

@@ -169,8 +169,8 @@ describe('app interface localization', () => {
     const input = document.getElementById('chatInput') as HTMLTextAreaElement;
     input.value = 'Save\n用户草稿 <script>not markup</script> 🙂';
     input.focus(); input.setSelectionRange(2, 7);
-    const automation = document.getElementById('chatAutomation') as HTMLSelectElement;
-    automation.value = 'loop';
+    const port = document.getElementById('browserBridgePort') as HTMLSelectElement;
+    port.value = '8766';
     const icons = [...document.querySelectorAll('svg')];
     const shellSample = document.createElement('p');
     shellSample.append(document.createTextNode('Settings '));
@@ -192,7 +192,7 @@ describe('app interface localization', () => {
       expect(input.value).toBe('Save\n用户草稿 <script>not markup</script> 🙂');
       expect([input.selectionStart, input.selectionEnd]).toEqual([2, 7]);
       expect(document.activeElement).toBe(input);
-      expect(automation.value).toBe('loop');
+      expect(port.value).toBe('8766');
       expect([native.textContent, native.title, native.getAttribute('aria-label')]).toEqual(['Save', 'Settings', 'Save']);
       expect(authored.textContent).toBe('Save');
       expect(action.querySelector('img')).toBeNull();

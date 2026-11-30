@@ -35,8 +35,7 @@ app.whenReady().then(async () => {
   const checks = [];
   const check = async (name, source) => {
     const passed = await js(source);
-    if (!passed) { await capture('failure'); console.error(await js(`({menuOpen:document.getElementById('composerSettings').open,menuClass:document.getElementById('composerSettings').className,controlsHidden:document.getElementById('sessionControls').hidden,objectiveDisabled:document.getElementById('sessionObjective').disabled,objectiveRect:document.getElementById('sessionObjective').getBoundingClientRect().toJSON()})`)); }
-    if (!passed) console.error(await js(`({dock:document.getElementById('composerDock').getBoundingClientRect().toJSON(),children:[...document.querySelector('.composer-dock-body').children].map(e=>({id:e.id,hidden:e.hidden,height:e.getBoundingClientRect().height,text:e.textContent})),planHidden:document.getElementById('agentPlan').hidden,goalHidden:document.getElementById('activeGoalRow').hidden,queued:document.querySelectorAll('#finishQueue .queued-input').length,context:getComputedStyle(document.getElementById('contextMeterInfo')).display,focus:document.activeElement.id})`));
+    if (!passed) { await capture('failure'); console.error(await js(`({dock:document.getElementById('composerDock').getBoundingClientRect().toJSON(),children:[...document.querySelector('.composer-dock-body').children].map(e=>({id:e.id,hidden:e.hidden,height:e.getBoundingClientRect().height,text:e.textContent})),planHidden:document.getElementById('agentPlan').hidden,queued:document.querySelectorAll('#finishQueue .queued-input').length,context:getComputedStyle(document.getElementById('contextMeterInfo')).display,focus:document.activeElement.id})`)); }
     assert.equal(passed, true, name); checks.push(name);
   };
   // A fixture scenario reaches the renderer through its asynchronous session reload. Poll for
@@ -58,8 +57,9 @@ app.whenReady().then(async () => {
   await check('Renderer selected the fixture session', `document.getElementById('contextMeterCompact').textContent==='51%'`);
   await js(`{const input=document.getElementById('chatInput');input.value='/';input.dispatchEvent(new Event('input',{bubbles:true}));}`);
   await until(`!!document.querySelector('#skillPicker .slash-menu-option[title="/review"]')`);
-  await check('App commands retain Review without retired Plan or provider image generation', `!!document.querySelector('#skillPicker .slash-menu-option[title="/review"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/plan"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/image"]')`);
+  await check('App commands retain Review without retired Plan, Goal, Loop or provider image generation', `!!document.querySelector('#skillPicker .slash-menu-option[title="/review"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/plan"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/image"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/goal"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/loop"]')`);
   await js(`{const input=document.getElementById('chatInput');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));}`);
+  await check('Retired Goal controls are absent', `['composerSettings','activeGoalRow','goalLifecycle','generateFinishGoal'].every(id=>!document.getElementById(id))`);
   await capture('composer');
   await click('#modelMenu > summary');
   await check('Effort popover initially hides the model list', `document.getElementById('composerModelChoices').hidden&&document.getElementById('composerModelToggle').getAttribute('aria-expanded')==='false'`);
@@ -183,10 +183,6 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({type:'keyDown',keyCode:'Home'}); win.webContents.sendInputEvent({type:'keyUp',keyCode:'Home'}); await pause(200);
   await check('Native Home restores the first observed effort', `document.getElementById('composerReasoning').value==='low'`);
   await click('#chatInput');
-  await click('#composerSettings > summary'); await capture('modes');
-  await click('[data-mode="goal"]'); await pause(350);
-  await check('Goal uses native controller and appears in dock', `composerFixture.controls.automation==='goal'&&!document.getElementById('activeGoalRow').hidden&&!document.getElementById('composerSettings').open`);
-  await click('#composerSettings > summary'); await click('[data-mode="off"]');
   await click('#contextMeterButton'); await capture('context');
   await click('#contextDisplay');
   await check('Context values toggle in the original meter', `document.getElementById('contextMeterCompact').textContent==='152K / 300K'`);
@@ -225,15 +221,15 @@ app.whenReady().then(async () => {
   await click('#chatSend'); await pause(350);
   await check('Send retains selected model and effort', `(async()=>{const result=await window.api.listInputs();return result.data.some(entry=>entry.text==='Review the layout.'&&entry.model==='gpt-5.5'&&entry.reasoningEffort==='low')})()`);
   await js(`composerFixture.scenario('empty')`); await pause(400);
-  await js(`composerFixture.scenario('queue')`); await until(`!document.getElementById('agentPlan').hidden&&!document.getElementById('activeGoalRow').hidden&&document.querySelectorAll('#finishQueue .queued-input').length===1`);
-  await check('Plan, Goal and queue coexist', `!document.getElementById('agentPlan').hidden&&!document.getElementById('activeGoalRow').hidden&&document.querySelectorAll('#finishQueue .queued-input').length===1`);
+  await js(`composerFixture.scenario('queue')`); await until(`!document.getElementById('agentPlan').hidden&&document.querySelectorAll('#finishQueue .queued-input').length===1`);
+  await check('Core plan and queue coexist', `!document.getElementById('agentPlan').hidden&&document.querySelectorAll('#finishQueue .queued-input').length===1`);
   await capture('dock');
   await js(`composerFixture.scenario('complete')`);
   for (let attempt = 0; attempt < 25; attempt++) {
     await pause(200);
     if (await js(`document.getElementById('agentPlan').hidden`)) break;
   }
-  await check('Completion removes plan while preserving queue and Goal', `document.getElementById('agentPlan').hidden&&!document.getElementById('activeGoalRow').hidden&&document.querySelectorAll('#finishQueue .queued-input').length===1`);
+  await check('Completion removes plan while preserving queue', `document.getElementById('agentPlan').hidden&&document.querySelectorAll('#finishQueue .queued-input').length===1`);
   await js(`composerFixture.scenario('empty')`); await until(`document.getElementById('composerDock').getBoundingClientRect().height===0`);
   await check('Empty dock leaves no strip', `document.getElementById('composerDock').getBoundingClientRect().height===0`);
   await js(`composerFixture.scenario('hold')`); await until(`document.getElementById('chatSend').dataset.action==='stop'`);
@@ -242,10 +238,10 @@ app.whenReady().then(async () => {
   await check('Stop reaches native controller', `composerFixture.controls.activeTurnId===null`);
   await js(`composerFixture.scenario('empty')`); await pause(400);
   await click('#rightDockToggle'); await pause(300);
-  await check('Composer controls fit with the right work panel open', `(()=>{const composer=document.getElementById('composer').getBoundingClientRect();const mode=document.getElementById('composerSettings').getBoundingClientRect(),context=document.getElementById('contextMeter').getBoundingClientRect(),send=document.getElementById('chatSend').getBoundingClientRect();return mode.right<=context.left||mode.bottom<=context.top})()`);
+  await check('Composer controls fit with the right work panel open', `(()=>{const composer=document.getElementById('composer').getBoundingClientRect();const mode=document.getElementById('attachmentMenu').getBoundingClientRect(),context=document.getElementById('contextMeter').getBoundingClientRect(),send=document.getElementById('chatSend').getBoundingClientRect();return mode.right<=context.left||mode.bottom<=context.top})()`);
   win.setContentSize(900, 960); await pause(250);
-  await check('Narrow chat column with the right work panel keeps one action row', `(()=>{const nodes=['attachmentMenu','composerSettings','contextMeter','modelMenu','chatSend'].map(id=>document.getElementById(id).getBoundingClientRect()),card=document.querySelector('.card.is-session').getBoundingClientRect();const centers=nodes.map(r=>r.top+r.height/2);return card.width<520&&nodes.every(r=>r.left>=card.left&&r.right<=card.right)&&nodes.every((r,i)=>nodes.every((s,j)=>i===j||r.right<=s.left+.5||s.right<=r.left+.5||r.bottom<=s.top+.5||s.bottom<=r.top+.5))&&Math.max(...centers)-Math.min(...centers)<1})()`);
-  await check('Narrow work-dock column compacts labels by column width', `getComputedStyle(document.getElementById('composerModeLabel')).display==='none'&&getComputedStyle(document.getElementById('contextMeterCompact')).display==='none'`);
+  await check('Narrow chat column with the right work panel keeps one action row', `(()=>{const nodes=['attachmentMenu','contextMeter','modelMenu','chatSend'].map(id=>document.getElementById(id).getBoundingClientRect()),card=document.querySelector('.card.is-session').getBoundingClientRect();const centers=nodes.map(r=>r.top+r.height/2);return card.width<520&&nodes.every(r=>r.left>=card.left&&r.right<=card.right)&&nodes.every((r,i)=>nodes.every((s,j)=>i===j||r.right<=s.left+.5||s.right<=r.left+.5||r.bottom<=s.top+.5||s.bottom<=r.top+.5))&&Math.max(...centers)-Math.min(...centers)<1})()`);
+  await check('Narrow work-dock column compacts labels by column width', `getComputedStyle(document.getElementById('contextMeterCompact')).display==='none'`);
   await capture('dock-900');
   await click('#rightDockToggle');
   // The offer belongs to its chat: New chat must not keep the dot or the screen-reader notice (CodeRabbit on #2019).
@@ -262,23 +258,11 @@ app.whenReady().then(async () => {
     const titleTop = await js(`document.getElementById('timelineEmpty').getBoundingClientRect().top`);
     await type(Array.from({length:12}, (_, i) => `Draft line ${i+1}`).join('\n'));
     await check('Welcome remains fixed while draft grows at '+width, `Math.abs(document.getElementById('timelineEmpty').getBoundingClientRect().top-${titleTop})<1`);
-    await check('Toolbar fits at '+width, `(()=>{const nodes=['attachmentMenu','composerSettings','contextMeter','modelMenu','chatSend'].map(id=>document.getElementById(id).getBoundingClientRect());return nodes.every(r=>r.left>=0&&r.right<=innerWidth)&&nodes.every((r,i)=>nodes.every((s,j)=>i===j||r.right<=s.left+.5||s.right<=r.left+.5||r.bottom<=s.top+.5||s.bottom<=r.top+.5))})()`);
-    await check('Composer actions stay on one row at '+width, `(()=>{const centers=['attachmentMenu','composerSettings','contextMeter','modelMenu','chatSend'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.top+r.height/2});return Math.max(...centers)-Math.min(...centers)<1})()`);
-    if (width <= 700) await check('Narrow composer compacts labels instead of stacking at '+width, `getComputedStyle(document.getElementById('composerModeLabel')).display==='none'&&getComputedStyle(document.getElementById('contextMeterCompact')).display==='none'`);
+    await check('Toolbar fits at '+width, `(()=>{const nodes=['attachmentMenu','contextMeter','modelMenu','chatSend'].map(id=>document.getElementById(id).getBoundingClientRect());return nodes.every(r=>r.left>=0&&r.right<=innerWidth)&&nodes.every((r,i)=>nodes.every((s,j)=>i===j||r.right<=s.left+.5||s.right<=r.left+.5||r.bottom<=s.top+.5||s.bottom<=r.top+.5))})()`);
+    await check('Composer actions stay on one row at '+width, `(()=>{const centers=['attachmentMenu','contextMeter','modelMenu','chatSend'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.top+r.height/2});return Math.max(...centers)-Math.min(...centers)<1})()`);
+    if (width <= 700) await check('Narrow composer compacts labels instead of stacking at '+width, `getComputedStyle(document.getElementById('contextMeterCompact')).display==='none'`);
     await type(''); await capture('empty-'+width);
   }
-  await click('#composerSettings > summary'); await click('[data-mode="goal"]');
-  await click('#activeGoalRow button:last-child');
-  await check('New-chat Goal still exposes the original objective editor', `document.getElementById('composerSettings').open&&!document.getElementById('sessionControls').hidden&&document.activeElement.id==='sessionObjective'`);
-  await click('#chatInput');
-  await click('#composerSettings > summary');
-  await check('Reopening the mode menu cannot flash compaction or the editor', `document.getElementById('composerSettings').classList.contains('mode-picker')&&getComputedStyle(document.getElementById('sessionControls')).display==='none'&&!document.getElementById('composerSettings').contains(document.getElementById('compactSession'))`);
-  await capture('modes-goal');
-  await click('[data-edit-mode="loop"]');
-  await check('Mode menu pencil opens the Loop editor without switching automation', `document.getElementById('chatAutomation').value==='goal'&&document.getElementById('sessionObjectiveMode').value==='loop'&&document.getElementById('composerSettings').open&&!document.getElementById('composerSettings').classList.contains('mode-picker')&&document.activeElement.id==='sessionObjective'`);
-  await capture('editor');
-  await js(`(()=>{const field=document.getElementById('sessionObjective');field.value='Keep refining the dashboard until every panel passes review.';field.dispatchEvent(new Event('input',{bubbles:true}))})()`); await pause(150);
-  await capture('editor-filled');
   // Round icon controls in the composer and the sidebar draw their glyph centered, measured on
   // real pixels like the settings pages' marks (a box can be centered while its glyph is not).
   const { inkInsets, ROUND_ICON_BADGES } = require('./fixtures/ink.cjs');

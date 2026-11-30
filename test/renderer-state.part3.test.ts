@@ -227,33 +227,21 @@ it('offers the recording storage sizes, starting at 2 GB, and saves a larger cho
 /** A provider that cannot be reached says so and changes nothing about what is in use. */
 
 
-it('retains a fresh Goal and first message when rejected sends return to New Chat', async () => {
-  const sendInput = vi.fn(async () => ({ ok: false, error: 'test delivery stopped' }));
+it('retains a rejected ordinary first message when returning to New Chat', async () => {
+  const sendInput = vi.fn(async (_request: unknown) => ({ ok: false, error: 'test delivery stopped' }));
   const mounted = await mountChat({}, [], { sendInput,
-    getChatModels: async () => ({ ok: true, data: { state: 'ready', requestedAt: 1, observedAt: Date.now(), models: [{ id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', efforts: ['none', 'high'] }] } }),
-    draftGoalOpening: async () => ({ ok: true, data: { reply: 'Generated opening', model: 'fixture' } })
+    getChatModels: async () => ({ ok: true, data: { state: 'ready', requestedAt: 1, observedAt: Date.now(), models: [{ id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', efforts: ['none', 'high'] }] } })
   });
   const w = mounted.window, doc = w.document;
-  (doc.getElementById('newChat') as HTMLButtonElement).click();
-  await settle();
-  expect(doc.getElementById('sessionControls')!.hidden).toBe(false);
-  (doc.querySelector('[data-mode="goal"]') as HTMLButtonElement).click();
-  const objective = doc.getElementById('sessionObjective') as HTMLTextAreaElement;
-  objective.value = 'Build and verify the requested feature';
-  objective.dispatchEvent(new w.Event('input', { bubbles: true }));
-  (doc.getElementById('saveSessionObjective') as HTMLButtonElement).click();
-  await settle();
-  expect(sendInput).toHaveBeenCalledWith(expect.objectContaining({ text: 'Generated opening', sessionId: null, automation: 'goal', objective: 'Build and verify the requested feature' }));
+  (doc.getElementById('newChat') as HTMLButtonElement).click(); await settle();
   const input = doc.getElementById('chatInput') as HTMLTextAreaElement;
   input.value = 'Start with the existing code';
   doc.getElementById('composer')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   await settle();
-  expect(sendInput).toHaveBeenCalledWith(expect.objectContaining({ sessionId: null, automation: 'goal', objective: 'Build and verify the requested feature' }));
-  (doc.getElementById('newChat') as HTMLButtonElement).click();
-  await settle();
-  expect(objective.value).toBe('Build and verify the requested feature');
+  expect(sendInput).toHaveBeenCalledWith(expect.objectContaining({ text: 'Start with the existing code', sessionId: null }));
+  for (const field of ['objective', 'automation', 'loopAfterTurn']) expect(sendInput.mock.calls[0]![0]).not.toHaveProperty(field);
+  (doc.getElementById('newChat') as HTMLButtonElement).click(); await settle();
   expect(input.value).toBe('Start with the existing code');
-  expect((doc.getElementById('chatAutomation') as HTMLSelectElement).value).toBe('goal');
 });
 
 
@@ -286,12 +274,9 @@ it('gives twenty rapid New Chat sends independent visible local chats before any
     expect(doc.querySelector(`[data-input-id="${rows[index]!.id}"]`)?.textContent).toContain(rows[index]!.text);
     expect((doc.getElementById('composerModel') as HTMLSelectElement).value).toBe('gpt-5.6-sol');
   }
-  (doc.querySelector('[data-mode=loop]') as HTMLButtonElement).click(); await settle();
-  const loop = doc.getElementById('loopDelivery') as HTMLSelectElement; loop.value = 'after-turn'; loop.dispatchEvent(new w.Event('change')); await settle();
-  expect(setInputAutomation).toHaveBeenLastCalledWith(rows[19]!.id, 'loop', true);
+  expect(setInputAutomation).not.toHaveBeenCalled();
   expect(setSessionAutomation).not.toHaveBeenCalled();
-  expect(rows[19]).toMatchObject({ automation: 'loop', loopAfterTurn: true });
-  expect(rows.slice(0, 19).every(row => row.automation !== 'loop')).toBe(true);
+  for (const row of rows) for (const field of ['objective', 'automation', 'loopAfterTurn']) expect(row).not.toHaveProperty(field);
   expect(new Set(rows.map(row => row.sessionId)).size).toBe(20);
   expect(rows.every(row => row.state === 'queued' && row.deliveredAt === undefined)).toBe(true);
   expect(sendInput.mock.calls.every(([request]) => request.sessionId === null)).toBe(true);

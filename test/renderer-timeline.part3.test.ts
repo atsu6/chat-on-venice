@@ -314,10 +314,6 @@ it('keeps an artifact action as the activity title rather than its tool tag', as
 
 it('controls the selected session without submitting another user message', async () => {
   const { w, live } = await boot([]);
-  const mode = w.document.getElementById('chatAutomation') as HTMLSelectElement;
-  mode.value = 'loop'; mode.dispatchEvent(new w.Event('change'));
-  await settle();
-  expect(live.controlCalls).toEqual([{ id: summary([]).id, action: 'loop' }]);
   expect(live.sent).toEqual([]);
   w.document.getElementById('compactSession')!.click(); await settle();
   expect(live.controlCalls.at(-1)).toEqual({ id: summary([]).id, action: 'compact' });
@@ -326,7 +322,8 @@ it('controls the selected session without submitting another user message', asyn
   w.document.getElementById('cancelCompaction')!.click(); await settle();
   expect(live.controlCalls.at(-1)).toEqual({ id: summary([]).id, action: 'cancel' });
   w.document.getElementById('newChat')!.click(); await settle();
-  expect((w.document.getElementById('sessionControls') as HTMLElement).hidden).toBe(false);
+  expect(live.sent).toEqual([]);
+  expect(w.document.getElementById('compactSession')!.hidden).toBe(true);
 });
 
 it('offers deliberate helper retry only for the selected source session', async () => {
@@ -831,33 +828,12 @@ it('shows Stop immediately for a queued first send, switches to Send for a new d
   expect(send.dataset.action).toBe('send');
 });
 
-it('opens the saved task editor from the Goal dock and still closes it on outside clicks', async () => {
-  const { w } = await boot([]);
-  (w.document.querySelector('#automationSwitch [data-mode="goal"]') as HTMLButtonElement).click();
-  await settle();
-  const menu = w.document.getElementById('composerSettings') as HTMLDetailsElement;
-  const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
-  const edit = w.document.querySelector('#activeGoalRow button[aria-label="Edit task"]') as HTMLButtonElement;
-  expect(edit).not.toBeNull();
-  menu.open = false;
-  edit.click();
-  expect(menu.open).toBe(true);
-  expect(w.document.activeElement).toBe(objective);
-  w.document.body.click();
-  expect(menu.open).toBe(false);
-  await settle();
-});
 
-it.each(['off', 'goal', 'loop'])('retains the first-message draft and task across chat navigation (%s)', async mode => {
+
+it('retains the first-message text draft across chat navigation', async () => {
   const { w, live } = await boot([], false, [], [], { reserveOpenings: true });
   const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
-  const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
-  const automation = w.document.getElementById('chatAutomation') as HTMLSelectElement;
-  const delivery = w.document.getElementById('loopDelivery') as HTMLSelectElement;
-  (w.document.querySelector(`#automationSwitch [data-mode="${mode}"]`) as HTMLButtonElement).click();
   input.value = 'First message\nwith pasted context'; input.dispatchEvent(new w.Event('input'));
-  objective.value = 'Keep the original task'; objective.dispatchEvent(new w.Event('input'));
-  delivery.value = 'after-turn'; delivery.dispatchEvent(new w.Event('change'));
   const visitExisting = () => (w.document.querySelector(`[data-id="${summary([]).id}"]`) as HTMLButtonElement).click();
   const returnToDraft = () => w.document.getElementById('newChat')!.click();
   visitExisting(); await settle();
@@ -866,39 +842,21 @@ it.each(['off', 'goal', 'loop'])('retains the first-message draft and task acros
   returnToDraft(); await settle();
   returnToDraft(); await settle();
   expect(input.value).toBe('First message\nwith pasted context');
-  expect(objective.value).toBe('Keep the original task');
-  expect(automation.value).toBe(mode);
-  expect(delivery.value).toBe('after-turn');
   visitExisting(); await settle();
   expect(input.value).toBe('Separate existing-chat draft');
   returnToDraft(); await settle();
-  input.value = ''; objective.value = '';
+  input.value = '';
   visitExisting(); returnToDraft(); await settle();
-  expect(input.value).toBe(''); expect(objective.value).toBe('');
+  expect(input.value).toBe('');
   input.value = 'Actually send this';
   w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
   await settle();
-  expect(live.sent.at(-1)).toMatchObject({ text: 'Actually send this', automation: mode });
+  expect(live.sent.at(-1)).toMatchObject({ text: 'Actually send this' });
   returnToDraft(); await settle();
-  expect(input.value).toBe(''); expect(objective.value).toBe(''); expect(automation.value).toBe('off');
+  expect(input.value).toBe('');
 });
 
-it('retains the New Chat objective through Goal, Off and Goal toggles', async () => {
-  const { w } = await boot([], false);
-  const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
-  objective.value = 'Build and verify the requested feature';
-  objective.dispatchEvent(new w.Event('input'));
-  for (const mode of ['goal', 'off', 'goal']) {
-    (w.document.querySelector(`#automationSwitch [data-mode="${mode}"]`) as HTMLButtonElement).click();
-    await settle();
-    expect(objective.value).toBe('Build and verify the requested feature');
-    expect(objective.hidden).toBe(mode === 'off');
-    expect(w.document.getElementById('saveSessionObjective')!.hidden).toBe(mode === 'off');
-    expect((w.document.getElementById('chatAutomation') as HTMLSelectElement).value).toBe(mode);
-  }
-  expect(w.document.getElementById('clearSessionObjective')).toBeNull();
-  expect(w.document.getElementById('showHandoff')).toBeNull();
-});
+
 
 it.each(['delivery', 'model', 'refresh-failed', 'enqueue-failed'])('retries the durable full plan without pasting stage one (%s)', async failure => {
   const { w, live, append } = await boot([], true);
@@ -934,36 +892,9 @@ it.each(['delivery', 'model', 'refresh-failed', 'enqueue-failed'])('retries the 
   expect(api.requestChatModels).toHaveBeenCalledTimes(failure === 'model' || failure === 'refresh-failed' ? 1 : 0);
 });
 
-it('the mode-menu pencil edits an objective without switching automation until Save', async () => {
-  const { w, live } = await boot([]);
-  const api = (w as any).api;
-  api.setSessionObjective = vi.fn(async () => ({ ok: true, data: {} }));
-  const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
-  (w.document.querySelector('#automationSwitch [data-edit-mode="goal"]') as HTMLButtonElement).click(); await settle();
-  expect(live.controlCalls).toEqual([]);
-  expect((w.document.getElementById('chatAutomation') as HTMLSelectElement).value).toBe('off');
-  expect(objective.hidden).toBe(false);
-  expect(w.document.activeElement).toBe(objective);
-  expect(w.document.querySelector('label[for="sessionObjective"]')!.textContent).toBe('Goal');
-  objective.value = 'Ship the dashboard'; objective.dispatchEvent(new w.Event('input'));
-  w.document.getElementById('saveSessionObjective')!.click(); await settle();
-  expect(api.setSessionObjective).toHaveBeenCalledWith(summary([]).id, 'Ship the dashboard', 'goal');
-  expect(live.controlCalls).toEqual([]);
-  expect((w.document.getElementById('composerSettings') as HTMLDetailsElement).open).toBe(false);
-});
 
-it('disables empty task actions and confirms saving without the old helper sentence', async () => {
-  const { w } = await boot([], false);
-  const save = w.document.getElementById('saveSessionObjective') as HTMLButtonElement;
-  expect(save.disabled).toBe(true);
-  const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
-  objective.value = 'Implement and verify'; objective.dispatchEvent(new w.Event('input'));
-  expect(save.disabled).toBe(false); save.click(); await settle();
-  expect(save.textContent).toContain('Saved'); expect(save.disabled).toBe(true);
-  expect(w.document.getElementById('sessionControlStatus')!.textContent).toBe('');
-  objective.value += ' everything'; objective.dispatchEvent(new w.Event('input'));
-  expect(save.disabled).toBe(false); expect(save.textContent).not.toContain('Saved');
-});
+
+
 
 
 it('omits the selected worker identity but retains a different sender', async () => {

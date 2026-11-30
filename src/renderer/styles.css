@@ -487,7 +487,7 @@ html:lang(ja) body { font-family: var(--ui-font, -apple-system, BlinkMacSystemFo
 
 /* Keep authored content, chat history and settings selectable; chrome is not text content. */
 :is(input, textarea, [contenteditable='true'], .msg, #timeline,
-  #inputQueue, #handoffBox, .session-controls-menu),
+  #inputQueue, #handoffBox),
 .app[data-screen='settings'] main {
   user-select: text;
 }
@@ -2509,7 +2509,6 @@ input[readonly] {
 .composer:has(.composer-selected-skills:not([hidden])):has(#composerImages:not([hidden])) #composerImages { grid-row: 2; }
 .composer:has(.composer-selected-skills:not([hidden])):has(#composerImages:not([hidden])) textarea { grid-row: 3; }
 .composer:has(.composer-selected-skills:not([hidden])):has(#composerImages:not([hidden])) :is(.composer-primary-controls, #contextMeter, #modelMenu, .send-control) { grid-row: 4; }
-#generateFinishGoal { display: none; }
 .send-button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; width: 36px; height: 36px; background: var(--accent-fill, var(--ink)); color: var(--on-accent, var(--page)); cursor: pointer; }
 .send-button > .send-icon { font-size: 20px; }
 .send-button:disabled { opacity: .4; cursor: default; }
@@ -3991,7 +3990,7 @@ nav button:hover, nav button.is-sel { background: var(--hover); color: var(--ink
 .composer :is(#skillPicker, #contextMeterInfo, .send-options) { opacity: 0; transform: translateY(4px); transition: opacity 120ms ease-in, transform 120ms ease-in, display 120ms allow-discrete; }
 .composer #skillPicker { transform: translateY(5px); }
 .composer #skillPicker:not([hidden]), .composer .context-meter.pinned #contextMeterInfo,
-.composer .send-control:is(:hover, :focus-within) .send-options:not([hidden]) { opacity: 1; transform: none; transition: none; }
+.composer .send-control:is(:hover, :focus-within) #sendOptions:not([hidden]) { opacity: 1; transform: none; transition: none; }
 .composer #skillPicker[hidden], .composer .context-meter:not(.pinned) #contextMeterInfo { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .composer .composer-menu::details-content, .composer .composer-menu > .composer-popover,
@@ -4160,10 +4159,7 @@ nav button:hover, nav button.is-sel { background: var(--hover); color: var(--ink
 .composer-popover button:hover { background: var(--hover); }
 .composer-popover label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px; color: var(--soft); font-size: calc(12px * var(--text-scale, 1)); }
 .composer-popover select { width: 145px; color: var(--ink); background: var(--sunk); border: 1px solid var(--edge); padding: 6px; border-radius: 7px; }
-/* The continuation timing names a choice too long for the side-by-side row; it sits under its label. */
-#loopDeliveryRow { flex-direction: column; align-items: stretch; gap: 6px; }
-#loopDeliveryRow select { width: 100%; }
-.composer :is(#attachmentMenu > summary, #composerSettings > summary, #contextMeterButton, #modelMenu > summary) { box-sizing: border-box; height: 36px; min-height: 36px; border-radius: 8px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.composer :is(#attachmentMenu > summary, #contextMeterButton, #modelMenu > summary) { box-sizing: border-box; height: 36px; min-height: 36px; border-radius: 8px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .composer #attachmentMenu > summary { padding: 0; }
 .composer #contextMeterButton:disabled { cursor: default; }
 .composer :is(button, summary):where(:not(.send-button):not(:disabled):not([aria-disabled=true])):hover { background: var(--hover); color: var(--ink); }
@@ -4178,17 +4174,13 @@ nav button:hover, nav button.is-sel { background: var(--hover); color: var(--ink
 @container chat-session (max-width: 650px) {
   .composer { gap: 4px; }
   .composer-primary-controls { gap: 1px; }
-  .composer #composerSettings > summary { gap: 4px; padding-inline: 6px; }
   .composer #modelMenu { max-width: 112px; }
   .composer #modelMenu > summary { gap: 3px; padding-inline: 5px; }
 }
 @container chat-session (max-width: 520px) {
   .composer { width: calc(100% - 24px); padding-inline: 8px; gap: 3px; grid-template-columns: minmax(0, 1fr) auto minmax(0, 84px) 36px; }
   .composer-primary-controls { gap: 0; }
-  .composer #attachmentMenu > summary,
-  .composer #composerSettings > summary { width: 32px; padding: 0; }
-  #composerModeLabel,
-  #composerSettings > summary .picker-chevron,
+  .composer #attachmentMenu > summary { width: 32px; padding: 0; }
   #contextMeterCompact { display: none; }
   .composer #contextMeterButton { width: 28px; padding: 0; }
   .composer #modelMenu { width: 84px; max-width: 84px; }
@@ -4228,49 +4220,6 @@ select option::checkmark { order: 1; margin-inline-start: auto; color: var(--ink
   white-space: nowrap; overflow-wrap: normal;
 }
 
-.session-controls-menu { padding: 8px 0 0; margin-top: 8px; border-top: 1px solid var(--line); }
-#composerSettings > summary { gap: 6px; }
-#composerSettings > summary .ico { --ico: 17px; --glyph: 17px; }
-#composerSettings .composer-popover { width: 350px; max-width: calc(100vw - 32px); left: 0; right: auto; transform-origin: bottom left; max-height: min(520px, 70vh); overflow-y: auto; }
-#composerSettings.mode-picker :is(#sessionControls, #loopDeliveryRow) { display: none; }
-#composerSettings:not(.mode-picker) #automationSwitch { display: none; }
-#composerSettings[data-mode]:not([data-mode=off]) > summary { color: var(--accent); background: var(--control-selected); }
-#automationSwitch { display: flex; flex-direction: column; gap: 2px; padding: 0; background: transparent; }
-#automationSwitch button { justify-content: flex-start; padding: 10px; gap: 10px; box-shadow: none; background: transparent; transition: none; }
-#automationSwitch button[aria-checked=true] { background: var(--control-selected); }
-#automationSwitch .mode-copy { flex: 1; min-width: 0; }
-#automationSwitch small { display: block; margin-top: 4px; font-size: calc(11px * var(--text-scale, 1)); font-weight: 400; line-height: 1.5; color: var(--soft); }
-#automationSwitch .mode-check { visibility: hidden; }
-#automationSwitch .mode-option { display: flex; align-items: center; gap: 2px; padding-right: 4px; border-radius: 8px; }
-#automationSwitch .mode-option:has(> [role=radio]:hover:not(:disabled)) { background: var(--hover); }
-#automationSwitch .mode-option:has(> [aria-checked=true]) { background: var(--control-selected); }
-#automationSwitch .mode-option > [role=radio], #automationSwitch .mode-option > [role=radio]:hover { background: transparent; }
-#automationSwitch .mode-option > [role=radio] { flex: 1; min-width: 0; }
-/* Same affordance as the dock's edit action. */
-#automationSwitch .mode-edit { flex: none; width: 26px; height: 26px; padding: 0; justify-content: center; border-radius: 5px; color: var(--soft); }
-#automationSwitch .mode-edit:hover:not(:disabled) { color: var(--ink); background: var(--hover); }
-#automationSwitch .mode-option:has(> [aria-checked=true]) .mode-edit:hover:not(:disabled) { background: color-mix(in srgb, var(--hover) 60%, var(--ink) 8%); }
-#automationSwitch [aria-checked=true] .mode-check { visibility: visible; }
-#composerSettings #loopDeliveryRow { flex-direction: column; align-items: stretch; gap: 7px; padding: 12px 9px 6px; }
-#loopDeliveryRow select { width: 100%; max-width: 100%; padding: 9px 11px; border-radius: 9px; line-height: 1.4; }
-.session-controls-menu label { display: block; color: var(--soft); font-size: calc(12px * var(--text-scale, 1)); margin-bottom: 7px; }
-.session-controls-menu select { width: 100%; margin-bottom: 12px; }
-.session-controls-menu textarea { width: 100%; resize: vertical; min-height: 64px; margin-bottom: 6px; padding: 10px; border-radius: 8px; font: inherit; line-height: 1.45; }
-.session-controls-menu .ico { --ico: 16px; flex-shrink: 0; color: var(--soft); }
-.session-controls-menu button { width: 100%; padding: 9px; text-align: left; border: 0; border-radius: 7px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
-.session-controls-menu button:hover { background: var(--hover); }
-.session-controls-menu button:disabled { opacity: .5; cursor: default; }
-.session-controls-menu #saveSessionObjective { color: var(--accent); margin: 3px 0 8px; }
-/* Objective editor view: a compact form, not a list continuation of the mode picker. */
-#composerSettings:not(.mode-picker) .session-controls-menu { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 6px; border-top: 0; }
-#composerSettings:not(.mode-picker) .session-controls-menu label { display: block; margin: 0; padding: 0 2px; color: var(--ink); font-size: calc(13px * var(--text-scale, 1)); font-weight: 500; }
-#composerSettings:not(.mode-picker) .session-controls-menu textarea { box-sizing: border-box; min-height: 96px; max-height: 240px; margin: 0; padding: 9px 10px; border: 1px solid var(--edge); background: var(--sunk); color: var(--ink); resize: none; outline: none; transition: border-color 120ms ease; }
-#composerSettings:not(.mode-picker) .session-controls-menu textarea:focus { border-color: var(--accent); }
-#composerSettings:not(.mode-picker) .session-controls-menu textarea::placeholder { color: var(--faint); }
-#composerSettings:not(.mode-picker) #saveSessionObjective { align-self: flex-end; display: inline-flex; width: auto; gap: 6px; margin: 0; padding: 7px 12px; border-radius: 8px; color: var(--accent); background: var(--control-selected); font-size: calc(12px * var(--text-scale, 1)); font-weight: 500; }
-#composerSettings:not(.mode-picker) #saveSessionObjective:hover:not(:disabled) { background: color-mix(in srgb, var(--card) 66%, var(--accent)); }
-#composerSettings:not(.mode-picker) #saveSessionObjective .ico { --ico: 15px; --glyph: 15px; color: currentColor; }
-#composerSettings:not(.mode-picker) #saveSessionObjective:disabled { opacity: .45; }
 #sessionControlStatus { font-size: calc(12px * var(--text-scale, 1)); color: var(--soft); margin: 8px 0 0; }
 #sessionControlStatus:empty { display: none; }
 
@@ -4355,6 +4304,7 @@ select option::checkmark { order: 1; margin-inline-start: auto; color: var(--ink
 #chatSettingsBtn { display: none; }
 .picker-chevron { flex: none; width: 14px; height: 14px; }
 .send-control { position: relative; }
+#queueAtFinish { width: 100%; margin-bottom: 4px; }
 .send-options { display: none; position: absolute; bottom: 100%; right: -8px; padding-bottom: 12px; width: 190px; z-index: 40; }
 .send-control:hover .send-options:not([hidden]), .send-control:focus-within .send-options:not([hidden]) { display: block; }
 .delivery-choices { display: grid; gap: 2px; padding: 5px; border: 1px solid var(--edge); border-radius: 12px; background: var(--popover, var(--card)); box-shadow: 0 8px 25px #0004; animation: surface-in 120ms ease-out; }
@@ -4879,7 +4829,7 @@ select option::checkmark { order: 1; margin-inline-start: auto; color: var(--ink
 .composer-dock[hidden], .app[data-screen='settings'] .composer-dock { display: none; }
 .composer-dock-body { display: flow-root; }
 @media (prefers-reduced-motion: reduce) { .composer-dock { transition: none; animation: none !important; } }
-.composer-dock .queued-input, #activeGoalRow, .recovery-notice, .background-exec-status, .branch-draft, .edit-draft, .schedule-line { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 7px 12px; margin: 0; border: 0; border-bottom: 1px solid var(--edge); font-size: calc(13px * var(--text-scale, 1)); color: var(--soft); }
+.composer-dock .queued-input, .recovery-notice, .background-exec-status, .branch-draft, .edit-draft, .schedule-line { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 7px 12px; margin: 0; border: 0; border-bottom: 1px solid var(--edge); font-size: calc(13px * var(--text-scale, 1)); color: var(--soft); }
 .background-exec-status[hidden] { display: none; }
 .background-exec-status .ico { color: var(--ink); }
 .background-exec-status.is-expandable { cursor: pointer; }
@@ -4967,10 +4917,7 @@ select option::checkmark { order: 1; margin-inline-start: auto; color: var(--ink
   .background-exec-status { position: sticky; top: 0; z-index: 2; background: var(--card); }
   .agent-plan-body, .user-requests-body, #finishQueue { max-height: 22vh; }
 }
-.task-progress-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: calc(13px * var(--text-scale, 1)); color: var(--soft); }
 
-#goalLifecycle .queue-label { white-space: normal; }
-.goal-live-preview { max-height: 120px; overflow: auto; white-space: pre-wrap; margin: 6px 0 0; font: inherit; color: var(--soft); }
 
 .context-meter { position: relative; flex: 0 0 auto; }
 #contextMeterButton { display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 5px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); cursor: pointer; }

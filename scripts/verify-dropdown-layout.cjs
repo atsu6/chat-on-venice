@@ -17,23 +17,14 @@ app.whenReady().then(async () => {
     .replace(/<link\b[^>]*>/gi, '');
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html.replace('</head>', `<style>${css}</style></head>`)));
   await win.webContents.executeJavaScript(`(() => {
-    const menu = document.querySelector('#composerSettings .composer-popover').cloneNode(true);
     const source = document.getElementById('browserBridgePort').closest('.setting').cloneNode(true);
-    document.body.innerHTML = '';
+    const storage = document.getElementById('recordingStorageLimit').closest('.setting').cloneNode(true);
+    document.body.replaceChildren();
     const host = document.createElement('main'); host.id = 'fixture'; host.dataset.view = 'settings';
     host.style.cssText = 'padding:32px;max-width:680px;margin:auto';
-    const title = document.createElement('h2'); title.textContent = 'Connection & history'; host.append(title, source);
-    const composer = document.createElement('div'); composer.id = 'composerSettings';
-    composer.style.cssText = 'position:relative;width:280px;margin:42px auto';
-    menu.style.cssText = 'position:relative;bottom:auto;left:0;translate:none';
-    menu.querySelector('#loopDeliveryRow').hidden = false;
-    menu.querySelector('#loopDelivery').value = 'after-turn';
-    menu.querySelector('#sessionControls').hidden = false;
-    menu.querySelector('#sessionObjective').value = 'Keep improving the current task and verify the result.';
-    for (const button of menu.querySelectorAll('#automationSwitch [data-mode]'))
-      button.setAttribute('aria-checked', String(button.dataset.mode === 'loop'));
-    menu.querySelector('label[for="sessionObjective"]').textContent = 'Loop instructions';
-    composer.append(menu); host.append(composer); document.body.append(host);
+    const title = document.createElement('h2'); title.textContent = 'Connection & history';
+    host.append(title, source, storage); document.body.append(host);
+    document.getElementById('recordingStorageLimit').value = '10';
   })()`);
   win.showInactive();
   const results = [];
@@ -41,7 +32,7 @@ app.whenReady().then(async () => {
     win.webContents.setZoomFactor(zoom);
     await win.webContents.executeJavaScript(`document.documentElement.dataset.theme = '${theme}'; new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     const measured = await win.webContents.executeJavaScript(`(() => {
-      const select = document.getElementById('loopDelivery'), label = document.getElementById('loopDeliveryRow');
+      const select = document.getElementById('recordingStorageLimit'), label = select.closest('.setting');
       const rect = select.getBoundingClientRect(), parent = label.getBoundingClientRect();
       return { supported: CSS.supports('appearance', 'base-select'), appearance: getComputedStyle(select).appearance,
         width: rect.width, height: rect.height, fits: rect.left >= parent.left && rect.right <= parent.right,
@@ -52,7 +43,7 @@ app.whenReady().then(async () => {
     assert.equal(measured.fits, true);
     assert.equal(measured.overflow, false);
     results.push({ theme, zoom, ...measured });
-    for (const id of ['loopDelivery', 'browserBridgePort']) {
+    for (const id of ['recordingStorageLimit', 'browserBridgePort']) {
       await win.webContents.executeJavaScript(`document.getElementById('${id}').showPicker(); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`, true);
       const options = await win.webContents.executeJavaScript(`(() => {
         const select = document.getElementById('${id}');
@@ -102,11 +93,11 @@ app.whenReady().then(async () => {
   await win.webContents.executeJavaScript(`(() => {
     const translations = ${JSON.stringify(translations)};
     for (const option of document.querySelectorAll('select option')) option.textContent = translations[option.textContent] || option.textContent;
-    document.getElementById('loopDelivery').showPicker();
+    document.getElementById('recordingStorageLimit').showPicker();
   })()`, true);
-  const translated = await win.webContents.executeJavaScript(`({ value: document.getElementById('loopDelivery').value,
-    fits: [...document.getElementById('loopDelivery').options].every(option => { const r = option.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }) })`);
-  assert.deepEqual(translated, { value: 'after-turn', fits: true });
+  const translated = await win.webContents.executeJavaScript(`({ value: document.getElementById('recordingStorageLimit').value,
+    fits: [...document.getElementById('recordingStorageLimit').options].every(option => { const r = option.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }) })`);
+  assert.deepEqual(translated, { value: '10', fits: true });
   fs.writeFileSync(path.join(output, 'light-1.5-zh.png'), (await win.webContents.capturePage()).toPNG());
   console.log(JSON.stringify(results, null, 2));
   win.destroy(); app.quit();

@@ -69,7 +69,7 @@ app.whenReady().then(async () => {
     fs.mkdirSync(output, { recursive: true }); await server.listen();
     win = new BrowserWindow({ show: false, width: 1100, height: 800, webPreferences: { sandbox: true, backgroundThrottling: false } });
     await win.loadURL(server.resolvedUrls.local[0] + 'fixture.html');
-    const js = code => win.webContents.executeJavaScript(code);
+    const js = code => win.webContents.executeJavaScript(code).catch(error => { console.error('Renderer expression:', code); throw error; });
     const wait = async condition => {
       for (let i = 0; i < 160; i++) {
         if (await js(condition)) return;
@@ -105,6 +105,30 @@ app.whenReady().then(async () => {
     win.webContents.sendInputEvent({type:'keyUp',keyCode:'Return'});
     await wait('queueFixture.stops.length === 2');
     checks.push('button and keyboard activation stop only the captured turn');
+    // The manual queue action outlives the retired Goal menu and is reachable beside delivery choices.
+    await js(`queueFixture.controls={queueAtFinish:true};queueFixture.notify()`);
+    await wait('!document.getElementById("queueAtFinish").hidden');
+    await js(`const input=document.getElementById('chatInput');input.value='Queue the authored follow-up';input.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('chatSend').focus()`);
+    const sendPoint = await js(`(() => {const r=document.getElementById('chatSend').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);
+    win.webContents.sendInputEvent({type:'mouseMove',...sendPoint});
+    await wait('getComputedStyle(document.getElementById("sendOptions")).opacity==="1" && document.getElementById("queueAtFinish").checkVisibility({checkOpacity:true})');
+    await js('document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))');
+    const finishAction = await js(`(() => {
+      const button=document.getElementById('queueAtFinish'), r=button.getBoundingClientRect();
+      return {owner:button.closest('.send-options')?.id,visible:button.checkVisibility({checkOpacity:true}),text:button.textContent.trim(),draft:document.getElementById('chatInput').value,fits:r.width>0&&r.left>=0&&r.right<=innerWidth};
+    })()`);
+    assert.deepEqual(finishAction, {owner:'sendOptions',visible:true,text:'Queue at Session finish',draft:'Queue the authored follow-up',fits:true});
+    await win.webContents.capturePage(undefined, {stayHidden:true,stayAwake:true});
+    fs.writeFileSync(path.join(output,'finish-action.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+    await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+    await click('#queueAtFinish');
+    await wait('queueFixture.sent.length===2');
+    const queuedFinish = await js('queueFixture.sent[1]');
+    assert.equal(queuedFinish.text,'Queue the authored follow-up'); assert.equal(queuedFinish.mode,'finish');
+    for (const field of ['objective','automation','loopAfterTurn']) assert.equal(Object.hasOwn(queuedFinish,field),false,field);
+    checks.push({manualFinishAction:finishAction});
+    await js('queueFixture.controls={};queueFixture.inputs=[];queueFixture.notify()');
+    await wait('document.getElementById("finishQueue").hidden');
     const seed = async () => {
       await js(`queueFixture.inputs=[{id:'editable-task',sessionId:queueFixture.session.id,text:'Review the attached screenshots',mode:'after-turn',dueAt:0,
         state:'queued',owner:null,createdAt:0,conversationId:'fixture-chat',model:null,reasoningEffort:null}];queueFixture.notify()`);
@@ -162,36 +186,32 @@ app.whenReady().then(async () => {
         const timer=dock.querySelector('#recoveryStatus [role="timer"]'), label=card.querySelector('.queue-label');
         const cancel=card.querySelector('[aria-label="Cancel automatic Continue"]'), bounds=dock.getBoundingClientRect();
         const visibleTimers=[...dock.querySelectorAll('[role="timer"]')].filter(node=>node.getBoundingClientRect().width>0);
-        return {timers:visibleTimers.length,goalHidden:document.getElementById('goalLifecycle').hidden,
-          controlsVisible:!document.getElementById('activeGoalRow').hidden,label:label.textContent,title:label.title,
+        return {timers:visibleTimers.length,label:label.textContent,title:label.title,
           editable:!!card.querySelector('[aria-label="Edit queued task"]'),draggable:label.draggable,
           fits:[timer,cancel].every(node=>{const r=node.getBoundingClientRect();return r.width>0&&r.left>=bounds.left&&r.right<=bounds.right}),
           // Every row and its divider reach the dock's edges: a reserved scrollbar strip cut them short.
-          rowEdges:[...dock.querySelectorAll('#recoveryStatus, #finishQueue > .queued-input, #activeGoalRow')].filter(node=>node.getBoundingClientRect().width>0)
+          rowEdges:[...dock.querySelectorAll('#recoveryStatus, #finishQueue > .queued-input')].filter(node=>node.getBoundingClientRect().width>0)
             .map(node=>{const r=node.getBoundingClientRect();return Math.round(Math.abs(r.left-bounds.left-1)+Math.abs(bounds.right-1-r.right))}),
           toast:(()=>{const node=document.querySelector('.toast');if(!node)return null;const t=node.getBoundingClientRect(),c=document.querySelector('form.composer').getBoundingClientRect(),
             top=Math.min(c.top,bounds.top),main=document.querySelector('.card.is-session').getBoundingClientRect();
             return {clearOfComposer:t.bottom<=top,inMain:t.left>=main.left&&t.right<=main.right,t:[t.left,t.right,t.bottom],top,main:[main.left,main.right]}})(),
           error:window.fixtureError||null};
       })()`);
-      assert.equal(measured.timers, 1); assert.equal(measured.goalHidden, true); assert.equal(measured.controlsVisible, true);
+      assert.equal(measured.timers, 1);
       assert.ok(measured.label.startsWith('Automatic Continue')); assert.ok(measured.title.includes('without a final answer'));
       assert.equal(measured.editable, false); assert.equal(measured.draggable, false); assert.equal(measured.fits, true); assert.equal(measured.error, null);
-      assert.ok(measured.rowEdges.length >= 3 && measured.rowEdges.every(gap => gap === 0), `dock rows reach both edges: ${measured.rowEdges}`);
+      assert.ok(measured.rowEdges.length >= 2 && measured.rowEdges.every(gap => gap === 0), `dock rows reach both edges: ${measured.rowEdges}`);
       if (measured.toast) assert.ok(measured.toast.clearOfComposer && measured.toast.inMain, `toast stays above the composer, inside the chat: ${JSON.stringify(measured.toast)}`);
       await win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true });
       await new Promise(resolve => setTimeout(resolve, 150));
       fs.writeFileSync(path.join(output, `recovery-dock-${width}.png`), (await win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })).toPNG());
       checks.push({recoveryWidth:width,...measured});
     }
-    await js('queueFixture.controls.goalWait.until+=15_000;queueFixture.notify()');
-    await wait('!document.getElementById("goalLifecycle").hidden && document.querySelectorAll("#composerDock [role=timer]").length===2');
-    checks.push('independent Loop deadline remains visible');
     await click('#finishQueue [aria-label="Cancel automatic Continue"]');
     await wait('document.getElementById("finishQueue").hidden');
     assert.equal(await js('queueFixture.inputs[0].state'), 'cancelled'); checks.push('automatic Continue remains cancellable');
     await js('queueFixture.controls={};queueFixture.notify()');
-    await wait('document.getElementById("recoveryStatus").hidden && document.getElementById("goalLifecycle").hidden');
+    await wait('document.getElementById("recoveryStatus").hidden');
     await js(`(() => {
       const start=Date.now()-240_000;
       queueFixture.events=Array.from({length:4},(_,i)=>({seq:i+1,time:start+i*60_000,source:'extension',kind:'user_message',

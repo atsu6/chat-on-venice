@@ -142,8 +142,8 @@ app.whenReady().then(async () => {
     await wait('!document.getElementById("backgroundExecList").hidden && document.querySelectorAll("#backgroundExecList .background-exec-process").length===4');
 
     // Stress the real dock occupants at wide/narrow sizes and zoom. The queue alone scrolls;
-    // the process row, Stop action, recovery/Goal statuses and composer remain reachable.
-    await wait('!document.getElementById("agentPlan").hidden && !document.getElementById("recoveryStatus").hidden && !document.getElementById("activeGoalRow").hidden');
+    // the process row, Stop action, recovery status and composer remain reachable.
+    await wait('!document.getElementById("agentPlan").hidden && !document.getElementById("recoveryStatus").hidden');
     await js(`document.querySelector('#agentPlan .agent-plan-heading').click();`);
     const cases = [
       {width:1100,height:800,zoom:1,theme:'dark',file:'wide-dark'},

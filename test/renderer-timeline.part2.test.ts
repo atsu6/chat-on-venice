@@ -1310,10 +1310,9 @@ it('starts in New Chat despite active history and selects only the exact acknowl
   await app.append([]);
   expect(w.document.querySelector('#sessionList .is-sel')).toBeNull();
   (w.document.getElementById('chatInput') as HTMLTextAreaElement).value = 'A new request';
-  (w.document.getElementById('chatAutomation') as HTMLSelectElement).value = 'loop';
   w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   await settle();
-  expect(live.sent[0]).toMatchObject({ sessionId: null, text: 'A new request', automation: 'loop', authoredSource: 'text' });
+  expect(live.sent[0]).toMatchObject({ sessionId: null, text: 'A new request', authoredSource: 'text' });
   live.inputs[0] = { ...live.inputs[0]!, state: 'sent', conversationId: 'chat-b', deliveredSessionId: summary([]).id };
   await app.append([]);
   expect(w.document.querySelector('#sessionList .is-sel')?.getAttribute('data-id')).toBe(summary([]).id);
