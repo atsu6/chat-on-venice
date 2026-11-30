@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-30
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧popup・reader・Goal / composerに続き、モデル・Project一覧とコネクター設定観測を補助タブ所有者ごと削除した。次は旧NativeProject作成と専用入力配送の整理。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧Project・入力・command / resume / native Stop配送に続き、rendererの未参照専用説明と旧ページ観測・表示補助を削除した。次は残るSettings / onboardingの専用参照所有者を共通設定から分離する。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -154,10 +154,20 @@ Core exec / stdin / poll / プロセスStopは変更せず、合成実プロセ�
 範囲と全ケースの継続先は`venice-command-retirement.md`。実機反映と実Venice送信は未実施。
 通常版の操作、push・PR操作は0。証拠と初回fixture修正の経緯はfindingsを参照する。
 
+### ChatGPT整理 — renderer専用翻訳とページ観測・表示補助を整理
+
+実装`58602d29`。未参照の長い専用説明36キーを全13カタログから削除し、言語・英語fallback・参照中と共通の文言は維持した。
+旧8 RPCと、login / presence / repair / export / title / archive / keep-awake・activity page wakeの所有者も削除した。
+ブラウザー診断・共通browser設定receipt・記録・安全guardと、ローカルProject・承認・ツール・履歴・通知・Core Stopは維持する。
+最終標準verifyは**10,790 passed / 0 failed / 218 skipped、533 passed / 0 failed / 20 skippedファイル**（553ファイル）。
+10,903 − 136 ＋ 23 = 10,790。全ファイル照合で説明不能な増減0、skip不変。CJS142件、typecheck / buildも成功した。
+実Electronの英語／日本語・1280 / 800pxで履歴とTools & access、Venice導線を検査・目視し、Chrome ZIP / Firefox stageの実backgroundも照合した。
+個人用Chrome・開発アプリへの反映と実Venice送信は未実施。通常版の操作・pushは0。境界と全ケースは`venice-page-ui-retirement.md`、初回失敗はfindingsへ記録した。
+
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-通し基準と推論HTTP失敗時の停止は確認済み。旧popup・reader・Goal / composer・拡張翻訳、旧カタログ／コネクター観測、旧NativeProject作成・Web入力配送と旧command / resume / native Stop配送は整理した。次はrenderer専用翻訳と残るページ観測・表示補助を、現行Venice UI・共通記録から分離する。共通設定保存・通常journal・既存receipt、承認・IPC・ツール実行・ローカルProject・履歴・通知は残す。
+通し基準と推論HTTP失敗時の停止は確認済み。旧popup・reader・Goal / composer・拡張翻訳、旧カタログ／コネクター観測、旧NativeProject作成・Web入力配送と旧command / resume / native Stop配送は整理した。未参照のrenderer専用翻訳と旧ページ観測・表示補助も整理した。次は残るSettings / onboardingの専用参照所有者を、共通設定から分離する。共通設定保存・通常journal・既存receipt、承認・IPC・ツール実行・ローカルProject・履歴・通知は残す。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |

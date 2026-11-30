@@ -4262,3 +4262,52 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - rendererの旧ChatGPT専用翻訳と残るページ観測・表示補助を、現行Venice UI・共通記録から分離する。
   共通Project・承認・ツール・履歴・通知とCoreプロセスStopは維持し、未使用の所有者を確認したまとまりごとに整理する。
+
+
+## 2026-11-30 — renderer専用翻訳と旧ページ観測・表示補助を整理
+
+### 分かったこと
+
+- 実装は`58602d29`、比較元は`7f6bcd9c`。rendererの634機能関連キーから68候補を調べ、未参照の長いセットアップ・Goal・自動継続説明36キーだけを全13カタログから削除した。
+  計468エントリー。13カタログを「元の辞書−対象36キー」と照合し、他の値・キーとi18n経路・言語選択・英語fallbackは維持した。
+  raw参照が残る`same workspace you use in ChatGPT`、短い動的状態名・共通権限や履歴・mainエラーの文言は据え置く。翻訳だけを消して参照中UIをfallbackへ落とさない。
+- load_failure / conversation_deleted / usage_observation / focus_tab / page_note / overwriteNow / tabStatus / cos_sign_in_transferを削除した。
+  login / session / presence、repair / reveal / follow / image export / title / archive、keep-awake / activity page wakeの専用所有者26関数・26変数とlistener5個も撤去した。
+  診断のpage / tab・statusのsignInOfferはnullで形を維持し、browser名・version・6種のtab件数を残す。保存済みlogin / keepAwake / reloadデータを消す移行は追加していない。
+- 共通connection / auth / browser-control、通常journal・既存receiptの再送、provenance・discard・描画lease・更新時sending guardを残した。
+  main / preloadとrendererのロジック、Venice work-tab block、manifest・配色・画像・依存・workflowは不変。ローカルProject・承認・Core exec / stdin / poll / Stop・履歴・通知もそのまま。
+  backgroundの残る128関数・10 handlersの本文は親と同一。共通6関数とregister_document / statusでは廃止呼出し・観測だけを除いた。
+  削除した60所有者へのIdentifier参照0、未定義HANDLERS参照0もASTで確認した。境界と全廃止ケースの正本は`venice-page-ui-retirement.md`。
+- 専用59定義136ケースを廃止し、8 RPC拒否・旧page job非実行1・設定ACK1・カタログ13の23ケースを追加した。
+  最初の22件は製品変更前に全て失敗し、変更後に成功した。共通maintenance・close receipt・alarm floor・window cache・manual-close provenance・browser診断の検査は継続する。
+  他のextension113定義・desktop-input24定義とFirefox診断1定義は本文同一。共通assert / timeoutの緩和、新規skipはない。
+- 初回対象実行は32失敗で、削除後に残ったrepairs.length参照、廃止漏れのtitle専用9ケース、旧followに依存したwindow cache fixtureを発見した。
+  専用参照とケースを外し、cacheの共通採用・拒否条件は実background / managedConversations policyで検査するよう修正した。typecheckの未使用fixture定数OTHERも削除した。
+  初回全体は**10,768 passed / 15 failed / 190 skipped、519 passed / 13 failed / 18 skippedファイル**、worker起動エラー1件で終了した。後続の直列2ファイルは未実行だった。
+  2失敗はextension-environmentの旧DOM期待値だった。browser sanitization・全tab件数・Firefoxを残し、page=nullとDOM probe未呼出しを検査する形へ切り離した。
+  他13失敗（12ファイル）はtimeout / Git応答遅延で、macos-computer-liveのworkerも起動timeout。OSログに16:16〜17:12のSleep / DarkWakeを確認した。
+  失敗ファイルだけの再実行は12 passed / 1 skippedファイル・826 passed / 14 skipped、別の表示名30件も成功し、timeoutは再現しなかった。
+- 最終参照監査では、browser設定保存の後に削除済みoverwriteNowを呼ぶ1行を発見した。新規回帰で正常な保存がerror receiptになることを先に再現し、その呼出しだけを削除した。
+  storageのoverwrite / durations値とnonce付き正常receiptを検査する。追加後のextension / environment / branding 3ファイル231件も成功した。
+- 最終候補では実行中だけidle sleepを抑止し、標準verifyが終了コード0。通常群10,784 passed / 194 skippedと直列群6 passed / 24 skipped、
+  合計**10,790 passed / 0 failed / 218 skipped、533 passed / 0 failed / 20 skippedファイル**（553ファイル）。
+  親の552ファイルと全件照合し、10,903 − 136 ＋ 23 = 10,790、説明不能な増減0・skip不変を確認した。
+  差はextension 320 → 197、desktop-input 58 → 55、新規カタログ13だけ。CJS142件、Node構文・typecheck / 最終buildも成功した。
+- 既存のverify:ui -- venice-workspaceを変更せず実行し、実Electronのproduction rendererを隔離userData・合成backendで確認した。
+  英語／日本語・1280 / 800px、保存済み合成履歴・Tools & access・Venice導線、旧操作の非表示、page error 0を検査した。
+  PNG3枚（305,373 / 301,064 / 290,675 bytes）と結果JSON（279 bytes）の実在・非0サイズを確認し、日本語狭幅履歴と英語権限画面を開いて目視した。
+  Chrome ZIPの必須13資産とFirefox stageの実backgroundは最終ソースとbyte一致。旧所有者が無く、ZIPにsrc / test / outputs / .gitは無い。確認済みstageも一時worktree外へ保持した。
+- 通常版アプリ・拡張の起動/終了・接続・設定、個人用Chromeには触れていない。開発アプリの再起動、実Venice送信、push・PR操作も行っていない。
+  証拠はGit除外の`outputs/venice-page-ui-checks/`。catalog-inventory / catalog-retirement / retirement-ledger、preservation-audit、handler-reference-audit、retired-reference-audit、
+  first-full-failures / host-sleep-events、count-accounting、fail-first / preference-fail-first / target-first / failed-files / extension-environment-final、
+  typecheck / build-final / cjs-final / verify / verify-final、distribution-inventoryとChrome ZIP / Firefox stage、uiのPNG / JSONを保存した。初回ログは上書きしていない。
+
+### 不明なこと
+
+- 個人用Chromeと常用開発アプリへ今回のソースを反映した実機受け入れは未実施。今回のElectron確認は合成backendの描画確認である。
+- 現在参照されている旧Settings / onboardingと共有設定の境界、保存済み旧metadataを一般に消去してよいかは未確認。該当文言・保存値・共通ガードを維持した。
+
+### 次に確認したいこと
+
+- 残るrendererの旧ChatGPT Settings / onboardingの専用参照所有者を、共通設定と表示から分離する。
+  参照元を先に整理し、現行Venice UI、ローカルProject・承認・ツール・履歴・通知・CoreプロセスStopと既存記録を維持する。
