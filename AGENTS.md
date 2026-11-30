@@ -7342,6 +7342,13 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
   普通の新規入力にobjective / automation / loopAfterTurnを作らず、保存済みInputEntry / receipt・設定をOFF化しない。
   本文draft・保存済みretry・Core plan / human requests・process Stopと既存backend / IPCは維持する。
   queueAtFinishは既存sendOptionsへ移設。共通エラーの動的3テンプレートも保持する。台帳は`docs/venice-goal-ui-retirement.md`。
+- 非表示composerのCompact / Resumeとモデルpicker / slider・専用app commandは削除済み。
+  保存済みhandoff / retry / exact default・recorded model labelと共通context / Core plan / requests / Stopを維持する。
+  廃止台帳は`docs/venice-compact-ui-retirement.md` / `docs/venice-model-ui-retirement.md`。互換APIの保存値を消して整理の代用にしない。
+- VeniceのDesktop公開はread-only `desktop/observe`のみ。screenはrunの独立同意・既定OFFで、生きたSee the screen権限も必要。
+  Desktop schemaはadmission後に読み込み、kernel定数との循環を作らない。control / clipboardへ拡張しない。
+  PNGは1枚・700,000 bytes・400万画素までの別添付。base64を本文 / ブラウザー履歴へ入れず、未知UI / 未確定添付を自動再送しない。
+  native / 合成File受付と実Veniceの画像理解を区別する。詳細は統合計画§20と`docs/venice-image-input.md`。
 - 拡張actionの正本はmanifestのdefault_popup。`venice-popup.html`が`i18n.js`→`popup-shell.js`→`venice-popup.js`を読む。
   共有配色・サイズ調整は`popup-shell.js`、接続先識別は既存Venice transportが所有する。旧popup.html / popup.jsを復活させない。
 - renderer-state / renderer-timelineの共有fixtureはWindow例外をafterEachで失敗へ反映する。

@@ -11,7 +11,7 @@ readの承認UIを実装し、パネルからのgrant要求・ネイティブフ
 **採用案はA: ブラウザループを残し、ローカルツールだけElectronへRPCする。**
 完成したブラウザ操作を保ち、既存のツール実装と権限・記録の境界を再利用する。
 現在のbridgeはgrant付き `core/read` と `core/find`（§14）、独立したwrite同意を要する `core/apply_patch`（§12）、
-独立したshell同意を要する `core/exec_command`（§13）と `core/write_stdin`（§15）を受ける。Desktopは公開しない。
+独立したshell同意を要する `core/exec_command`（§13）と `core/write_stdin`（§15）を受ける。Desktopはread-onlyの`desktop/observe`だけを受ける（§20）。クリック・文字入力は公開しない。
 `AGENTS.md` の「Electron 統合（A案）の範囲」が変更可能なファイルを定める。
 初回のread接続は§10–11、apply_patch接続は§12、exec接続は§13、find接続は§14、stdin / poll接続は§15。
 現在地と以降のロードマップは `venice-progress.md` を参照する。
@@ -985,3 +985,17 @@ Core plan / human requests・本文draft・保存済みretry・履歴・Core pro
 - 対象は通信失敗した所有runだけ。正常done後のgrant保持・生存execのpollは維持する。Stop・navigationとの競合時は別runを失効させない。
 - ローカル検証は`node test/venice-network.visual.cjs`。全通信をローカル応答／abortへ限定し、ja/enの描画、
   早期表示→failed履歴→失効ACKを製品のMAIN/ISOLATED経路で確認する。実Chromeへの反映・実Venice試験とは区別する。
+
+
+## 20. read-only Desktop観測とPNGのUI添付（2026-12-01）
+
+- 既定OFFのscreen同意をread / write / shellから独立させ、main所有のrun / senderと生きた「See the screen」を双方検査する。
+  `/venice/tools` → host-admitted kernel → 既存native observeを再利用する。操作・clipboard・browser controlへ昇格しない。
+- kernelの定数を参照するDesktop schemaは、gatewayのeager importではなく、admission後に読み込む。通常Core callの起動graphへDesktopを引き込まない。
+- パネルの手動画像入力はPNG1枚・700,000 bytes・400万画素まで。実行前にpreview / Removeと送信先の説明を出す。
+  native observeの画像は次turnに別添付し、prompt / ブラウザーの履歴へbase64を入れない。appのcanonical画像記録は既存ownerへ残す。
+- UI送信はnative File inputと可視receiptを検証する。未知selector・upload未確認は失敗し、imageにはEnter nudgeを使わない。
+  準備中 / submit直前にもStopを確認し、未確定添付が残るdocumentでは次の送信を拒否する。JSON修復で同じ画像を再添付しない。
+- macOSの実native AX / PNGと、全routeローカルの実Chromium File受付・light / dark / 390px表示を検査した。
+  実Veniceモデルの画像理解は未測定で、ロードマップ10の完了条件は変えない。
+  再現手順・実測・制限は`venice-desktop-observation.md` / `venice-image-input.md`、最終収支は`venice-overnight-20261201.md`。

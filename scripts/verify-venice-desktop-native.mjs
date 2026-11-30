@@ -9,6 +9,6 @@ await build({ configFile: false, root, logLevel: 'error', build: { outDir: outpu
   lib: { entry: path.join(root, 'scripts/venice-desktop-native.ts'), formats: ['cjs'], fileName: () => 'native.cjs' },
   rollupOptions: { external: id => !id.startsWith('.') && !path.isAbsolute(id) } } });
 const electron = createRequire(import.meta.url)('electron');
-const result = spawnSync(electron, [path.join(output, 'native.cjs')], { cwd: root, stdio: 'inherit', timeout: 90000 });
+const result = spawnSync(electron, [path.join(output, 'native.cjs')], { cwd: root, env: { ...process.env, VENICE_NATIVE_TEST_NODE: process.execPath }, stdio: 'inherit', timeout: 90000 });
 if (result.error) console.error(result.error.message);
 process.exit(result.status ?? 1);

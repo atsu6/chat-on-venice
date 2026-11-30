@@ -15,7 +15,7 @@ npm run desktop:mac
 node scripts/verify-venice-desktop-native.mjs
 ```
 
-The second command bundles the real gateway/kernel/native owner and launches only the existing inert child fixture from `test/fixtures/desktop-capture-window.cjs`. Native Desktop intentionally excludes its own process, so a parent-owned BrowserWindow is not a valid fixture. No normal app, browser profile or Venice account is used. The child is closed through its private sentinel after the check. OS screen/accessibility consent must already be granted; refusal is not bypassed.
+The second command bundles the real gateway/kernel/native owner and launches only the existing inert child fixture from `test/fixtures/desktop-capture-window.cjs`. Native Desktop intentionally excludes its own process, so a parent-owned BrowserWindow is not a valid fixture. It then runs read/find/patch and one fixed Node verification command against synthetic `mvp/` files in its own `.tmp/venice-desktop-native` root, observes the same child again, checks canonical history, and revokes both runs. The command only reads `mvp/result.txt`; no network is used. No normal app, browser profile or Venice account is used. The child is closed through its private sentinel after the check. OS screen/accessibility consent must already be granted; refusal is not bypassed.
 
 Observed on this Mac: accessibility=true, screen=granted. Exact child window 3965 exposed 17 AX entries, including `Fixture action` and `Fixture text`. The real native PNG was 640×416, 46,044 bytes, visually inspected with only synthetic content. Same call replay and new-call refusal after revoke passed. Evidence in the worktree `.tmp/venice-desktop-native/{result.json,observation.png}` and `outputs/venice-overnight-checks/desktop-native.log`. The window ID is one observation, not a reusable identifier.
 
@@ -23,4 +23,6 @@ Initial failures were a missing per-worktree native backend (built with the exis
 
 ## Tests
 
-`test/venice-desktop.test.ts`: nine cases covering old grants, native admission/record/replay, sender and surface ownership, control refusal at both gateway and kernel, schema/global permission checks, mid-call revocation/live permission loss, image content, output budget and explicit app consent. The shared grant/i18n UI tests are retained. The whole-suite result is recorded in `venice-overnight-20261201.md` after the combined candidate.
+`test/venice-desktop.test.ts`: nine deterministic macOS-adapter contract cases on any host (real platform dispatch is checked separately above) covering old grants, native admission/record/replay, sender and surface ownership, control refusal at both gateway and kernel, schema/global permission checks, mid-call revocation/live permission loss, image content, output budget and explicit app consent. The shared grant/i18n UI tests are retained. The whole-suite result is recorded in `venice-overnight-20261201.md` after the combined candidate.
+
+Original synthetic artifacts are preserved outside the temporary worktree in `outputs/venice-overnight-checks/artifacts/native/`; chained result `chain.json` and `mvp/result.txt`.

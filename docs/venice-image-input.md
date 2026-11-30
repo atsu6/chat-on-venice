@@ -26,3 +26,5 @@ New CJS cases in the normal `test:venice` route cover bounds/MIME/dimensions, De
 ## Still required for real vision acceptance
 
 **This establishes the transport and local Desktop observation, not a Venice model's image understanding.** No real Venice send was made. Roadmap item 10 still requires verifying the live page's native file input/upload receipt, confirming a free vision-capable model, then sending only a newly approved synthetic image and scoring its answer. The model's image acceptance and recognition success rate remain unmeasured. Windows/Linux native behavior and other image formats also remain untested here. Do not count a stub's answer as recognition evidence.
+
+The observed artifacts are archived outside the temporary worktree at `outputs/venice-overnight-checks/artifacts/image-visual/`. The model name and live upload selectors have not been verified by the local stub.

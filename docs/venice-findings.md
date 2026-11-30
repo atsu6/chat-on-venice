@@ -4761,3 +4761,50 @@ CJS142件・typecheck / buildと実Electron8検証も成功。共通の混在11�
 
 - 非表示composerのモデル選択・compact / resumeの残存ownerを、共通token表記・履歴・本文draft・Core plan / requests・Core Stopから分離する。
   保存値やmain契約の削除を先行させず、一つの所有単位と実画面・全体収支で進める。
+
+## 2026-12-01 — 旧モデル/Compact整理とread-only Desktop・PNG入力（DESKTOP-MVP-20261201）
+
+### 分かったこと
+
+`3bf42f8b` / `44507723`で旧Compact / Resumeとモデルpicker / sliderのrenderer所有者・専用app commandを整理した。
+保存済みhandoff / exact default / InputEntry / receiptとretry・model表記、本文draft・共通context / Project / Core plan / human requests / Core process Stopは保持する。
+共有renderer owner10個と、config / shared types / 通知 / recorder / package identity等11ファイルを基点d8867752と比較し、変更0を確認した。
+残る旧providerライブラリは起動/IPC/HTTPと実行ownerで拒否する互換経路。物理削除まで完了した扱いにはしない。台帳は`venice-residual-owners-20261201.md`。
+
+`68a5b579` / `0ee4734d`でDesktopのread-only observeを既存gateway / host-admitted kernel / nativeへ接続。
+既定OFFのscreen同意をread / write / shellから独立させ、live See the screen権限・run / session・認証済みtab / documentを検査する。
+操作やclipboardへ昇格せず、失効中の出力を返さない。同じcallIdは記録を返し、失効後の新規callは拒否する。
+macOSの専用子ウィンドウでnative AX17要素と640×416 / 46,044 bytesのPNGを実測し、画面も目視した。通常版や個人画面は対象にしていない。
+
+PNG入力は1枚・700,000 bytes・400万画素まで。preview / Removeと送信先説明を既存パネルに追加し、画像はnative Fileとして次turnへ別添付する。
+base64はprompt / ブラウザーのstep履歴に入れない。未知selector・upload未確認・未確定添付は拒否し、画像でEnter nudgeやJSON修復時の再添付をしない。準備中もStopを確認する。
+実Chromiumの全routeローカル試験で、ユーザー画像→observe結果の2添付、Fileの実decode・サイズ、UI要素のキーボード開閉、light/dark / 390pxを確認した。
+モデルは合成応答であり、この2送信はVeniceへの実送信ではない。手動入力画像の保存先はブラウザの会話、native観測のapp内canonical画像記録は既存ownerのまま。
+
+実ローカルツールもread→find→patch→固定Node検査→observe→completed履歴→revokeを連結した。
+result.txt=RESULT=42、stdout=validated、exitCode=0。先行観測1を含む6件のhost_admitted履歴と、失効後の拒否が一致した。
+
+標準verifyは**10,750 passed / 0 failed / 222 skipped、543 passed / 0 failed / 20 skippedファイル（563）**。
+基点10,750 − Compact専用4 − モデル専用17 ＋ 新規21 = 10,750。全ファイル照合の説明不能な増減0、既存skip不変。
+CJS通常経路は142＋7=**149 passed / 0 failed / 0 skipped**。型・build・実Electron composer / Venice workspaceも成功した。
+新規Desktopの合成契約テストをmacOS adapter固定へ追補し、ホストOS依存を避けた。追補後9 passed、実OS dispatchはnative実測で確認。
+
+初回全体ではgatewayのeager Desktop importがkernel定数の初期化と循環し、collection失敗と複数の既存case失敗を起こした。
+session.test単独でも再現し、admission後の遅延登録へ修正。旧モデルUIの未使用ph-brain CSS mappingも除いた。
+既存PTYテスト`codex-runtime-parity.test.ts`「terminating a POSIX PTY session kills descendants in its process group」は初回だけprocessId期待差が出た。
+単独と修正後の全体で再現せずフレークとして記録。PTY実装・assert・timeoutは変更していない。負荷時のyield競合が疑われるが根因は未確定。
+初回ログは`verify-first.log`、修復後は`verify.log`。collection減少を削除やskipで処理せず、全caseが戻ったことまで確認した。
+
+記録と再現手順: `venice-overnight-20261201.md`、`venice-desktop-observation.md`、`venice-image-input.md`。
+ログ・件数台帳・保護監査は`outputs/venice-overnight-checks/`。有効な合成PNG / JSON / result.txtは`artifacts/`へ退避し、userDataや古いモデルmenu画像は証拠に含めない。
+通常版・個人Chromeの操作、実Venice送信、push / PRは0。
+
+### 不明なこと
+
+- 実Veniceでのnative添付受付と無料vision対応モデルの画像理解・成功率。ローカルFile受付を実モデルの認識成功に数えない。ロードマップ10の完了条件は据え置く。
+- Windows / Linuxのnative実機、PNG以外の入力。今回の実機受け入れはmacOSのread-only AX / screenshotまで。
+
+### 次に確認したいこと
+
+- 新しい送信枠・無料vision対応モデル・専用合成画像を具体化して、実Veniceの添付受付→内容判定→Stop / 失効を測る。
+  9はmacOS read-only完了、10 / 11はこの実モデル経路と他OS実機を残して進行中。

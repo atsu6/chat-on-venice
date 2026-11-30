@@ -5,6 +5,13 @@ vi.mock('electron', () => ({ safeStorage: {
   encryptStringAsync: async (value: string) => Buffer.from(value),
   decryptStringAsync: async (value: Buffer) => ({ result: value.toString(), shouldReEncrypt: false })
 }, shell: {}, clipboard: {} }));
+// Deterministic macOS adapter for this synthetic contract test on every host.
+// The opt-in native harness separately exercises actual platform dispatch and OS permissions.
+vi.mock('../src/main/mcp/tools-desktop.js', async () => {
+  const { registerMacOSDesktopTools } = await import('../src/main/mcp/tools-desktop-macos.js');
+  const { guardDesktopTools } = await import('../src/main/mcp/desktop-caller.js');
+  return { registerDesktopTools: (reg: import('../src/main/mcp/kernel.js').SurfaceRegistrar) => registerMacOSDesktopTools(guardDesktopTools(reg)) };
+});
 import { veniceToolGateway as gateway, type VeniceSender } from '../src/main/venice-tool-gateway.js';
 import { createRegistrar } from '../src/main/mcp/kernel.js';
 import { defaultConfig, initConfigPath, saveConfig, getConfig, effectiveCapabilities } from '../src/main/config.js';

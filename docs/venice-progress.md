@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-12-01
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。非表示composerのPlan・画像生成に続き、Goal / Loopの専用UI・生成・操作も分離した。本文draft・保存済みretry・Core plan / requests・Core Stopは維持。次は残る非表示composerのモデル・compact / resume制御と共有ownerの境界確認。Desktop AX / visionはその整理後。**
+**旧Compact / Resume・モデル選択UIの整理を終え、read-only Desktop AX観測をmacOS実機で確認した。PNG入力と画面画像の次turn添付は実Chromiumの合成検証まで成功。共通のProject・承認・ツール・履歴・通知・Core Stopと保存済みretryを維持している。ローカル総回帰は10,750 passed / 0 failed / 222 skipped。次は実Veniceの無料vision対応モデルで、合成画像の添付受付と内容理解を実測する。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -321,9 +321,9 @@ Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確�
 | 6. find — 完了 | `72b6daea`, `78d02537` | なし（追加16件、全体 523 passed / 0 failed） |
 | 7. 履歴UI — 完了 | `4aae9145` | なし（追加16件。全体12,931成功・失敗0。実store・認証HTTP・実Electron再起動で確認） |
 | 8. 通知 — 完了（macOS受け入れ済み） | `848e554c`, `5f5b7fbc`, `7f56cb27` | macOSは通常パッケージで確認済み。Windows / Linux実機は11の総回帰で扱う。再実行手順は計画§17 |
-| 9. Desktop AX観測 — 未着手 | — | 先にChatGPT専用部分の整理。その後AX観測・所有者・権限を検証 |
-| 10. Desktop画像 / vision — 未着手 | — | 画像添付とモデルの視覚入力の検証 |
-| 11. 総回帰 — 未着手 | — | 全機能が揃った時点での総回帰 |
+| 9. Desktop AX観測 — 完了（macOS read-only） | `68a5b579`, `0ee4734d` | 独立screen同意・既存kernel / native AX・run所有者・失効を実測。操作は公開しない。他OS実機は11で扱う |
+| 10. Desktop画像 / vision — 進行中 | `0ee4734d` | PNG入力・画像別添付・実Chromium File受付は成功。実Veniceモデルの画像受付・内容理解は未測定。完了条件は変更しない |
+| 11. 総回帰 — 進行中 | `0ee4734d` | ローカル全体10,750成功・失敗0、CJS149成功、macOSの実ツール連結・AX / PNG / 失効まで成功。実Venice画像経路と他OS実機は残る |
 
 実送信の証拠と各段階の条件は `venice-findings.md` と `venice-integration-plan.md` を参照。
 3・4・5・6・7・8の初期実装は実Venice送信なしのローカル・合成経路で検証した。後日の実Venice結果は上の実測節とfindingsを参照。4・5は独立したshell同意を使う。
@@ -546,3 +546,15 @@ CJS142件・typecheck / buildと実Electron8検証も成功。共通の混在11�
 全体初回の失敗は共有goal-errorsの動的翻訳3キーの取りこぼし。値を復元し、共有テストを変えず解消した。
 専用49キーを13catalogから削除し、残存訳変更0。通常版・個人Chromeの操作、実Venice送信・push / PRは0。
 範囲・全廃止名・混在assert継続先・再実行・失敗記録は`venice-goal-ui-retirement.md`と`outputs/venice-goal-ui-checks/`。
+
+
+### 2026-12-01 — Compact / モデルUI整理とDesktop / PNG MVP
+
+`3bf42f8b` / `44507723`で非表示の旧Compact / Resume・モデルpicker / slider・専用app commandを除き、保存済みhandoff / exact default / retry / model表記と共通ownerを保持した。
+`68a5b579` / `0ee4734d`でread-only DesktopとPNG1枚のUI添付を実装。macOSのnative AX17要素・640×416 PNG46,044 bytesを実測し、全通信ローカルの実Chromiumで画像のFile受付・次turn添付・light/dark / 390px表示も確認した。
+実ツールのread→find→patch→固定Node検査→observe、canonical履歴6件（先行観測1を含む）とrun失効も成功。実Venice送信0であり、モデルの画像理解の実測には数えない。
+
+標準verify: **10,750 passed / 0 failed / 222 skipped、543 passed / 0 failed / 20 skippedファイル（563）**。
+親10,750 − 廃止21 ＋ 新規21 = 10,750。全ファイル照合の説明不能増減0、skip不変。CJSは142＋7=149、失敗0・skip0。
+型・build・実Electron composer / Venice workspaceも成功。通常版・個人Chromeの操作、push / PRは0。
+詳細・初回失敗と修復・件数台帳は`venice-overnight-20261201.md`。9はmacOS read-only完了、10 / 11は上表の実測を残す。
