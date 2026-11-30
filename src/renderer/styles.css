@@ -1741,7 +1741,7 @@ main {
 .big {
   display: flex;
   gap: 26px;
-  padding: 13px 14px 14px;
+  padding: 12px 14px 15px;
 }
 
 .big b {

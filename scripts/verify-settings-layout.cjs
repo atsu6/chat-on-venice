@@ -257,7 +257,7 @@ app.whenReady().then(async () => {
       for (const view of document.querySelectorAll('[data-view]')) view.hidden = view.dataset.view !== 'settings';
       for (const animation of document.getAnimations()) if (Number.isFinite(animation.effect.getComputedTiming().endTime)) animation.finish();
     })()`);
-    const offCenter = [];
+    const offCenter = [], healthInsets = [];
     win.setSize(1440, 950); win.webContents.setZoomFactor(1);
     for (const theme of ['dark', 'light']) {
       await js(`document.documentElement.dataset.theme = '${theme}'`);
@@ -291,9 +291,13 @@ app.whenReady().then(async () => {
       await showPage('home');
       await js(`document.getElementById('bigHandshake').textContent = '20s'; document.getElementById('bigRequest').textContent = '4h'`);
       const health = await inkInsets(`document.querySelector('.workspace-health .big')`);
+      healthInsets.push({theme,...health});
+      fs.writeFileSync(path.join(output, `${theme}-health-centered.png`), (await win.webContents.capturePage()).toPNG());
       if (Math.abs(health.top - health.bottom) > 2) offCenter.push({ theme, element: 'Health figures', ink: health });
     }
     assert.deepEqual(offCenter, [], 'Glyphs and figures sit optically centered: ' + JSON.stringify(offCenter));
+    fs.writeFileSync(path.join(output, 'health-insets.json'), JSON.stringify(healthInsets,null,2)+'\n');
+    console.log('Health ink insets: '+JSON.stringify(healthInsets));
     console.log('Settings layout passed: current shared pages, two themes, two widths, two zooms, live Usage renderer and long folder paths, centered marks.');
   } finally { win.destroy(); }
   app.exit(0);
