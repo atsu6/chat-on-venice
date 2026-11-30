@@ -280,8 +280,15 @@ GeneralのfollowUp / enterSends / playfulContinue / mentionCore / mentionPlugins
 共通shortcut・表示・通知・省電力・privacyとcontrol APIは維持する。未参照23キーを13カタログから削除し、Generalの説明3個をja/enへ登録した。
 専用15ケースの廃止・新規4ケース、保存境界と実Electronの再実行は`venice-general-tour-retirement.md`。
 
+## 第十二段階: 非表示の旧Setup画像ガイドを削除する
+
+旧setup-guide / tool-approval、画像・manifest35件と専用capture script、ガイドのDOM / CSSを削除する。
+共有のAPIキー・tunnel profile・権限フォーム156個とmainの92関数、拡張導入の79資産は維持する。
+専用19キーを13カタログから削除する。旧ChatGPTの承認説明とVenice grant承認は別の所有者で、後者は変更しない。
+専用4ケース廃止・新規4ケースと、共有Setup / 導入図 / 現行Veniceの実Electron検査は`venice-setup-guide-retirement.md`。
+
 ## 次のまとまり
 
-非表示のSetup wizard / guide / browserの専用参照所有者を、API key・tunnel profileと共通権限・外部MCP管理から分離する。
+残る非表示Setupの接続案内・ブラウザー選択の専用参照を、共通profile / APIキー・権限と拡張導入から分離する。
 翻訳だけを先に削除しない。ローカルProject・承認・ツール・履歴・通知とCore Stop、保存済み設定・互換receiptを維持する。
 Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。

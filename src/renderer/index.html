@@ -731,8 +731,6 @@
                       <div id="browserConnectionLost" class="browser-connection-lost" role="status" hidden><p>Reconnect or update your browser extension to continue.</p><button id="browserReviewExtension" class="btn btn-quiet" type="button">Review extension</button></div>
                       <button class="btn step-back browser-back" id="browserBack" type="button"><i class="ico ph ph-arrow-left" aria-hidden="true"></i><span>Back</span></button>
                     </div>
-                    <div class="setup-guide" data-setup-guide="signin" data-browser-variant="cos"></div>
-                    <div class="setup-guide" data-setup-guide="external-browser" data-browser-variant="extension"></div>
                   </section>
                 </div>
               </li>
@@ -799,7 +797,6 @@
                       <i class="ico ph ph-arrow-square-out" aria-hidden="true"></i>Open Tunnels
                     </button>
                   </div>
-                  <div class="setup-guide" data-setup-guide="tunnel"></div>
                   <div class="field">
                     <label for="tunnelId">Tunnel ID — Core plugin</label>
                     <input
@@ -852,7 +849,6 @@
                       <i class="ico ph ph-arrow-square-out" aria-hidden="true"></i>Open API keys
                     </button>
                   </div>
-                  <div class="setup-guide" data-setup-guide="key"></div>
                   <div class="field">
                     <label for="apiKey">Tunnel API key</label>
                     <input id="apiKey" class="setup-required is-empty" aria-required="true" type="password" spellcheck="false" placeholder="sk-…" autocomplete="off" />
@@ -892,8 +888,6 @@
                   <i class="ico tick ph ph-check" aria-hidden="true"></i>
                 </div>
                 <div class="step-body">
-                  <!-- Two columns of even weight: what to do and what to copy on the left; the
-                       pictures and the reference notes on the right. -->
                   <div class="step-main">
                     <h3>Add it in ChatGPT</h3>
                     <p class="step-lead">Create the Core plugin with the name and description below.</p>
@@ -902,15 +896,11 @@
                         <i class="ico ph ph-arrow-square-out" aria-hidden="true"></i>Open ChatGPT Plugins
                       </button>
                     </div>
-                    <div id="pluginMoves"></div>
                     <p class="hint" id="wizChatgpt"></p>
-                    <!-- Only for a tunnel kind the pictures do not show (a published URL). -->
+                    <!-- Connection details for a published URL. -->
                     <p class="hint" id="chatgptConn"></p>
                   </div>
-                  <div class="step-side">
-                    <div class="setup-guide" data-setup-guide="plugin" data-moves-into="pluginMoves"></div>
-                  </div>
-                  <!-- Below both columns: the connectors side by side. -->
+                  <!-- The connectors remain available as copyable text. -->
                   <!-- One card per connector. The name and description are what ChatGPT matches
                        on when it decides whether to load a connector's tools at all, so both are
                        given as copyable text rather than described. -->

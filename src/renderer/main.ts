@@ -27,7 +27,6 @@ import { initViewMenu } from './view-menu.js';
 import { initShortcutsDialog, shortcutGroups } from './shortcuts-dialog.js';
 import { initPlugins, applyPluginsState } from './plugins.js';
 import { initBrowserPreferences } from './browser-preferences.js';
-import { initSetupGuide } from './setup-guide.js';
 import { initAppearance } from './appearance.js';
 import { initKeychainNotice } from './keychain-notice.js';
 import { initDesktopAskNotice } from './desktop-ask-notice.js';
@@ -153,7 +152,6 @@ const settingsSearch = initSettingsSearch({
   open: tab => showTab(tab),
   shown: () => document.querySelector<HTMLElement>('.app')!.dataset.screen === 'settings'
 });
-initSetupGuide();
 const browserSetup = initBrowserSetup({
   choose: chooseChatBrowser,
   repaint: () => { setupOpenStep = 'browser'; if (state) apply(state); },

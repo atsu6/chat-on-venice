@@ -1,4 +1,4 @@
-// Real Chromium layout for the setup guide, using the production modules and styles.
+// Shared Setup header/forms in real Chromium; retired provider picture guides are not loaded.
 // Serves a UI-only fixture; no app backend, credentials, browser pairing or tunnel is started.
 const { withoutScripts } = require('./ui-check-page.cjs');
 const { app, BrowserWindow } = require('electron');
@@ -14,27 +14,13 @@ app.whenReady().then(async () => {
   const root = path.resolve(__dirname, '..');
   const output = path.join(root, 'outputs/setup-guide');
   fs.mkdirSync(output, { recursive: true });
-  // Pixel data and transparency are sufficient for these PNGs; reject embedded metadata.
-  for (const name of fs.readdirSync(path.join(root, 'src/renderer/setup-images'))) {
-    if (!name.endsWith('.png')) continue;
-    const bytes = fs.readFileSync(path.join(root, 'src/renderer/setup-images', name));
-    let offset = 8;
-    while (offset < bytes.length) {
-      const type = bytes.toString('ascii', offset + 4, offset + 8);
-      assert.ok(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS'].includes(type), `${name}: unexpected metadata ${type}`);
-      offset += bytes.readUInt32BE(offset) + 12;
-      if (type === 'IEND') break;
-    }
-    assert.equal(offset, bytes.length, `${name}: trailing data`);
-  }
   const server = await createServer({ configFile: false, root: path.join(root, 'src/renderer'),
     server: { host: '127.0.0.1', port: 0 }, plugins: [{ name: 'setup-fixture', configureServer(vite) {
       vite.middlewares.use('/setup-preview.html', async (_request, response) => {
         const source = withoutScripts(fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8'))
           .replace('</body>', `<script type="module">
-            import { initSetupGuide } from '/setup-guide.ts';
             import { initLanguage, setLanguage, t } from '/i18n.ts';
-            initLanguage(); initSetupGuide(); window.setLanguage = setLanguage; window.t = t;
+            initLanguage(); window.setLanguage = setLanguage; window.t = t;
             document.querySelector('.app').dataset.screen = 'settings';
             for (const p of document.querySelectorAll('.panel')) p.classList.toggle('is-active', p.dataset.panel === 'setup');
             document.getElementById('tabs').hidden = false;
@@ -53,6 +39,7 @@ app.whenReady().then(async () => {
     await win.loadURL(server.resolvedUrls.local[0] + 'setup-preview.html');
     const ready = await win.webContents.executeJavaScript('window.fixtureReady');
     assert.equal(ready, true);
+    assert.equal(await win.webContents.executeJavaScript(`document.querySelector('[data-setup-guide], .setup-image-dialog, .tool-approval-dialog, #pluginMoves') === null`), true);
     const results = [];
     for (const [width, height, zoom, language, theme] of [
       [1100, 900, 1, 'en', 'dark'], [800, 650, 1, 'en', 'dark'], [1100, 900, 1, 'de', 'dark'],
@@ -105,43 +92,6 @@ app.whenReady().then(async () => {
         });
       })()`);
       assert.equal(emptyFields, true, 'Empty required fields must have a distinct tint');
-      // Each step's pictures sit in a carousel inside that step; only the open step is on screen.
-      const groups = await win.webContents.executeJavaScript(`[...document.querySelectorAll('[data-setup-guide]')]
-        .map(host => [host.dataset.setupGuide, host.querySelectorAll('.guide-frame').length]).filter(([, count]) => count > 0)`);
-      // Sign-in (two browsers), tunnel, API key and plugin; ChatGPT's Developer mode switch is gone.
-      assert.ok(groups.length >= 5, 'Setup has its picture guides: ' + JSON.stringify(groups));
-      for (const [group, count] of groups) {
-        for (let index = 0; index < count; index++) {
-          const selector = `[data-setup-guide="${group}"]`;
-          const measured = await win.webContents.executeJavaScript(`(async () => {
-            const host = document.querySelector('${selector}');
-            const step = host.closest('.step');
-            for (const other of document.querySelectorAll('.wizard > .step')) other.classList.toggle('is-open', other === step);
-            for (let node = host; node && node !== step; node = node.parentElement) node.hidden = false;
-            const frames = [...host.querySelectorAll('.guide-frame')];
-            host.querySelectorAll('.guide-dot')[${index}]?.click();
-            await Promise.all([...host.querySelectorAll('img')].map(img => img.decode()));
-            const frame = frames[${index}];
-            frame.scrollIntoView({block:'center'});
-            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-            const panel = host.closest('.panel');
-            const picture = frame.querySelector('.guide-picture').getBoundingClientRect();
-            return { imageLoaded: frame.querySelector('img').naturalWidth > 0, overflow: panel.scrollWidth > panel.clientWidth,
-              shown: !frame.hidden && picture.height > 0 && frames.filter(other => !other.hidden).length === 1,
-              labelled: frame.getAttribute('aria-label') === window.t('Enlarge image'),
-              spotsFit: [...frame.querySelectorAll('.guide-spot')].every(n => {
-                const r = n.getBoundingClientRect();
-                return r.left >= picture.left - 1 && r.right <= picture.right + 1 && r.top >= picture.top - 1 && r.bottom <= picture.bottom + 1;
-              })
-            };
-          })()`);
-          assert.deepEqual(measured, { imageLoaded: true, overflow: false, shown: true, labelled: true, spotsFit: true }, JSON.stringify({ group, index, width, zoom, measured }));
-          results.push({ group, index, width, zoom, language, theme, ...measured });
-          // Image decoding/layout can finish before the offscreen compositor publishes its tile.
-          await new Promise(resolve => setTimeout(resolve, 100));
-          fs.writeFileSync(path.join(output, `${language}-${width}-${zoom}-${group}-${index}.png`), (await win.webContents.capturePage()).toPNG());
-        }
-      }
     }
     // Use Chromium's native button activation, then reload to check the new locale.
     await win.webContents.executeJavaScript(`document.querySelector('[data-language="en"]').focus()`);
@@ -170,28 +120,15 @@ app.whenReady().then(async () => {
     assert.deepEqual(await win.webContents.executeJavaScript(`({language:document.documentElement.lang,
       selected:document.querySelector('[data-language="${last}"]').getAttribute('aria-pressed'),
       preference:document.getElementById('uiLanguage').value})`), {language:last, selected:'true', preference:last});
-    // Native modal, Escape dismissal and focus restoration must work without opening a browser.
-    await win.webContents.executeJavaScript(`(() => {
-      const host=document.querySelector('[data-setup-guide="plugin"]');
-      for (const step of document.querySelectorAll('.wizard > .step')) step.classList.toggle('is-open', step === host.closest('.step'));
-      host.querySelectorAll('.guide-dot')[1].click();
-      const button=host.querySelectorAll('.guide-frame')[1];
-      button.focus(); button.click();
-    })()`);
-    assert.equal(await win.webContents.executeJavaScript('document.querySelector(".setup-image-dialog").open'), true);
-    fs.writeFileSync(path.join(output, 'enlarged.png'), (await win.webContents.capturePage()).toPNG());
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'ESCAPE' });
-    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'ESCAPE' });
-    await win.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-    assert.equal(await win.webContents.executeJavaScript('document.querySelector(".setup-image-dialog").open'), false);
-    assert.equal(await win.webContents.executeJavaScript('document.activeElement.getAttribute("aria-label")'), await win.webContents.executeJavaScript('window.t("Enlarge image")'));
     const details = await win.webContents.executeJavaScript(`(() => {
       const d=document.getElementById('desktopTunnelField'); const initial=d.open;
       d.querySelector('summary').click(); return { initial, opened:d.open };
     })()`);
     assert.deepEqual(details, { initial: false, opened: true });
     fs.writeFileSync(path.join(output, 'results.json'), JSON.stringify(results, null, 2));
-    console.log(`PASS: ${results.length} setup/header layouts; native language keyboard controls and persistence; modal/Escape/focus and optional disclosure.`);
+    for (const row of results) assert.ok(fs.statSync(path.join(output, `${row.language}-${row.width}-${row.zoom}-header.png`)).size > 0);
+    assert.ok(fs.statSync(path.join(output, 'results.json')).size > 0);
+    console.log(`PASS: ${results.length} Setup header layouts; native language keyboard controls, persistence and optional disclosure.`);
   } finally {
     win?.destroy();
     await server.close();

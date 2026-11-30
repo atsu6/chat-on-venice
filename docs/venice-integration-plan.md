@@ -920,6 +920,10 @@ Generalの旧送信5設定とcomposerツアーも、DOM・初期化・保存時�
 保存済みui値と未設定の区別、tourDone / IPC、共通設定・shortcut・Project・権限・履歴・通知・Core Stopは残す。
 未参照になった23キーを13カタログから削除し、現行Generalの説明3キーはja/enへ登録する。範囲は`venice-general-tour-retirement.md`。
 
+非表示の旧Setup画像ガイドとChatGPTのtool approval説明を、module・画像・生成元ごと削除した。
+共有資格情報・profile・権限フォーム、拡張の導入図、言語選択とVenice grant承認は維持する。
+renderer/mainのimport / initだけを外し、共通処理・保存値とIPCは変更しない。検査と資産台帳は`venice-setup-guide-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。

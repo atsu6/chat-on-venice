@@ -23,12 +23,11 @@ app.whenReady().then(async () => {
         let html = fixturePage()
           .replace('</body>', `<script type="module">
             import { initBrowserSetup } from '/setup-browser.ts';
-            import { initSetupGuide } from '/setup-guide.ts';
             import { applyAppearance } from '/appearance.ts';
             import { initLanguage, setLanguage } from '/i18n.ts';
             ${defaults}
             window.api = { openChatGpt: async () => ({ok:true,data:true}) };
-            initLanguage(); initSetupGuide();
+            initLanguage();
             document.querySelector('.app').dataset.screen = 'settings';
             for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('is-active', panel.dataset.panel === 'setup');
             document.querySelector('[data-step="browser"]').classList.add('is-open');
@@ -142,6 +141,11 @@ app.whenReady().then(async () => {
     await js("document.getElementById('browserContinue').click();fixture.bridge.externalExtension.present=false;paint()");
     assert.equal(await js('document.getElementById("browserConnectionLost").hidden'), false);
     assert.equal(await js('paint().ready'), false);
+    assert.equal(await js(`document.querySelector('[data-setup-guide], .setup-image-dialog, .tool-approval-dialog') === null`),true);
+    const captures=['extension-waiting-desktop','extension-edge-desktop','extension-connected-desktop','location-cos-desktop','location-browser-desktop','extension-narrow','location-narrow'];
+    for (const name of captures) assert.ok(fs.statSync(path.join(output,name+'.png')).size>0,name);
+    fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({retiredGuideAbsent:true,sharedInstallationPictures:true,independentBrowserChoice:true,desktopAndNarrow:true,captures},null,2));
+    assert.ok(fs.statSync(path.join(output,'results.json')).size>0);
     console.log('PASS: external-only gating, versions, two stages, icons, each browser\'s own pictures, explicit browser opening, desktop/narrow layouts.');
   } finally { win?.destroy(); await server.close(); app.quit(); }
 }).catch(error => { console.error(error); app.exit(1); });

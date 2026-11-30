@@ -3656,6 +3656,8 @@ Desktop card links to the same step. Fresh installs start with automatic plugin 
 older and recovered configs keep it off. `scripts/verify-setup-access.cjs` checks the shared
 surface, the saves and Ready in the production renderer.
 
+Venice fork (2026-11-30): the provider-specific picture guides and approval reminder described below have been retired; the credential/profile forms, language controls and browser-extension installation pictures remain. `scripts/verify-setup-guide.cjs` now checks the shared header/forms rather than the retired carousel. See `venice-setup-guide-retirement.md` for the current boundary. The following paragraphs record the original CoS behavior.
+
 First-run Setup keeps the six-step flow, with reviewed screenshots in `renderer/setup-images/`
 and translated numbered highlights in `renderer/setup-guide.ts`. Sensitive identifiers must
 be removed from asset pixels before inclusion; an HTML overlay is never a privacy boundary.
