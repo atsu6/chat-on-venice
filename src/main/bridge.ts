@@ -1929,7 +1929,8 @@ function readBody(req: http.IncomingMessage, limit = MAX_BODY_BYTES): Promise<un
     req.on('end', () => {
       if (chunks.length === 0) return resolve({});
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        // The JSON value `null` carries nothing, like an empty body, and would otherwise reach a route that reads a field of it.
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) ?? {});
       } catch {
         reject(new Error('invalid_json'));
       }
@@ -3453,7 +3454,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       return json(res, 400, { error: 'invalid_browser_request' }, origin);
     if (body.action === 'poll' && typeof body.enabled === 'boolean' && typeof body.name === 'string') {
       const caps = effectiveCapabilities(getConfig());
-      return json(res, 200, { ...browserControl.poll(body.browserId, body.name, body.enabled), policy: { read: caps.screen, write: caps.control } }, origin);
+      return json(res, 200, { ...browserControl.poll(body.browserId, body.name, body.enabled, req.headers['x-extension-host']), policy: { read: caps.screen, write: caps.control } }, origin);
     }
     if (typeof body.id !== 'string' || typeof body.epoch !== 'string' || body.id.length > 100 || body.epoch.length > 100)
       return json(res, 400, { error: 'invalid_browser_request' }, origin);
@@ -6883,7 +6884,12 @@ function createBridgeListener(): http.Server {
     }
     handle(req, res).catch((err: Error) => {
       logWarn(`bridge request failed: ${err.message}`);
-      if (!res.headersSent) json(res, 500, { error: 'internal' }, originOf(req).origin);
+      // A body that is not JSON is the caller's fault, not a fault in the app.
+      if (!res.headersSent) {
+        if (err.message === 'invalid_json') json(res, 400, { error: 'bad_request' }, originOf(req).origin);
+        else if (err.message === 'body_too_large') tooLarge(res, originOf(req).origin);
+        else json(res, 500, { error: 'internal' }, originOf(req).origin);
+      }
     });
   });
   instance.headersTimeout = 15_000;
