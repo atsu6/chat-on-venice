@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-30
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧popup・ページreaderと再注入、旧Goal・composer用RPCと拡張専用翻訳まで削除し、共通設定・記録は維持した。次は旧ページ由来のcatalog・plugin同期の境界を確認する。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧popup・reader・Goal / composerに続き、モデル・Project一覧とコネクター設定観測を補助タブ所有者ごと削除した。次は旧NativeProject作成と専用入力配送の整理。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -121,10 +121,21 @@ Electronのsettings:save、mainの/settings、保存値、通常journalの2枠�
 Chrome ZIP / Firefox stageの実background照合も成功した。通常版は停止せず、実Venice送信・pushは行っていない。
 所有境界・ケース継続先は`venice-composer-rpc-retirement.md`、証拠と未反映のChromeはfindingsを参照。
 
+### ChatGPT整理 — カタログ・コネクター設定観測を所有者ごと削除
+
+実装は`f7f08a7d`。旧4 RPCとmodel picker / plugin settings用の補助タブ・観測・再開処理を削除した。
+mainのplugin claim / complete台帳・外部MCP manager・Core kernel・ローカルProject・履歴・通知は維持する。
+共通inputのdocument / epoch / idle proofを残し、削除した観測者だけのguard / handoff / load wakeを外した。
+最終標準verifyは**11,068 passed / 0 failed / 218 skipped、532 passed / 0 failed / 20 skippedファイル**。
+専用60件廃止＋新規5件で前回から−55、説明不能な増減0、skip不変。対象10ファイル695件、CJS142件、typecheck / buildも成功。
+Chrome ZIP / Firefox stageの実収録も成功した。範囲と全廃止定義は`venice-catalog-plugin-retirement.md`。
+今回の接続確認では8765 / 8766のlistenerと該当アプリプロセスが無く、両bridgeに本日00:30の停止ログがあった。
+起動・停止は操作せず、ライブ反映・Chrome再読み込みは未確認としてfindingsに記録した。push・実Venice送信は0。
+
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-通し基準と推論HTTP失敗時の停止は確認済み。旧popup・ページreader・再注入・Goal / composer用RPC・拡張専用翻訳は整理した。次は旧ページ由来のcatalog / plugin同期を共通台帳から分離する。共通設定保存・通常journal、承認・IPC・ツール実行・履歴・通知は残す。
+通し基準と推論HTTP失敗時の停止は確認済み。旧popup・reader・Goal / composer・拡張翻訳と旧カタログ／コネクター観測は整理した。次は旧NativeProject作成と専用入力配送を、ローカルProject・共通ツールから分離する。共通設定保存・通常journal、承認・IPC・ツール実行・履歴・通知は残す。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |

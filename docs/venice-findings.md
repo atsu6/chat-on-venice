@@ -4134,3 +4134,40 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 - 個人用Chromeへ新ソースを反映する開発拡張の再読み込みは未実施。反映時も通常版は止めない。
 - 旧ページ由来のmodel / Projectカタログやplugin同期の入口、残るdurable互換はまだ整理していない。
   次はそれらを共通plugin台帳・汎用browser-controlから分離する。共通設定・記録・承認・ツール・通知は維持する。
+
+## 2026-11-30 — カタログ・コネクター設定観測を所有者ごと削除
+
+### 分かったこと
+
+- 実装は`f7f08a7d`。model_catalog / project_catalog / plugin_refresh / core_pluginと、model picker / plugin settingsを開く補助タブの観測・再開処理を撤去した。
+  callbackだけを外して補助タブを残す形にせず、専用12関数・4 process-local変数も削除した。
+  旧発信者と全廃止ケースの名前・件数は`venice-catalog-plugin-retirement.md`に記録した。
+- mainのmodels / Project API、plugin claim / complete / enrollment台帳、外部MCP manager、Core kernel、ローカルProject・承認・履歴・通知は変更していない。
+  backgroundの他187関数・残る31 HANDLERSの本文とVenice work-tab blockは比較元と一致する。
+  共有inputでは削除した観測者のin-flight除外とowner handoff、load-complete wakeだけを外した。通常のdocument / epoch / pinned / pendingURL / idle proofは維持する。
+  model / plugin ownerとCore identityの保存値を消す移行処理は追加していない。
+- model専用47ケース、plugin補助タブ専用10ケース、旧Core / Project RPC専用3ケース、計60ケースを廃止した。
+  新規4 RPC拒否＋maintenance非起動・保存値保持1ケースを追加した。新規5ケースは製品変更前に全て失敗し、変更後に成功した。
+  fail-firstの583 skippedは-tの対象外で、ソースにskipを追加していない。
+  混在ケースのinput / draft保護を残し、departureとclaimの検査から旧model観測だけを外した。他201 extension / 100 desktopテスト定義の本文は同一。
+  mainのplugin-refresh本体・evidence / offer / reminderはテスト本文も不変。共通assert / timeoutを緩めていない。
+- 対象10ファイル695件、通常npm test入口のCJS142件が成功。最終標準verifyは終了コード0。
+  **11,068 passed / 0 failed / 218 skipped、532 passed / 0 failed / 20 skippedファイル**。
+  親HEAD `607b7121`の成功ログと全ファイルを照合し、11,123 − 60 ＋ 5 = 11,068、skip不変、説明不能な増減0を確認した。
+  変更はdesktop-input 222 → 176、extension 361 → 362と専用pluginファイル10件の廃止のみ。古いweight登録も1行だけ外した。
+- 初回verifyはVitest開始前の型チェックでTS2353になった。追加したfixtureの型に、既存protocolのallowOpenを記し忘れていた。
+  src/main/chat-models.tsの既存フィールドに合わせてoptional宣言を足し、既存fixtureの省略を保った。実行値・assert・timeoutや製品コードは変更せず、型チェック後の全体が成功した。
+  初回`verify.log`を残し、最終`verify-final.log`へ上書きしていない。build・変更JSのnode --checkも成功した。
+- Chrome ZIPの必須13資産と、Firefox stageを実ファイルで照合した。backgroundは候補ソースと一致し、旧RPCと観測所有者は入っていない。
+  ZIPにtest / src / outputs / .gitは含まれない。UI・画像資産、manifest・カタログ・依存・workflowは変更していない。
+- **ライブ接続は未確認。** 正本への反映前に8765はECONNREFUSED、8765 / 8766のlistenerと該当アプリプロセスは見つからなかった。
+  通常版ログは本日00:30:37、開発版は00:30:36（JST）にbridge stoppedを記録し、それ以降の更新は無い。
+  こちらはアプリの起動・停止・再起動や設定変更をしていない。停止状態のままコード作業を完了し、ライブ稼働PASSとは記録しない。
+- 証拠はGit除外の`outputs/venice-catalog-plugin-checks/`。
+  `retirement-plan.json`、`preservation-audit.json`、`count-accounting.json`、`fail-first.log`、`targeted.log`、`verify-final.log`、`build.log`、`distribution-inventory.json`、`health-unavailable.json`に保存した。
+
+### 不明なこと / 次に確認したいこと
+
+- 両アプリの停止理由・操作主体は未確認。今回の変更を実アプリと個人用Chromeへ反映した受け入れ確認は行っていない。
+- 旧NativeProject作成とChatGPT専用入力配送、残るdurable互換・renderer専用翻訳は次の整理対象。
+  共通ローカルProject・汎用browser-control・承認・ツール・履歴・通知は維持する。実Venice送信・push・PR操作は行っていない。
