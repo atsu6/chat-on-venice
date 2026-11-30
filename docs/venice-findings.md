@@ -4697,3 +4697,25 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 ### 次に確認したいこと
 
 - 旧Goal / Loopの専用生成・送信所有者を、共通controls / history / process Stopから分離する。保存データと共通APIは保持する。
+
+
+## 2026-11-30 — 次のGoal / Loop整理の所有境界を確認
+
+### 分かったこと
+
+- c9ed9935の読取で、新規Goal生成と既存chatへの保存が同じsaveSessionObjective listenerに入り、goalProgressは両方のstatusを描画していた。
+  refreshSessionControlsもCore plan・human requests・turn状態と旧Goal editorを兼ねているため、Goalという名前だけで関数ごと削除する方針は採らない。
+- 新規chatのnewChatTasksはwindow-local Mapで、localStorageへ保存する本文draftのcreateComposerDraftsとは別。
+  durableなInputEntry / sessionのobjective・stages・automationとreceiptを消す移行は別問題で、今回も次のUI整理でも行わない。
+- stopCurrentTurnはChatGPT turn停止、stopBackgroundProcessはCoreのsession / processId / incarnation付き停止。
+  Core Stopの維持を、旧ChatGPT turn配送の維持と混同しない。mainのprovider拒否は引き続き権限の境界として残す。
+- 次の範囲・caller・継続検査をvenice-chatgpt-cleanup.mdの「Goal / Loop整理の開始点」へ記録した。
+  追加の製品コード変更・ケース削除・実送信・通常版操作・push / PRは0。
+
+### 不明なこと
+
+- Goal / Loop UIの専用ケースと混在ケースの全数分類は次の実装単位で行う。今回の段階で削除許可リストを先取りしない。
+
+### 次に確認したいこと
+
+- 同文書の境界からGoal / Loop editor・request・app commandをまとまりで整理し、共通の保存データ・本文draft・process Stopと既存APIを残す。

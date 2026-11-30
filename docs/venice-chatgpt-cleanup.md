@@ -344,3 +344,44 @@ CJS142件・typecheck / buildと実Electron5検査が成功した。廃止台帳
 共有Core instruction生成器と保存済み値を、旧送信側と一緒に消さない。参照中の翻訳だけを先に削除しない。
 ローカルProject・資格情報・権限・承認・ツール・履歴・通知・Core Stopと互換receiptを維持する。
 Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。
+
+
+### Goal / Loop整理の開始点 — 調査済み、実装は未着手
+
+調査元はc9ed9935。次はrendererのGoal / Loop生成・操作を一つの所有単位として整理する。
+単に生成APIの呼出しだけを消してSave taskを別用途に残す変更はしない。旧UI・draft・caller・専用検査を同じ範囲で扱う。
+
+| 所有者 | 現在の意味 | 次の扱い |
+| --- | --- | --- |
+| initChatのsaveSessionObjective listener | 新規chatではdraftGoalOpening→sendInput、既存chatではsetSessionObjective | 二つの分岐と専用editor / lifecycleを一緒に読む。隣接する共通入力のreceipt処理は巻き込まない |
+| cancelGoalRequest / goalProgress / paintGoalProgress | 新規生成、既存chatへの保存、queue受領、mainのgoalDraft / finishGoalDraft / goalWaitを一つの行へ投影 | 新規生成だけの状態ではない。既存履歴・共通recoveryと重なる表示を先に区別する |
+| chatAutomation / loopDeliveryとgenerateFinishGoal | session / queued openingのautomation変更とfinish-tool向けの専用生成 | UI listenerと/goal / /loopのapp commandを同時に整理。実Skillのgoal / loopは別に保持する |
+| refreshSessionControls | Core agentPlan、人への依頼、turn / held-turn / recovery、旧Goal editorとcompact状態を同時に扱う | GoalのDOMを外す際も関数ごと削除しない。共有状態読込と描画の所有を先に切り分ける |
+| stopCurrentTurn / stopShownTurn | ChatGPTのturnを対象にした停止 | CoreプロセスStopとは別。旧配送の整理対象と共通process停止を名前だけで同一視しない |
+| stopBackgroundProcess / refreshBackgroundProcesses | session・processId・incarnationを使うCoreプロセスの一覧と停止 | 維持する。api.stopProcessを旧Goal UIの削除に巻き込まない |
+
+#### 下書きは3種類を区別する
+
+- newChatTasksはobjective / automation / loopDeliveryのwindow-local Map。永続化の呼出しはなく、renderer再起動をまたぐ保存ではない。
+- createComposerDraftsは別の所有者で、textだけをlocalStorageのchat-on-steroids.composer-draftsへ保存する。
+  source自身がGoal / Loop選択と添付をwindow-localとして区別している。普通の本文・draft marker・再起動後の復元を壊さない。
+- すでに受理されたInputEntryのobjective / stages / automationとreceipt、session保存状態はdurableな別データ。
+  新しいGoal要求UIを消す作業で既存行を削除・書換え・再送する移行を行わない。
+
+#### mainのprovider境界はそのまま使う
+
+src/main/chat-provider.tsとIPCの共通handleが、Veniceではsessions:goalOpening / sessions:generateFinishGoal /
+sessions:automation / sessions:objective / sessions:inputAutomation等を拒否している。
+rendererの非表示を実行権限の根拠にせず、main / preload / sharedの既存契約と拒否テストを維持する。
+tasks:cancelの既存台帳・TaskProgress型までrendererの旧UIと一緒に消さない。
+
+#### 必ず継続する検査
+
+- composer-drafts.test.tsの本文復元とrendererのdraft marker。
+- renderer-timeline.part1のowned background process停止・複数process停止・A→B→A後のfocus奪取防止。
+- renderer-timeline.part3のdurable full plan retryの4variantと、正確なturnのStop検査。
+- 実Skillのgoal / loop、Core agentPlan / human requests・保存キューと履歴、共通Project・承認・通知。
+- venice-electron-ipcのprovider拒否と、共有settings / 履歴の既存検査。
+
+ここに列挙したのは削除リストではなく所有境界。テストの専用 / 混在の全数台帳は実装時に作り、共通assertを保つ。
+今回の終了時点ではGoal / Loopの製品コードやテストは追加で変更していない。
