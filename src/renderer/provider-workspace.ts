@@ -9,7 +9,7 @@ export function applyProviderWorkspace(state: AppState): void {
   const selectors = [
     '#composer', '#timelineEmpty', '#newChat', '#compactSession', '#cancelCompaction', '#resumeLastSummary', '#sidebarScheduled', '#sidebarConnection', '#headerSub',
     '[data-tab="setup"]', '[data-panel="setup"]',
-    '#groups [data-group="agents"]', '#inputQueue', '#recoveryStatus', '#taskPlanPreview', '#finishQueue', '#scheduleLine', '#activeGoalRow'
+    '#groups [data-group="agents"]', '#inputQueue', '#recoveryStatus', '#finishQueue', '#scheduleLine', '#activeGoalRow'
   ];
   for (const node of document.querySelectorAll<HTMLElement>(selectors.join(','))) {
     node.dataset.chatgptOnly = ''; node.inert = true; node.hidden = true;

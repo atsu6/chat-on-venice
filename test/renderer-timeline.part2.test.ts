@@ -325,7 +325,7 @@ it('keeps ordinary draft edits and parallel imports in the same draft lifetime',
   expect(w.document.querySelectorAll('#composerImages .attachment-card')).toHaveLength(2);
 });
 
-it.each(['new-same-key', 'a-b-a', 'opening-adopt-new', 'same-session-send-next', 'same-session-failed-send', 'plan-replaces', 'retry-replaces'])('rejects a late attachment import after the draft owner changed (%s)', async mode => {
+it.each(['new-same-key', 'a-b-a', 'opening-adopt-new', 'same-session-send-next', 'same-session-failed-send', 'retry-replaces'])('rejects a late attachment import after the draft owner changed (%s)', async mode => {
   const a = { ...summary([]), id: 'draft-a', conversationId: 'chat-a' };
   const b = { ...summary([]), id: 'draft-b', conversationId: 'chat-b' };
   const options = mode === 'a-b-a' ? { sessions: [a, b] }
@@ -370,12 +370,6 @@ it.each(['new-same-key', 'a-b-a', 'opening-adopt-new', 'same-session-send-next',
     else await waitFor(() => expect((w as any).api.sendInput).toHaveBeenCalledTimes(1));
     await settle();
     input.value = 'Next draft'; input.dispatchEvent(new w.Event('input', { bubbles: true }));
-  } else if (mode === 'plan-replaces') {
-    (w as any).api.draftTaskPlan = vi.fn(async () => ({ ok: true, data: ['Stage one', 'Stage two'] }));
-    const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
-    input.value = 'Turn this into a plan';
-    w.document.getElementById('createPlan')!.click(); w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
-    await waitFor(() => expect(input.value).toBe(''));
   } else {
     (w.document.querySelector('.delivery-retry') as HTMLButtonElement).click();
     expect((w.document.getElementById('chatInput') as HTMLTextAreaElement).value).toBe('Restored failed message');
@@ -2020,4 +2014,5 @@ it('heads the chats list and each project list by date, with pinned chats above 
   (row('yesterday').querySelector('[data-row-menu]') as HTMLButtonElement).click();
   menuItem(w, 'pin').click(); await settle();
   expect(order()).toEqual(['yesterday', '# Today', 'today-a', 'today-b', `# ${year}`, 'old']);
+  expect(w.document.activeElement).toBe(row('yesterday').querySelector('[data-row-menu]'));
 });

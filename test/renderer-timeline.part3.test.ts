@@ -653,23 +653,20 @@ it('offers Stop for a turn the page still holds after the app stopped counting i
   expect(send.dataset.action).toBe('send');
 });
 
-it('stops a held turn from the button with Plan armed, and stops nothing else when that turn changed meanwhile (CodeRabbit)', async () => {
+it('stops a held turn from the button, and stops nothing else when that turn changed meanwhile (CodeRabbit)', async () => {
   const { w, append } = await boot([]);
   const api = (w as any).api;
   const stop = vi.fn(async () => ({ ok: true, data: {} }));
-  const plan = vi.fn(async () => ({ ok: true, data: null }));
-  api.stopSessionTurn = stop; api.draftTaskPlan = plan;
+  api.stopSessionTurn = stop;
   const controls = (turns: { activeTurnId: string | null; heldTurnId: string | null }) => async (id: string) => ({ ok: true,
     data: { sessionId: id, conversationId: 'chat-a', automation: 'off', objective: '', finishHeld: false, blocked: '', job: null, ...turns } });
   api.getSessionControls = controls({ activeTurnId: null, heldTurnId: 'page-held-turn' });
   await append([]); await append([]);
-  (w.document.getElementById('createPlan') as HTMLButtonElement).click();
   await settle();
   const send = w.document.getElementById('chatSend') as HTMLButtonElement;
   expect(send.dataset.action).toBe('stop');
   send.click(); await settle();
   expect(stop).toHaveBeenCalledWith('2026-09-02-test0001', 'page-held-turn', 'chat-a');
-  expect(plan).not.toHaveBeenCalled();
   // Shown for the held turn, but by the time it is read again a different turn runs: that one is never
   // named. Stop still goes to main for the turn it showed, which stops the app's own work and says the
   // answer had ended (Haz on #1883).
@@ -685,7 +682,6 @@ it('stops a held turn from the button with Plan armed, and stops nothing else wh
   api.getSessionControls = controls({ activeTurnId: null, heldTurnId: null });
   send.click(); await settle();
   expect(stop).toHaveBeenCalledWith('2026-09-02-test0001', 'page-held-turn', 'chat-a');
-  expect(plan).not.toHaveBeenCalled();
 });
 
 it('says what came of a Stop only while that chat is still in view (CodeRabbit on #2066)', async () => {
@@ -724,14 +720,11 @@ describe('Esc in the empty composer during a turn', () => {
     expect(status(w)).toBe('');
   });
 
-  it.each([false, true])('stops the turn it was pressed for before the controls are read again (Plan armed: %s)', async (armPlan) => {
+  it('stops the turn it was pressed for before the controls are read again', async () => {
     const { w, live } = await boot([]);
     const api = (w as any).api;
     const stop = vi.fn(async () => ({ ok: true, data: {} }));
     api.stopSessionTurn = stop;
-    const plan = vi.fn(async () => ({ ok: true, data: null }));
-    api.draftTaskPlan = plan;
-    if (armPlan) (w.document.getElementById('createPlan') as HTMLButtonElement).click();
     await settle();
     expect(w.document.getElementById('chatSend')!.dataset.action).toBe('stop');
     // A turn the window has not seen yet: Stop goes to the turn on screen, not to whatever a reread finds.
@@ -741,7 +734,6 @@ describe('Esc in the empty composer during a turn', () => {
     await settle();
     expect(stop).toHaveBeenCalledWith('2026-09-02-test0001', 'held-turn', 'chat-a');
     expect(stop).toHaveBeenCalledTimes(1);
-    expect(plan).not.toHaveBeenCalled();
     expect(live.sent).toEqual([]);
   });
 
@@ -908,75 +900,6 @@ it('retains the New Chat objective through Goal, Off and Goal toggles', async ()
   expect(w.document.getElementById('showHandoff')).toBeNull();
 });
 
-it('keeps editable stages and sends the original request with the full workflow exactly once', async () => {
-  const { w, live } = await boot([], false);
-  const api = (w as any).api;
-  (await api.getState()).data.config.ui.finishTool = true;
-  api.draftTaskPlan = vi.fn(async () => ({ ok: true, data: ['Build foundation', 'Verify it'] }));
-  const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
-  input.value = 'Build the whole task';
-  input.dispatchEvent(new w.Event('input'));
-  w.document.getElementById('createPlan')!.click(); w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
-  await settle();
-  expect(live.sent).toHaveLength(0);
-  expect(w.document.getElementById('taskPlanPreview')!.textContent).not.toMatch(/Start plan|Review stages/);
-  const edit = w.document.querySelector<HTMLButtonElement>('[aria-label="Edit stage 1"]')!;
-  edit.click();
-  const stage = w.document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Edit stage 1"]')!;
-  stage.value = 'Build the edited foundation'; stage.dispatchEvent(new w.Event('input'));
-  expect(w.document.getElementById('chatSend')!.getAttribute('aria-label')).toBe('Start full plan');
-  (w.document.querySelector(`[data-id="${summary([]).id}"]`) as HTMLButtonElement).click();
-  await settle();
-  w.document.getElementById('newChat')!.click(); await settle();
-  expect(w.document.getElementById('taskPlanPreview')!.textContent).toContain('Build the edited foundation');
-  w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
-  w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
-  await settle();
-  expect(live.sent).toHaveLength(1);
-  expect(live.sent[0]).toMatchObject({ text: 'Build the edited foundation', stages: ['Verify it'], objective: 'Build the whole task', authoredSource: 'objective' });
-  expect(w.document.getElementById('taskPlanPreview')!.hidden).toBe(true);
-  expect(w.document.getElementById('finishQueue')!.hidden).toBe(false);
-  expect(w.document.getElementById('finishQueue')!.textContent).toContain('Verify it');
-  expect(w.document.querySelector('[aria-label="Plan stage · waiting for the first message to be sent"]')).not.toBeNull();
-});
-
-it.each([true, false])('hands plan presentation to queued stages while sending and restores a rejected draft (accepted=%s)', async accepted => {
-  const { w, live, append } = await boot([], false);
-  const api = (w as any).api;
-  const stages = ['Define the build', 'Assign first worker', 'Assign second worker', 'Integrate', 'Verify', 'Acceptance'];
-  api.draftTaskPlan = vi.fn(async () => ({ ok: true, data: stages }));
-  const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
-  input.value = 'Build the whole task'; input.dispatchEvent(new w.Event('input'));
-  w.document.getElementById('createPlan')!.click(); w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
-  await settle();
-  const preview = w.document.getElementById('taskPlanPreview')!;
-  expect(preview.hidden).toBe(false);
-  expect(preview.querySelectorAll('.plan-stage')).toHaveLength(6);
-  let finish!: (result: unknown) => void;
-  let first!: InputEntry;
-  api.sendInput = vi.fn((args: InputArgs) => {
-    live.sent.push(args);
-    first = { ...args, state: 'queued', owner: null, createdAt: Date.now(), conversationId: 'chat-b' };
-    // An outbox observation can arrive before the original send IPC response. Its
-    // checkpoint projection must not coexist with the editable six-stage draft.
-    live.inputs = [first];
-    return new Promise(resolve => { finish = resolve; });
-  });
-  w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
-  await append([]);
-  expect(preview.hidden).toBe(true);
-  expect(preview.querySelectorAll('.plan-stage')).toHaveLength(0);
-  expect(w.document.querySelectorAll('#finishQueue .queued-input')).toHaveLength(5);
-  expect(live.sent).toHaveLength(1);
-  expect(live.sent[0]).toMatchObject({ text: stages[0], stages: stages.slice(1) });
-  if (!accepted) live.inputs = [];
-  finish(accepted ? { ok: true, data: first } : { ok: false, error: 'Fixture send rejected' });
-  await settle();
-  expect(preview.hidden).toBe(accepted);
-  expect(preview.querySelectorAll('.plan-stage')).toHaveLength(accepted ? 0 : 6);
-  if (!accepted) expect(input.value).toBe('');
-});
-
 it.each(['delivery', 'model', 'refresh-failed', 'enqueue-failed'])('retries the durable full plan without pasting stage one (%s)', async failure => {
   const { w, live, append } = await boot([], true);
   const api = (w as any).api;
@@ -1011,23 +934,6 @@ it.each(['delivery', 'model', 'refresh-failed', 'enqueue-failed'])('retries the 
   expect(api.requestChatModels).toHaveBeenCalledTimes(failure === 'model' || failure === 'refresh-failed' ? 1 : 0);
 });
 
-it('the Plan toggle only arms planning; Send generates from the draft', async () => {
-  const { w } = await boot([], false);
-  const api = (w as any).api;
-  api.draftTaskPlan = vi.fn(() => new Promise(() => {}));
-  const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
-  const plan = w.document.getElementById('createPlan') as HTMLButtonElement;
-  input.value = 'Existing draft'; input.dispatchEvent(new w.Event('input'));
-  plan.click(); await settle();
-  expect(api.draftTaskPlan).not.toHaveBeenCalled();
-  expect(plan.getAttribute('aria-pressed')).toBe('true');
-  input.value = ''; input.dispatchEvent(new w.Event('input'));
-  expect(plan.getAttribute('aria-pressed')).toBe('true');
-  input.value = 'Plan this'; input.dispatchEvent(new w.Event('input'));
-  input.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', cancelable: true })); await settle();
-  expect(api.draftTaskPlan).toHaveBeenCalledWith('Plan this', expect.anything(), expect.any(String));
-});
-
 it('the mode-menu pencil edits an objective without switching automation until Save', async () => {
   const { w, live } = await boot([]);
   const api = (w as any).api;
@@ -1050,17 +956,6 @@ it('disables empty task actions and confirms saving without the old helper sente
   const { w } = await boot([], false);
   const save = w.document.getElementById('saveSessionObjective') as HTMLButtonElement;
   expect(save.disabled).toBe(true);
-  const plan = w.document.getElementById('createPlan') as HTMLButtonElement;
-  plan.click();
-  expect(w.document.activeElement?.id).toBe('chatInput');
-  expect((w.document.getElementById('chatInput') as HTMLTextAreaElement).placeholder).toContain('plan');
-  expect(w.document.getElementById('chatSend')!.title).toBe('Click to generate plan');
-  expect(w.document.getElementById('chatSend')!.getAttribute('aria-label')).toBe('Generate plan');
-  expect(plan.getAttribute('aria-pressed')).toBe('true');
-  plan.click();
-  expect(plan.getAttribute('aria-pressed')).toBe('false');
-  expect((w.document.getElementById('chatInput') as HTMLTextAreaElement).placeholder).toBe('Ask anything…');
-  expect(w.document.getElementById('chatSend')!.title).toBe('');
   const objective = w.document.getElementById('sessionObjective') as HTMLTextAreaElement;
   objective.value = 'Implement and verify'; objective.dispatchEvent(new w.Event('input'));
   expect(save.disabled).toBe(false); save.click(); await settle();

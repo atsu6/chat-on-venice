@@ -724,7 +724,7 @@ it('puts /image in front of the draft when picked from the menu, and sends nothi
 it('lists the Codex slash commands in the composer menu', async () => {
   const { w, input } = await slash('');
   const listed = [...w.document.querySelectorAll<HTMLElement>('#skillPicker .slash-menu-option')].map(row => row.title);
-  expect(listed).toEqual(expect.arrayContaining(['/plan', '/goal', '/loop', '/compact', '/model', '/reasoning', '/new', '/rename', '/pin',
+  expect(listed).toEqual(expect.arrayContaining(['/goal', '/loop', '/compact', '/model', '/reasoning', '/new', '/rename', '/pin',
     '/status', '/review', '/init', '/usage', '/plugins', '/pet', '/feedback', '/copy', '/export', '/find']));
   expect(input.value).toBe('/');
 });
@@ -781,34 +781,15 @@ it('runs a typed /goal as the Goal command and sends the rest as its message', a
   expect(live.sent.some((sent: any) => /^\/goal/.test(sent.text))).toBe(false);
 });
 
-it('drafts a plan from the rest of a typed /plan, and leaves a bare /goal waiting for its message', async () => {
+it('leaves a bare /goal waiting for its message', async () => {
   const app = await boot([]);
   (app.w as any).api.skillLibrary = async () => ({ ok: true, data: { skills: [], roots: [], errors: [], includeInstructions: true } });
-  const drafted: string[] = [];
-  (app.w as any).api.draftTaskPlan = async (text: string) => { drafted.push(text); return { ok: false, error: 'stopped in test' }; };
   const input = app.w.document.getElementById('chatInput') as HTMLTextAreaElement;
   const submit = () => app.w.document.getElementById('composer')!.dispatchEvent(new app.w.Event('submit', { bubbles: true, cancelable: true }));
-  input.value = '/plan Add a settings page'; submit(); await settle(); await settle();
-  expect(drafted).toEqual(['Add a settings page']);
-  app.w.document.getElementById('newChat')!.click(); await settle();
   input.value = '/goal'; submit(); await settle(); await settle();
   expect((app.w.document.getElementById('chatAutomation') as HTMLSelectElement).value).toBe('goal');
   expect(app.live.sent).toHaveLength(0);
   expect(input.value).toBe('');
-});
-
-it('keeps Plan armed and drafts the plan when /plan is typed with Plan already armed', async () => {
-  const app = await boot([]);
-  (app.w as any).api.skillLibrary = async () => ({ ok: true, data: { skills: [], roots: [], errors: [], includeInstructions: true } });
-  const drafted: string[] = [];
-  (app.w as any).api.draftTaskPlan = async (text: string) => { drafted.push(text); return { ok: false, error: 'stopped in test' }; };
-  const input = app.w.document.getElementById('chatInput') as HTMLTextAreaElement;
-  app.w.document.getElementById('createPlan')!.click(); await settle();
-  input.value = '/plan refactor the parser';
-  app.w.document.getElementById('composer')!.dispatchEvent(new app.w.Event('submit', { bubbles: true, cancelable: true }));
-  await settle(); await settle();
-  expect(app.live.sent).toHaveLength(0);
-  expect(drafted).toEqual(['refactor the parser']);
 });
 
 it('runs a typed /rename on the open chat without sending anything', async () => {
@@ -1195,35 +1176,7 @@ describe('edit and resubmit (#365)', () => {
     expect(live.sent.at(-1)?.text).toContain('Help me resolve the merge conflict in src/both.ts.');
   });
 
-  it('does not put Review\'s conflict request in the composer while a prepared plan is waiting to be sent', async () => {
-    // Send starts the prepared plan, so the request the composer showed would never have been sent.
-    const project: LocalProject = { id: '55555555-5555-4555-8555-555555555555', name: 'Workspace', path: '/workspace', createdAt: T0 };
-    const { w, live } = await boot([], false, [], [project]);
-    const api = (w as any).api;
-    (w.document.querySelector(`.project-heading > [data-new-project="${project.id}"]`) as HTMLButtonElement).click(); await settle();
-    (await api.getState()).data.config.ui.finishTool = true;
-    const ok = <T>(data: T) => Promise.resolve({ ok: true as const, data });
-    api.draftTaskPlan = vi.fn(async () => ({ ok: true, data: ['Build foundation', 'Verify it'] }));
-    api.getProjectGitSnapshot = () => ok({ projectId: project.id, state: 'ready', truncated: false, revision: 'merging',
-      changes: [{ status: 'C', path: 'src/both.ts', additions: null, deletions: null, binary: false }] });
-    api.getProjectGitDiff = () => ok({ projectId: project.id, status: 'C', path: 'src/both.ts', additions: null, deletions: null,
-      binary: false, tooLarge: false, baseText: 'ours', currentText: '<<<<<<< HEAD' });
-    const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
-    input.value = 'Build the whole task';
-    input.dispatchEvent(new w.Event('input'));
-    w.document.getElementById('createPlan')!.click();
-    w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
-    await settle();
-    expect(w.document.getElementById('taskPlanPreview')!.textContent).toContain('Build foundation');
-    w.document.querySelector<HTMLButtonElement>('.work-dock-quick[data-view="review"]')!.click(); await settle();
-    w.document.querySelector<HTMLButtonElement>('.review-panel .file-change-row[data-path="src/both.ts"]')!.click(); await settle();
-    [...w.document.querySelectorAll<HTMLButtonElement>('.review-panel .file-preview-actions button')].find(button => button.title === 'Ask chat to resolve')!.click();
-    await settle();
-    expect(input.value).toBe('');
-    expect(w.document.querySelector('.toast')?.textContent).toBe('Start or cancel the prepared plan first, then ask again.');
-    expect(w.document.getElementById('taskPlanPreview')!.textContent).toContain('Build foundation');
-    expect(live.sent).toHaveLength(0);
-  });
+
 
   it('offers no Edit in a worker chat', async () => {
     const { w } = await boot(exchange(), true, [], [], { summary: { conversationId: chat, origin: { kind: 'worker', fromSessionId: null, agentId: 'worker-1', task: 'x' } } });

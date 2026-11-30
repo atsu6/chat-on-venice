@@ -580,7 +580,7 @@ describe('the chat panel cards', () => {
     expect(document.getElementById('backgroundExecList')!.nextElementSibling?.id).toBe('userRequests');
     // Steps waiting for the person (#1695) come first: they wait on someone, the plan only reports.
     expect(document.getElementById('userRequests')!.nextElementSibling?.id).toBe('agentPlan');
-    expect(document.getElementById('finishQueue')!.previousElementSibling?.id).toBe('taskPlanPreview');
+    expect(document.getElementById('finishQueue')!.previousElementSibling?.id).toBe('recoveryStatus');
     // A chat's schedule (#1826) is one quiet line right under its queue.
     expect(document.getElementById('finishQueue')!.nextElementSibling?.id).toBe('scheduleLine');
   });

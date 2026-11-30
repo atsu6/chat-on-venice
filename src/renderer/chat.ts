@@ -35,7 +35,6 @@ import { USER_REQUEST_ID, type UserRequestView } from '../shared/user-requests.j
 import { userPromptText } from '../shared/user-prompt.js';
 import { messageReaction, withoutMessageReaction } from '../shared/message-reaction.js';
 import { goalErrorMessage } from '../shared/goal-errors.js';
-import { MAX_TASK_REQUEST_CHARS, taskRequestProblem } from '../shared/task-progress.js';
 import { shownSessionTitle } from './session-title.js';
 import { preserveTimelineViewport, ROUNDING_PX } from './timeline-scroll.js';
 import { createSidebarOrder, SIDEBAR_PROJECT_SCOPE } from './sidebar-order.js';
@@ -554,7 +553,7 @@ const pinnedChat = (entry: SessionSummary): boolean => pinnable(entry) && sideba
 let sidebarCompletion: ReturnType<typeof createSidebarCompletionState> | undefined;
 function draftKey(): string { return selectedId ?? (selectedProjectId ? `project:${selectedProjectId}` : 'new'); }
 /**
- * The composer's placeholder has several owners (a project's new chat, Plan mode, a chat). Each sets
+ * The composer's placeholder has several owners (a project's new chat, a chat). Each sets
  * it here; while files are dragged over the window the drop hint stands in for it, and the drag's
  * end shows the current owner's text again, never one saved before the drag (#1884, CodeRabbit).
  */
@@ -960,7 +959,7 @@ function restoreDraft(): void {
   paintLoopDeliveryTitle();
   $<HTMLTextAreaElement>('sessionObjective').value = task?.objective ?? '';
   delete $('sessionObjective').dataset.edited; delete $('sessionObjective').dataset.sessionId; delete $('sessionObjective').dataset.saved;
-  paintTaskPlan(); paintComposerImages();
+  paintTaskActions(); paintComposerImages();
 }
 function paintComposerImages(): void {
   const key = draftKey();
@@ -1481,13 +1480,12 @@ let renaming: { id: string; original: string; value: string; start: number; end:
 /** Slash commands that act on the open chat; New Chat does not offer them. */
 const CHAT_COMMANDS = new Set(['rename', 'pin', 'status', 'compact', 'copy', 'export', 'share', 'find']);
 /** The commands that switch how the next message is sent; their rest is that message. */
-const MODE_COMMANDS = new Set(['plan', 'goal', 'loop']);
+const MODE_COMMANDS = new Set(['goal', 'loop']);
 /** The draft a typed /image is being sent from (#1701): that one message asks for a picture. */
 let pictureRequestFor: string | null = null;
 
 /** What a slash command does, picked from the composer menu or typed at the start of a message. */
 function runComposerCommand(name: string): void {
-  if (name === 'plan') { $('createPlan').click(); return; }
   if (name === 'compact') { $('compactSession').click(); return; }
   if (name === 'goal' || name === 'loop') {
     const automation = $<HTMLSelectElement>('chatAutomation'); automation.value = name;
@@ -1500,7 +1498,7 @@ function runComposerCommand(name: string): void {
 /**
  * A message typed or pasted as `/goal …` and sent without the menu (2.1.41 release round) went out as a
  * Skill named "goal" and failed. A leading app command now means that command, as if picked from the
- * menu, unless a Skill has the name. Plan, Goal and Loop then send the rest the way their mode does;
+ * menu, unless a Skill has the name. Goal and Loop then send the rest the way their mode does;
  * any other command runs and leaves the rest in the composer.
  */
 async function sendTypedCommand(controlAction: boolean, delivery?: 'auto' | 'after-turn'): Promise<void> {
@@ -1513,25 +1511,23 @@ async function sendTypedCommand(controlAction: boolean, delivery?: 'auto' | 'aft
   // Another chat opened or the draft changed while the Skills loaded: this command was typed for neither.
   if (known && (selection !== selectionGeneration || input.value !== draft)) return;
   if (!typed || !known || !library || library.skills.some(skill => skill.id === name)) {
-    if (taskPlans.has(draftKey())) { if (!$('createPlan').dataset.busy) void createTaskPlan(deps.state()?.config.ui.planBackend ?? 'chatgpt'); }
-    else void sendComposer(delivery, undefined, undefined, controlAction);
+    void sendComposer(delivery, controlAction);
     return;
   }
   const rest = input.value.slice(typed[0].length).replace(/^\s+/, '');
   input.value = rest;
   input.dispatchEvent(new Event('input', { bubbles: true }));
-  // The menu's Plan is a toggle; a typed /plan only arms, so an armed Plan stays armed.
   if (name === 'image') {
     // The rest is the picture request; a bare /image waits for one.
     if (!rest.trim()) { input.value = '/image '; input.dispatchEvent(new Event('input', { bubbles: true })); return; }
     pictureRequestFor = draftKey();
-    void sendComposer(delivery, undefined, undefined, controlAction);
+    void sendComposer(delivery, controlAction);
     return;
   }
-  if (name !== 'plan' || !taskPlans.has(draftKey())) runComposerCommand(name);
+  runComposerCommand(name);
   if (!MODE_COMMANDS.has(name) || !rest.trim()) return;
-  // Cmd/Ctrl+Shift+Enter's other way reaches the rest too; a typed /plan drafts the plan as Enter does.
-  if (delivery && name !== 'plan') void sendComposer(delivery);
+  // Cmd/Ctrl+Shift+Enter's other way reaches the rest too.
+  if (delivery) void sendComposer(delivery);
   else $<HTMLFormElement>('composer').requestSubmit();
 }
 function openChatSummary(): SessionSummary | null {
@@ -2905,8 +2901,8 @@ function recallPrompt(event: KeyboardEvent): boolean {
   const input = $<HTMLTextAreaElement>('chatInput');
   const current = recall?.generation === selectionGeneration && recall.draft === composerDraftGeneration && input.value === recall.text ? recall : null;
   const back = current?.back ?? 0;
-  // Attached files and a plan are part of the draft; a recalled message would be sent with them.
-  if (imageDrafts.get(draftKey())?.length || taskPlans.has(draftKey()) || (!back && authoredComposerText())) return false;
+  // Attached files are part of the draft; a recalled message would be sent with them.
+  if (imageDrafts.get(draftKey())?.length || (!back && authoredComposerText())) return false;
   // Up recalls with the caret at the start and Down with it at the end. Anywhere else the arrows are
   // the textarea's own, so they move the caret through every row, wrapped or typed, up to that edge.
   if (input.selectionStart !== input.selectionEnd || input.selectionStart !== (up ? 0 : input.value.length)) return false;
@@ -3414,22 +3410,16 @@ function paintDeliveryControls(): void {
   if (!canInject && !canSendDirectly && !queueAtFinish) $<HTMLSelectElement>('sendMode').value = 'auto';
   const pending = pendingComposerInput();
   const held = selectedId !== null && controlledSessionId === selectedId && controlledSelection === selectionGeneration && controlledHeldTurnId !== null;
-  const stop = (working || held || !!pending) && !currentPreparedPlan() && !authoredComposerText().trim() && !(imageDrafts.get(draftKey())?.length);
+  const stop = (working || held || !!pending) && !authoredComposerText().trim() && !(imageDrafts.get(draftKey())?.length);
   // Hover selects delivery for the next message. Clicking the empty-composer
   // Stop still acts immediately; there is no second Stop action in the menu.
   $('sendOptions').hidden = !canInject && !canSendDirectly && !queueAtFinish;
   const send = $<HTMLButtonElement>('chatSend');
-  const planMode = taskPlans.has(draftKey()), preparedPlan = currentPreparedPlan();
-  send.disabled = !!preparedPlan && (preparedPlan.sending || preparedPlan.stages.some(stage => !stage.trim()));
   send.dataset.action = stop ? 'stop' : 'send';
   ui(send, 'aria-label', () => stop ? (controlledStopPending ? t("Stop requested") : t("Stop turn")) : t("Send message"));
   paintedPendingCancel = stop && !working && !held && pending ? { id: pending.id, target: selectedId, selection: selectionGeneration } : null;
   if (stop && !working && !held && pending) ui(send, 'aria-label', () => t("Cancel delivery"));
-  const planAction = selectedId && !chatKnownIdle(selectedId) ? t("Queue plan at Session finish") : t("Start full plan");
-  if (preparedPlan && !stop) send.setAttribute('aria-label', planAction);
-  else if (planMode && !stop) ui(send, 'aria-label', () => t("Generate plan"));
-  send.classList.toggle('is-plan-ready', !!preparedPlan && !stop);
-  ui(send, 'title', () => stop && !working && !held && pending ? t("Cancel delivery") : preparedPlan && !stop ? planAction : planMode && !stop ? t("Click to generate plan") : '');
+  ui(send, 'title', () => stop && !working && !held && pending ? t("Cancel delivery") : '');
   send.classList.toggle('is-stop', stop);
   for (const button of $('sendOptions').querySelectorAll<HTMLElement>('[data-delivery]')) {
     button.setAttribute('aria-checked', String(button.dataset.delivery === (nativeFiles && working && $<HTMLSelectElement>('sendMode').value !== 'tool' ? 'after-turn' : $<HTMLSelectElement>('sendMode').value)));
@@ -3484,183 +3474,6 @@ function openObjectiveEditor(mode: 'goal' | 'loop' | null = null): void {
   $<HTMLDetailsElement>('composerSettings').open = true;
   $<HTMLTextAreaElement>('sessionObjective').focus();
 }
-type TaskPlanDraft = { text: string; requestId: string | null; stages: string[] | null; sending: boolean; progress: TaskProgress | null; error: string | null };
-// Planning belongs to its draft key. Completed stages own their captured objective
-// independently of composer edits; existing sessions hand them to the durable queue.
-const taskPlans = new Map<string, TaskPlanDraft>();
-/**
- * Whether this chat is known to have no turn running (#1428). A plan in a running chat waits for
- * its Session finish; in an idle one that finish never comes, so the plan is shown and Enter
- * starts it, as in a new chat. A chat whose state is not known here keeps waiting for its turn.
- */
-function chatKnownIdle(sessionId: string): boolean {
-  return controlledSessionId === sessionId && controlledSelection === selectionGeneration && controlledTurnId === null;
-}
-function currentPreparedPlan(): (TaskPlanDraft & { stages: string[] }) | null {
-  const plan = taskPlans.get(draftKey());
-  return plan?.stages ? plan as TaskPlanDraft & { stages: string[] } : null;
-}
-/**
- * The person's own Cancel plan, or deleting a ready plan's last stage. A ready plan already took
- * its request out of the composer, so the request goes back there; anything typed since stays.
- */
-function dismissTaskPlan(): void {
-  const plan = taskPlans.get(draftKey());
-  cancelTaskPlan();
-  if (!plan?.stages || plan.sending || !plan.text.trim() || authoredComposerText().trim()) return;
-  const input = $<HTMLTextAreaElement>('chatInput');
-  input.value = plan.text;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  input.focus();
-}
-function cancelTaskPlan(key = draftKey()): void {
-  const plan = taskPlans.get(key);
-  taskPlans.delete(key);
-  if (plan?.requestId) void api.cancelTaskRequest?.(plan.requestId);
-  if (draftKey() === key) paintTaskPlan();
-}
-function paintTaskPlan(): void {
-  const plan = taskPlans.get(draftKey());
-  const preview = $('taskPlanPreview'); preview.replaceChildren();
-  preview.hidden = !plan || (!plan.requestId && !plan.stages && !plan.error);
-  setComposerPlaceholder(() => plan && !plan.text ? t("Describe the task to turn into a plan…") : t("Ask anything…"));
-  if (plan?.stages) paintPreparedPlan();
-  else if (plan?.error) {
-    const failure = plan.error;
-    if (failure === 'request_too_long') {
-      preview.append(el('div', 'muted', () => t("This request is longer than {0} characters, the most a plan can be made from. Shorten it, or turn off Plan to send it as a message.",
-        [MAX_TASK_REQUEST_CHARS.toLocaleString(currentLanguage())])));
-    } else {
-      const error = el('div', 'muted', () => failure === 'invalid_goal_decision_json' ? t("The planner response could not be read.") : localizedGoalError(failure));
-      error.title = plan.error;
-      preview.append(error, el('div', 'muted', () => t("Send again to retry, or cancel the plan.")));
-    }
-  } else if (plan?.requestId) {
-    const progress = plan.progress;
-    const label = () => !progress ? t("Creating plan…") : progress.phase === 'retrying' ? t("Provider busy · retry {0}{1}", [progress.attempt ?? '', progress.retryAt ? t(' at {0}', [new Date(progress.retryAt).toLocaleTimeString(currentLanguage())]) : '']) : progress.phase === 'cancelled' ? t("Plan cancelled") : progress.phase === 'preparing' ? t("Preparing plan…") : progress.phase === 'ready' ? t("Plan ready") : progress.phase === 'failed' ? t("Plan failed") : t("Writing plan…");
-    preview.append(el('span', 'muted', label));
-    if (progress?.text || progress?.error) preview.append(el('pre', 'task-progress-text', progress.error ? () => localizedGoalError(progress.error!) : progress.text));
-  }
-  paintTaskActions(); paintDeliveryControls();
-}
-async function createTaskPlan(backend: 'api' | 'chatgpt'): Promise<void> {
-  const input = $<HTMLTextAreaElement>('chatInput'), text = authoredComposerText().trim();
-  const key = draftKey();
-  cancelTaskPlan(key);
-  const sessionId = selectedId, projectId = selectedId ? sessions.find(row => row.id === selectedId)?.projectId ?? null : selectedProjectId;
-  const requestId = text ? crypto.randomUUID() : null;
-  // A request longer than the planner takes is said so here, in words, before anything is sent;
-  // sending it anyway came back as the validator's English text with a pointless "send again".
-  const tooLong = taskRequestProblem(text) === 'too_long';
-  const plan: TaskPlanDraft = { text, requestId: tooLong ? null : requestId, stages: null, sending: false, progress: null, error: tooLong ? 'request_too_long' : null };
-  taskPlans.set(key, plan); paintTaskPlan();
-  if (!requestId || tooLong) { input.focus(); return; }
-  const current = () => taskPlans.get(key) === plan;
-  const unsubscribe = api.onTaskProgress?.(progress => {
-    if (progress.requestId !== requestId || !current()) return;
-    plan.progress = progress;
-    if (draftKey() === key) paintTaskPlan();
-  });
-  try {
-    const result = await api.draftTaskPlan(text, backend, requestId);
-    if (!current()) return;
-    const draft = draftKey() === key ? authoredComposerText() : inputDrafts.get(key) ?? '';
-    if (draft.trim() !== text) { cancelTaskPlan(key); return; }
-    if (result.ok) {
-      plan.stages = result.data;
-      plan.requestId = null;
-      // The accepted result now owns the captured request. Retire only its
-      // unchanged source draft, before queue admission can yield to new typing.
-      inputDrafts.delete(key);
-      if (draftKey() === key) { replaceComposerDraft(); input.value = ''; skillPicker?.restore(); }
-      if (sessionId && !chatKnownIdle(sessionId)) await queuePreparedPlan(key, plan as TaskPlanDraft & { stages: string[] }, sessionId, projectId);
-    }
-    else plan.error = result.error;
-  } catch (error) {
-    if (current()) plan.error = error instanceof Error ? error.message : String(error);
-  } finally {
-    unsubscribe?.(); plan.requestId = null;
-    if (current() && draftKey() === key) paintTaskPlan();
-  }
-}
-function paintPreparedPlan(): void {
-  const plan = currentPreparedPlan();
-  if (!plan) return;
-  const preview = $('taskPlanPreview'); preview.hidden = plan.sending;
-  // Sending hands presentation to the outbox/queued-stage rows. Keeping the editable
-  // draft visible until the async receipt arrives paints the same plan twice. Retain
-  // its data so a rejected send can restore the editable preview in the existing finally.
-  if (plan.sending) { preview.replaceChildren(); return; }
-  preview.replaceChildren(...plan.stages.map((stage, index) => {
-    const row = el('div', 'plan-stage');
-    const heading = el('div', 'plan-stage-heading');
-    const label = el('span', 'stage-number', String(index + 1)); ui(label, 'aria-label', () => t("Stage {0}", [index + 1]));
-    const text = el('span', 'queue-label', stage); text.title = stage; text.dir = 'auto';
-    const field = document.createElement('textarea'); field.dir = 'auto'; field.value = stage; field.maxLength = 16000; field.hidden = true;
-    ui(field, 'aria-label', () => t("Edit stage {0}", [index + 1]));
-    const error = el('span', 'stage-error', () => t("Enter text or delete this stage.")); error.id = `planStageError-${index}`; error.hidden = !!stage.trim();
-    const validate = () => { error.hidden = !!field.value.trim(); field.setAttribute('aria-invalid', String(!error.hidden)); paintDeliveryControls(); };
-    field.setAttribute('aria-describedby', error.id); field.setAttribute('aria-invalid', String(!error.hidden));
-    field.oninput = () => { plan.stages[index] = field.value; text.textContent = field.value; text.title = field.value; validate(); };
-    const edit = dockAction(() => t("Edit stage {0}", [index + 1]), 'i-pencil', () => {
-      field.hidden = !field.hidden; edit.setAttribute('aria-expanded', String(!field.hidden)); if (!field.hidden) field.focus();
-    });
-    edit.setAttribute('aria-expanded', 'false');
-    const remove = dockAction(() => t("Delete stage {0}", [index + 1]), 'i-trash', () => {
-      if (plan.sending) return;
-      plan.stages.splice(index, 1);
-      if (plan.stages.length) { paintPreparedPlan(); paintDeliveryControls(); } else dismissTaskPlan();
-    });
-    edit.disabled = remove.disabled = field.disabled = plan.sending;
-    ui(heading, 'title', () => selectedId && !chatKnownIdle(selectedId) ? t("Queued at Session finish; edit or delete this checkpoint independently.") : index === 0 ? t("Send includes your complete request and the full plan. Later stages are queued as verification checkpoints.") : t("Included in the first message, then queued as a checkpoint at Session finish or after a completed answer when enabled."));
-    heading.append(label, text, edit, remove); row.append(heading, field, error); return row;
-  }));
-}
-async function sendPreparedPlan(): Promise<void> {
-  const key = draftKey(), plan = currentPreparedPlan();
-  if (!plan || plan.sending) return;
-  if (selectedId) {
-    // Decided when it is sent: the chat may have started or finished a turn since the plan was written.
-    const target = selectedId, selection = selectionGeneration;
-    await refreshSessionControls();
-    if (selectedId !== target || selectionGeneration !== selection || taskPlans.get(key) !== plan || plan.sending) return;
-    if (!chatKnownIdle(target)) {
-      await queuePreparedPlan(key, plan, target, sessions.find(row => row.id === target)?.projectId ?? null);
-      return;
-    }
-  }
-  const tasks = plan.stages.map(stage => stage.trim());
-  if (!tasks.length || tasks.some(task => !task) || JSON.stringify(tasks).length > 12000) { toast(t("Keep every stage nonempty and the plan below 12,000 characters.")); return; }
-  plan.sending = true; paintPreparedPlan();
-  try {
-    const sent = await sendComposer(undefined, tasks, plan.text);
-    if (taskPlans.get(key) === plan && sent) { await refreshInputQueue(); if (taskPlans.get(key) === plan) cancelTaskPlan(key); }
-  } finally {
-    if (taskPlans.get(key) === plan) { plan.sending = false; if (draftKey() === key) paintTaskPlan(); }
-  }
-}
-async function queuePreparedPlan(key: string, plan: TaskPlanDraft & { stages: string[] }, sessionId: string, projectId: string | null): Promise<void> {
-  if (plan.sending) return;
-  const stages = plan.stages.map(stage => stage.trim());
-  if (!stages.length || stages.some(stage => !stage) || JSON.stringify(stages).length > 12000) {
-    toast(t("Keep every stage nonempty and the plan below 12,000 characters.")); return;
-  }
-  plan.sending = true;
-  if (draftKey() === key) paintTaskPlan();
-  try {
-    const result = await run(api.sendInput({ id: crypto.randomUUID(), sessionId, projectId,
-      text: stages[0]!, objective: plan.text, authoredSource: 'objective', stages: stages.slice(1), mode: 'finish', dueAt: Date.now(), model: null, reasoningEffort: null }));
-    if (result) {
-      // The result already retired its source prompt. Admission leaves any newer
-      // composer draft and attachments alone; the durable queue owns the stages.
-      if (taskPlans.get(key) === plan) cancelTaskPlan(key);
-      await refreshInputQueue();
-    }
-  } finally {
-    plan.sending = false;
-    if (taskPlans.get(key) === plan && draftKey() === key) paintTaskPlan();
-  }
-}
 /** The option names stay short; the title says what the chosen timing does. */
 function paintLoopDeliveryTitle(): void {
   const select = $<HTMLSelectElement>('loopDelivery');
@@ -3678,17 +3491,6 @@ function paintTaskActions(): void {
   const saved = objective.dataset.saved === objective.value && !!objective.value.trim();
   save.disabled = objective.disabled || !objective.value.trim() || save.dataset.busy === 'true' || saved;
   ui(save.querySelector('span')!, 'textContent', () => save.dataset.busy === 'true' ? t("Saving…") : saved ? t("Saved") : t("Save task"));
-  for (const id of ['createPlan']) {
-    const button = $<HTMLButtonElement>(id);
-    const plan = taskPlans.get(draftKey()), planMode = !!plan;
-    if (plan?.requestId) { button.dataset.busy = 'true'; button.setAttribute('aria-busy', 'true'); }
-    else { delete button.dataset.busy; button.removeAttribute('aria-busy'); }
-    button.disabled = plan?.sending === true;
-    button.setAttribute('aria-pressed', String(planMode));
-    ui(button.querySelector('span')!, 'textContent', () => t("Plan"));
-    ui(button, 'aria-label', () => planMode ? t("Cancel plan") : t("Create plan"));
-    ui(button, 'title', () => planMode ? t("Return to a normal message; keep your draft") : t("Split your message into editable stages"));
-  }
 }
 function paintLoopDelivery(): void {
   const model = confirmedComposerModel();
@@ -9420,7 +9222,7 @@ async function stopCurrentTurn(): Promise<void> {
   finally { if (selectedId === id && selectionGeneration === generation) { controlledStopPending = false; void refreshSessionControls(); } }
 }
 let composerDiscoveryGeneration = 0;
-async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', plan?: string[], planObjective?: string, controlAction = false): Promise<boolean | void> {
+async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', controlAction = false): Promise<boolean | void> {
   if (!chatgptUiAvailable(deps.state()) && !controlAction) { toast(t(CHATGPT_UNAVAILABLE)); return false; }
   const input = $<HTMLTextAreaElement>('chatInput');
   const key = draftKey();
@@ -9429,7 +9231,7 @@ async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', plan?: 
   pictureRequestFor = null;
   const projectId = selectedId ? sessions.find(row => row.id === selectedId)?.projectId ?? null : selectedProjectId;
   const images = imageDrafts.get(key) ?? [];
-  const text = plan?.[0] ?? (authoredComposerText().trim() || (images.length ? 'Please look at the attached files.' : ''));
+  const text = authoredComposerText().trim() || (images.length ? 'Please look at the attached files.' : '');
   if ($<HTMLButtonElement>('chatSend').disabled) return;
   if (!text) {
     // An empty/repeated form submission is not a Stop gesture. Only activation
@@ -9491,7 +9293,6 @@ async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', plan?: 
   // Edit & resubmit (#365): the composer is editing one of this chat's questions.
   const editing = sessionId && editingQuestion?.sessionId === sessionId ? editingQuestion : null;
   if (editing && images.length) { toast(t('An edit changes only the text. Send files in a new message.')); return false; }
-  if (editing && plan) { toast(t('An edit is sent as one message, not as a plan.')); return false; }
   const edit = editing ? { messageId: editing.messageId } : undefined;
   const chosenMode = edit ? 'auto' : delivery ?? $<HTMLSelectElement>('sendMode').value;
   const mode = chosenMode === 'tool' ? 'auto' : chosenMode === 'after-turn' && controlledSessionId === selectedId && controlledSelection === selectionGeneration && controlledQueueAtFinish ? 'finish' : chosenMode;
@@ -9499,18 +9300,18 @@ async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', plan?: 
   const id = crypto.randomUUID();
   const authoredDraft = authoredComposerText();
   const attachmentPayload = { images: images.filter((file): file is InputImage => 'dataUrl' in file), attachments: images.filter((file): file is InputAttachment => 'id' in file),
-    ...(chosenMode === 'tool' && !plan ? { delivery: 'tool' as const } : {}),
-    ...(mode === 'auto' && !plan && selectedId && controlledSessionId === selectedId && controlledSelection === generation &&
+    ...(chosenMode === 'tool' ? { delivery: 'tool' as const } : {}),
+    ...(mode === 'auto' && selectedId && controlledSessionId === selectedId && controlledSelection === generation &&
       controlledCanInject && images.some(file => 'id' in file) && injectableAttachments(images) ? { attachmentDelivery: 'tool' as const } : {}) };
-  const objective = plan ? planObjective : mode === 'finish' ? undefined : $<HTMLTextAreaElement>('sessionObjective').value.trim() || undefined;
-  const authoredSource = plan ? 'objective' as const : 'text' as const;
+  const objective = mode === 'finish' ? undefined : $<HTMLTextAreaElement>('sessionObjective').value.trim() || undefined;
+  const authoredSource = 'text' as const;
   // Branch in new chat (#482): the first message of a branch, or its retry before ChatGPT has it.
   const reserved = sessionId ? sessions.find(row => row.id === sessionId) : undefined;
   const branch = sessionId === null && newChatBranch
     ? { sessionId: newChatBranch.sessionId, conversationId: newChatBranch.conversationId, messageId: newChatBranch.messageId }
     : reserved?.origin?.branchOf && reserved.origin.fromSessionId && !reserved.conversationId
       ? { sessionId: reserved.origin.fromSessionId, ...reserved.origin.branchOf } : undefined;
-  setStartingInput(id, { id, sessionId, projectId, text, ...attachmentPayload, ...(branch ? { branch } : {}), ...(edit ? { edit } : {}), stages: plan?.slice(1), objective, authoredSource, mode: mode === 'finish' ? 'finish' : mode === 'auto' ? 'auto' : 'after-turn',
+  setStartingInput(id, { id, sessionId, projectId, text, ...attachmentPayload, ...(branch ? { branch } : {}), ...(edit ? { edit } : {}), objective, authoredSource, mode: mode === 'finish' ? 'finish' : mode === 'auto' ? 'auto' : 'after-turn',
     dueAt, ...modelSettings, state: 'queued', owner: null, createdAt: dueAt, conversationId: null });
   replaceComposerDraft();
   input.value = ''; inputDrafts.delete(key);
@@ -9530,7 +9331,7 @@ async function sendComposer(delivery?: 'finish' | 'auto' | 'after-turn', plan?: 
   void refreshInputQueue();
   paintDeliveryControls();
   try {
-    const result = await run(api.sendInput({ id, sessionId, projectId, text, ...attachmentPayload, ...(picture ? { imageRequest: true as const } : {}), ...(branch ? { branch } : {}), ...(edit ? { edit } : {}), stages: plan?.slice(1), objective, authoredSource, automation: mode === 'finish' ? undefined : $<HTMLSelectElement>('chatAutomation').value as InputAutomation, loopAfterTurn: openingLoopDelivery(), mode: mode === 'finish' ? 'finish' : mode === 'auto' ? 'auto' : 'after-turn', dueAt, ...modelSettings }));
+    const result = await run(api.sendInput({ id, sessionId, projectId, text, ...attachmentPayload, ...(picture ? { imageRequest: true as const } : {}), ...(branch ? { branch } : {}), ...(edit ? { edit } : {}), objective, authoredSource, automation: mode === 'finish' ? undefined : $<HTMLSelectElement>('chatAutomation').value as InputAutomation, loopAfterTurn: openingLoopDelivery(), mode: mode === 'finish' ? 'finish' : mode === 'auto' ? 'auto' : 'after-turn', dueAt, ...modelSettings }));
     if (cancelledStarts.has(id)) return;
     if (!result) {
       // A disk failure after outbox commit still owns this input. Keep its exact
@@ -10073,8 +9874,6 @@ export function initChat(next: Deps): void {
     // A new message: not an edit of an earlier question, which would replace the messages after it.
     // A narrow window shows the dock instead of the chat; it closes so the composer is in view.
     onAskChat: request => {
-      // Send submits a prepared plan, not what the composer shows, so the request would sit there unsent.
-      if (currentPreparedPlan()) { toast(t("Start or cancel the prepared plan first, then ask again.")); return; }
       if (editingQuestion) endEditing(true);
       if (window.matchMedia?.('(max-width: 850px)').matches) docks.setOpen(false);
       prefillComposer(request);
@@ -10255,12 +10054,6 @@ export function initChat(next: Deps): void {
     recall = null;
     // The same message recalled again later must change the live region to be read again.
     const recalled = $('recallAnnounce'); if (recalled.textContent) recalled.textContent = '';
-    const hasText = !!authoredComposerText().trim();
-    const plan = taskPlans.get(draftKey());
-    if (plan && !plan.stages && plan.requestId) {
-      cancelTaskPlan();
-      if (hasText) taskPlans.set(draftKey(), { text: '', requestId: null, stages: null, sending: false, progress: null, error: null });
-    }
     paintDeliveryControls(); paintTaskActions();
   });
   $('chatInput').addEventListener('keydown', (event) => {
@@ -10273,12 +10066,12 @@ export function initChat(next: Deps): void {
     if (!menuShown && (recallPrompt(event) || escapeStopsTurn(event))) return;
     // Codex's "Enter key behavior": Enter sends, or only Cmd/Ctrl+Enter does and Enter adds a line.
     const enterSends = deps.state()?.config.ui.enterSends !== false || event.metaKey || event.ctrlKey;
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && enterSends) { event.preventDefault(); if (currentPreparedPlan() || authoredComposerText().trim() || imageDrafts.get(draftKey())?.length) $<HTMLFormElement>('composer').requestSubmit(); }
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && enterSends) { event.preventDefault(); if (authoredComposerText().trim() || imageDrafts.get(draftKey())?.length) $<HTMLFormElement>('composer').requestSubmit(); }
     // Cmd/Ctrl+Shift+Enter sends the other way than the Follow-up default (Codex does the same).
     else if (event.key === 'Enter' && event.shiftKey && (event.metaKey || event.ctrlKey) && !event.isComposing) {
       event.preventDefault();
       if (!authoredComposerText().trim() && !imageDrafts.get(draftKey())?.length) return;
-      if ($('sendOptions').hidden || currentPreparedPlan() || taskPlans.has(draftKey())) { $<HTMLFormElement>('composer').requestSubmit(); return; }
+      if ($('sendOptions').hidden) { $<HTMLFormElement>('composer').requestSubmit(); return; }
       retireDictation();
       const other = $<HTMLSelectElement>('sendMode').value === 'after-turn' ? 'auto' : 'after-turn';
       // A leading app command runs as Enter would run it, not as a Skill directive.
@@ -10396,23 +10189,14 @@ export function initChat(next: Deps): void {
     jump.addEventListener('click', jumpToLatest);
     dock.append(jump); pane.append(dock);
   }
-  $('createPlan').addEventListener('click', () => {
-    // The toolbar toggle only arms planning; Send/Enter generates from the draft.
-    if (taskPlans.has(draftKey())) dismissTaskPlan();
-    else { taskPlans.set(draftKey(), { text: '', requestId: null, stages: null, sending: false, progress: null, error: null }); paintTaskPlan(); $('chatInput').focus(); }
-  });
   $('composer').addEventListener('submit', (event) => {
     event.preventDefault();
     // Explicit user submission ends dictation; no transcript event can rewrite a new draft.
     retireDictation();
     const controlAction = event.submitter === $('chatSend') && $('chatSend').dataset.action === 'stop';
-    if (currentPreparedPlan()) void sendPreparedPlan();
-    else if (!controlAction && /^\s*\/[a-z]/i.test($<HTMLTextAreaElement>('chatInput').value)) void sendTypedCommand(controlAction);
-    // The button showed Stop (or Cancel): that is what it does, also with Plan armed (CodeRabbit).
-    else if (controlAction) void sendComposer(undefined, undefined, undefined, true);
-    else if (taskPlans.has(draftKey())) {
-      if (!$('createPlan').dataset.busy) void createTaskPlan(deps.state()?.config.ui.planBackend ?? 'chatgpt');
-    } else void sendComposer(undefined, undefined, undefined, controlAction);
+    if (!controlAction && /^\s*\/[a-z]/i.test($<HTMLTextAreaElement>('chatInput').value)) void sendTypedCommand(controlAction);
+    // Stop/Cancel still acts on the exact turn or delivery the button showed.
+    else void sendComposer(undefined, controlAction);
   });
 
   $('chatBookmarks').addEventListener('click', () => toggleRowMenu({
@@ -10425,7 +10209,7 @@ export function initChat(next: Deps): void {
     reveal: revealChatLocation,
     row: rowForLocation
   });
-  quoteSelection = initQuoteSelection({ timeline: $('timeline'), input: $<HTMLTextAreaElement>('chatInput'), blocked: () => !!currentPreparedPlan() });
+  quoteSelection = initQuoteSelection({ timeline: $('timeline'), input: $<HTMLTextAreaElement>('chatInput') });
   chatSearch = initChatSearch({
     select: (id, match) => {
       if (id !== selectedId) { pendingNewInput = null; selectSession(id); }
