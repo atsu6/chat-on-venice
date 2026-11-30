@@ -36,6 +36,7 @@ export const waitFor = <T>(check: () => T | Promise<T>, options: { timeout?: num
  */
 
 export let dom: JSDOM | null = null;
+const windowErrors: string[] = [];
 /** Closes the booted window, for a test that boots a second one. */
 export function closeDom(): void {
   dom?.window.close();
@@ -44,6 +45,7 @@ export function closeDom(): void {
 afterEach(() => {
   closeDom();
   vi.resetModules();
+  expect(windowErrors.splice(0), 'No unhandled renderer window exceptions').toEqual([]);
 });
 
 export const TOKEN = 'tok_0123456789abcdef';
@@ -175,6 +177,7 @@ export async function boot(events: SessionEvent[], selectExisting = true, paused
   const html = await fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'index.html'), 'utf8');
   dom = new JSDOM(html, { url: 'https://local.test/', pretendToBeVisual: true });
   const w = dom.window;
+  w.addEventListener('error', event => windowErrors.push(String(event.error?.stack ?? event.message)));
   w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   w.HTMLDialogElement.prototype.close = function () { this.open = false; };
   Object.assign(globalThis, {

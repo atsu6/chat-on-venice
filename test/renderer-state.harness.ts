@@ -5,7 +5,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
-import { afterEach, vi } from 'vitest';
+import { afterEach, expect, vi } from 'vitest';
 import { DEFAULT_GOAL_MODEL, DEFAULT_GOAL_SYSTEM_PROMPT } from '../src/shared/goal.js';
 import { DEFAULT_HANDOFF_PROMPT } from '../src/shared/handoff.js';
 import { BROWSER_READ_TOOLS, BROWSER_WRITE_TOOLS } from '../src/shared/browser-control.js';
@@ -39,15 +39,18 @@ export function closeRowMenus(doc: Document): void {
 }
 
 export let dom: JSDOM | null = null;
+const windowErrors: string[] = [];
 /** Keeps a window a test booted itself, so the shared cleanup closes it. */
 export function setDom(next: JSDOM): JSDOM {
   dom = next;
+  next.window.addEventListener('error', event => windowErrors.push(String(event.error?.stack ?? event.message)));
   return next;
 }
 afterEach(() => {
   dom?.window.close();
   dom = null;
   vi.resetModules();
+  expect(windowErrors.splice(0), 'No unhandled renderer window exceptions').toEqual([]);
 });
 
 /**
@@ -74,7 +77,7 @@ export async function mountChat(
   initialGoal: Record<string, unknown> = {}
 ): Promise<GoalMount> {
   const html = await fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'index.html'), 'utf8');
-  dom = new JSDOM(html, { url: 'https://local.test/', pretendToBeVisual: true });
+  dom = setDom(new JSDOM(html, { url: 'https://local.test/', pretendToBeVisual: true }));
   installDialog(dom.window);
   const w = dom.window;
   w.HTMLElement.prototype.animate = vi.fn() as any;
