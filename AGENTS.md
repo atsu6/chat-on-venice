@@ -7330,6 +7330,10 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
   APIキー管理と既存checkoutの確認付きcleanupは共有Toolsへ残し、旧routeもToolsへ解決する。
   共有保存で旧ui / goal / compaction / multiAgentの値・optionalの未設定を変えない。secretは別IPCを使い、探索・実行を開始しない。
   backendと共通設定・権限・履歴・通知・Core Stopは維持する。範囲・廃止40ケースと継続先は`docs/venice-agent-settings-retirement.md`。
+- 非表示のPersonality / Writing style編集UIとrendererの専用保存・描画・listenerは削除済み。
+  保存値はCore MCPのinstruction生成でも使うので、旧ui値の欠落・undefined・空文字・カスタム文と共有生成器・config / IPCを維持する。
+  共有設定保存で既定文を書き戻したり、値を再trimしない。共通dirty-field / 検索の検査は残存コントロールへ移す。
+  範囲・専用4ケース廃止と継続検査は`docs/venice-chat-style-retirement.md`。Coreの文章生成器まで旧UIと一緒に消さない。
 - 拡張actionの正本はmanifestのdefault_popup。`venice-popup.html`が`i18n.js`→`popup-shell.js`→`venice-popup.js`を読む。
   共有配色・サイズ調整は`popup-shell.js`、接続先識別は既存Venice transportが所有する。旧popup.html / popup.jsを復活させない。
 - 回帰は`venice-electron-provider` / `venice-electron-ipc` / `venice-provider-workspace`、実Electronは`npm run verify:ui -- venice-workspace`。

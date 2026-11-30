@@ -20,7 +20,7 @@ app.whenReady().then(async () => {
       window.addEventListener('error',e=>{if(!${JSON.stringify(BENIGN_RENDERER_ERRORS)}.includes(e.message))window.fixtureErrors.push(e.message)});
       window.addEventListener('unhandledrejection',e=>window.fixtureErrors.push(String(e.reason)));
       ${fixtureConfigSource()}
-      const config=fixtureConfig({ui:{autoConnect:true,theme:'dark',followUp:'queue',enterSends:false,playfulContinue:true,mentionCore:false,mentionPlugins:true,tourDone:true,backgroundChats:false,backgroundPlacement:'group',browserOnly:true,autoRefreshPlugins:false,autoRefreshPluginsAsked:false},sessions:{checkWebChatTitles:true,advisoryTokens:12345,limitTokens:77777},compaction:{auto:false,autoTokens:45678,handoffLength:'short'},goal:{enabled:true},multiAgent:{enabled:true}});
+      const config=fixtureConfig({ui:{chatPersonality:'Synthetic Core personality',chatWritingStyle:'',autoConnect:true,theme:'dark',followUp:'queue',enterSends:false,playfulContinue:true,mentionCore:false,mentionPlugins:true,tourDone:true,backgroundChats:false,backgroundPlacement:'group',browserOnly:true,autoRefreshPlugins:false,autoRefreshPluginsAsked:false},sessions:{checkWebChatTitles:true,advisoryTokens:12345,limitTokens:77777},compaction:{auto:false,autoTokens:45678,handoffLength:'short'},goal:{enabled:true},multiAgent:{enabled:true}});
       const state={chatProvider:'venice',displayName:'Chat On Venice (dev)',config,hasApiKey:false,hasGoalKey:false,resolvedBinary:null,bundledTunnelVersion:null,
         status:{state:'disconnected',detail:'',publicUrl:null,localUrl:null,handshakeAt:null,lastRequestAt:null,lastToolCallAt:null,health:null,surfaces:[]},
         bridge:{running:true,port:8766,paired:true,present:true,lastSeenAt:Date.now(),extensionVersion:'2.1.55'},
@@ -124,8 +124,9 @@ app.whenReady().then(async () => {
     await js(`document.querySelector('[data-tab="agents-tools"]').click()`);
     await until(`document.querySelector('[data-agents-page="tools"]')?.getBoundingClientRect().height>0`);
     assert.equal(await visible('[data-agents-page="goal"]'),false);
-    assert.equal(await visible('#chatPersonalityEdit'),false);
-    assert.equal(await visible('#chatWritingStyleEdit'),false);
+    for(const id of ['chatPersonality','chatWritingStyle']) for(const suffix of ['','Edit','Panel','State','Reset'])
+      assert.equal(await js(`document.getElementById('${id+suffix}')===null`),true,id+suffix);
+    assert.equal(await js(`document.querySelector('[data-chatgpt-instructions]')===null`),true);
     await capture('access-en-dark');
     const checkSharedManagement=async locale=>{
       await js(`document.querySelector('[data-tab="agents-tools"]').click()`);
@@ -176,7 +177,7 @@ app.whenReady().then(async () => {
     await until(`window.fixtureCalls.filter(c=>c.method==='saveSettings').length===1 && document.documentElement.classList.contains('show-message-times')`);
     const saved=await js(`window.fixtureCalls.find(c=>c.method==='saveSettings').args[0].ui`);
     assert.equal(saved.showMessageTimes,true);
-    for (const [key,value] of Object.entries({followUp:'queue',enterSends:false,playfulContinue:true,mentionCore:false,mentionPlugins:true,tourDone:true,backgroundChats:false,backgroundPlacement:'group',browserOnly:true,autoRefreshPlugins:false,autoRefreshPluginsAsked:false})) assert.equal(saved[key],value,key);
+    for (const [key,value] of Object.entries({chatPersonality:'Synthetic Core personality',chatWritingStyle:'',followUp:'queue',enterSends:false,playfulContinue:true,mentionCore:false,mentionPlugins:true,tourDone:true,backgroundChats:false,backgroundPlacement:'group',browserOnly:true,autoRefreshPlugins:false,autoRefreshPluginsAsked:false})) assert.equal(saved[key],value,key);
     await js(`document.getElementById('backToChat').click();window.fixture.setLanguage('ja')`);
     await until('document.getElementById("openVenice").textContent === "Veniceを開く"');
     await resizeWindow(win,800,900);await capture('history-ja-narrow');await checkInstallation('ja-narrow');
@@ -220,7 +221,7 @@ app.whenReady().then(async () => {
       await js(`document.getElementById('incompleteGitCheck').remove()`);
     }
     const errors=await js('window.fixtureErrors');assert.deepEqual(errors,[]);
-    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,incompleteGitSnapshot:true,sharedStoredApiKeys:true,retainedCheckoutReview:true,locales:['en','ja'],widths:[1280,800],errors};
+    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,incompleteGitSnapshot:true,sharedStoredApiKeys:true,retainedCheckoutReview:true,preservedCoreStylePreferences:true,locales:['en','ja'],widths:[1280,800],errors};
     fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(result,null,2));
     for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','connection-en-desktop.png','connection-ja-narrow.png','recording-storage-en-desktop.png','recording-storage-ja-narrow.png','incomplete-git-en.png','incomplete-git-ja.png','stored-keys-en-desktop.png','stored-keys-ja-narrow.png','retained-checkouts-en-desktop.png','retained-checkouts-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
     console.log('PASS: Venice workspace, General preferences, retained history and shared access. '+output);

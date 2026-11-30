@@ -941,6 +941,11 @@ renderer/mainのimport / initだけを外し、共通処理・保存値とIPCは
 ページ遷移でモデル探索やworker resetを開始しない。main / preload / sharedとVenice送信・grant・履歴・通知・Core Stopは変更しない。
 範囲と専用40ケース廃止・新規7ケース、共通assertの継続先は`venice-agent-settings-retirement.md`。
 
+非表示の旧Personality / Writing style編集UIとrendererの専用保存・描画・listenerを削除した。
+保存済み値は共通Core MCPのinstruction生成にも使うので、ui値の欠落 / undefined / 空文字 / カスタム文と既存config / IPC・生成器を残す。
+共有設定保存で旧style値を新たに追加・trim・既定文へ戻さない。Coreから返すinstructionとモデルの全文受領は別の事実。
+共通dirty-field / 検索 / paletteのassertは残存コントロールで継続する。境界と廃止4ケース・新規6ケースは`venice-chat-style-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。

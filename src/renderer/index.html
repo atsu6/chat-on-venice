@@ -1001,7 +1001,7 @@
               <!-- Shared tool access, stored credentials, retained checkouts and connection/history.
                    Retired provider behavior stays in config, not in a hidden editable form. -->
               <div class="view settings-page-content automation-content" data-view="settings" data-agents-current="tools" hidden>
-                <header class="settings-page-head automation-page-head" data-agents-page="tools"><div><h1>Tools &amp; access</h1><p>Which chats may use this computer's tools, what Skills do, and how ChatGPT talks and writes.</p></div></header>
+                <header class="settings-page-head automation-page-head" data-agents-page="tools"><div><h1>Tools &amp; access</h1><p>Which chats may use this computer's tools.</p></div></header>
                 <header data-agents-page="tools" class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Chat access</h2><p>Which chats may use this computer's tools.</p></div></header>
                 <div data-agents-page="tools" class="settings-surface pane">
                   <label class="setting">
@@ -1060,45 +1060,6 @@
                     </div>
                   </div>
                 </section>
-                <!-- #1856: the two parts of each new chat's instructions the person may rewrite; the rest stays fixed. -->
-                <header data-agents-page="tools" data-chatgpt-instructions class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Chat instructions</h2><p>How ChatGPT talks and writes in new chats. Its tools, permissions and workers stay fixed.</p></div></header>
-                <div data-agents-page="tools" data-chatgpt-instructions class="settings-surface pane">
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b>Personality</b>
-                      <em>Its tone and manner with you.</em>
-                    </span>
-                    <button class="btn" id="chatPersonalityEdit" type="button">Edit prompt</button>
-                  </div>
-
-                  <div class="field goal-prompt" id="chatPersonalityPanel" hidden>
-                    <label for="chatPersonality">Personality</label>
-                    <textarea class="is-content-sized" dir="auto" id="chatPersonality" rows="3" spellcheck="false"></textarea>
-                    <p class="hint chat-style-state" id="chatPersonalityState" role="status"></p>
-                    <p class="hint">Saved when you leave the editor and used from the next new chat. Leave it empty to send no personality at all.</p>
-                    <div class="step-actions">
-                      <button class="btn" id="chatPersonalityReset" type="button">Restore default</button>
-                    </div>
-                  </div>
-
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b>Writing style</b>
-                      <em>How it writes answers, technical explanations and pull request descriptions.</em>
-                    </span>
-                    <button class="btn" id="chatWritingStyleEdit" type="button">Edit prompt</button>
-                  </div>
-
-                  <div class="field goal-prompt" id="chatWritingStylePanel" hidden>
-                    <label for="chatWritingStyle">Writing style</label>
-                    <textarea class="is-content-sized" dir="auto" id="chatWritingStyle" rows="3" spellcheck="false"></textarea>
-                    <p class="hint chat-style-state" id="chatWritingStyleState" role="status"></p>
-                    <p class="hint">Saved when you leave the editor and used from the next new chat. Leave it empty to send no writing style at all.</p>
-                    <div class="step-actions">
-                      <button class="btn" id="chatWritingStyleReset" type="button">Restore default</button>
-                    </div>
-                  </div>
-                </div>
                 <header class="settings-page-head automation-page-head" data-agents-page="browser"><div><h1>Connection &amp; history</h1><p>Manage the browser connection and local recording storage.</p></div></header>
                 <div data-agents-page="browser" class="settings-surface pane">
                   <div class="setting"><span class="setting-text"><b>Browser extension</b><em>Disconnect the browser extension from this app.</em></span><button class="btn" id="bridgeUnpair" type="button">Disconnect browser</button></div>

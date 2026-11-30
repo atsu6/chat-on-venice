@@ -9,7 +9,7 @@ export function applyProviderWorkspace(state: AppState): void {
   const selectors = [
     '#composer', '#timelineEmpty', '#newChat', '#compactSession', '#cancelCompaction', '#resumeLastSummary', '#sidebarScheduled', '#sidebarConnection', '#headerSub',
     '[data-tab="setup"]', '[data-panel="setup"]',
-    '#groups [data-group="agents"]', '[data-chatgpt-instructions]', '#inputQueue', '#recoveryStatus', '#taskPlanPreview', '#finishQueue', '#scheduleLine', '#activeGoalRow'
+    '#groups [data-group="agents"]', '#inputQueue', '#recoveryStatus', '#taskPlanPreview', '#finishQueue', '#scheduleLine', '#activeGoalRow'
   ];
   for (const node of document.querySelectorAll<HTMLElement>(selectors.join(','))) {
     node.dataset.chatgptOnly = ''; node.inert = true; node.hidden = true;
@@ -18,8 +18,6 @@ export function applyProviderWorkspace(state: AppState): void {
     const row = document.getElementById(id)?.closest<HTMLElement>('.setting, .field');
     if (row) { row.dataset.chatgptOnly = ''; row.hidden = true; row.inert = true; }
   }
-  const toolsHelp = document.querySelector<HTMLElement>('.settings-page-head[data-agents-page="tools"] p');
-  if (toolsHelp && !toolsHelp.dataset.veniceLabel) { toolsHelp.dataset.veniceLabel = ''; ui(toolsHelp, 'textContent', () => t("Which chats may use this computer's tools.")); }
   const label = document.getElementById('tabsAgentsLabel');
   if (label && !label.dataset.veniceLabel) { label.dataset.veniceLabel = ''; ui(label, 'textContent', () => t('Tools')); }
   const entry = document.getElementById('veniceWorkspaceEntry');

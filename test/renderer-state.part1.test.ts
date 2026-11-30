@@ -121,12 +121,14 @@ it('does not overwrite a focused dirty settings field on an unsolicited state pu
   const updatedThreshold = structuredClone(state) as any;
   updatedThreshold.config.sessions.storageLimitGiB = 10;
   stateListener(updatedThreshold); expect(storageLimit.value).toBe('10');
-  const styleDraft = w.document.getElementById('chatPersonality') as HTMLTextAreaElement;
-  styleDraft.focus();
-  styleDraft.value = 'USER IS STILL EDITING THIS PROMPT';
+  const rulesDraft = w.document.getElementById('commandAllowlistRules') as HTMLTextAreaElement;
+  rulesDraft.focus();
+  rulesDraft.value = 'node --check synthetic.js';
+  rulesDraft.setSelectionRange(5, 12);
   stateListener(structuredClone(state));
-  expect(w.document.activeElement).toBe(styleDraft);
-  expect(styleDraft.value).toBe('USER IS STILL EDITING THIS PROMPT');
+  expect(w.document.activeElement).toBe(rulesDraft);
+  expect(rulesDraft.value).toBe('node --check synthetic.js');
+  expect([rulesDraft.selectionStart, rulesDraft.selectionEnd]).toEqual([5, 12]);
 
   // The health card reports the live surface projection rather than a hand-maintained
   // denominator. Tool consolidation/additions should never leave the UI saying "of 9"
@@ -1504,10 +1506,10 @@ it('adds a few matching actions and settings under the chats while typing in ⌘
   (doc.getElementById('shortcutsDialog') as HTMLDialogElement).close();
   // A setting by its name opens its page and marks it, as Settings' own search does.
   (doc.getElementById('searchChatsButton') as HTMLButtonElement).click();
-  await type('writing style');
+  await type('storage size');
   expect(headings()).toContain('Settings');
   const setting = results.querySelector<HTMLElement>('.is-setting')!;
-  expect(setting.querySelector('b')!.textContent).toBe('Writing style');
+  expect(setting.querySelector('b')!.textContent).toBe('Storage size');
   setting.click();
   await waitFor(() => expect(dialog.open).toBe(false));
   await waitFor(() => expect(doc.querySelector('.is-found')).not.toBeNull());
@@ -1533,7 +1535,7 @@ it('adds a few matching actions and settings under the chats while typing in ⌘
 });
 
 it('offers in ⌘K only actions that can run now, walks every group by keyboard, and focuses a setting once the dialog has closed (CodeRabbit)', async () => {
-  const searchSessions = vi.fn(async (query: string) => ({ ok: true, data: { results: query === 'style' ? [{ id: 'search-style-0001', title: 'Style notes', projectId: null }] : [], indexed: 1, total: 1 } }));
+  const searchSessions = vi.fn(async (query: string) => ({ ok: true, data: { results: query === 'storage' ? [{ id: 'search-storage-0001', title: 'Storage notes', projectId: null }] : [], indexed: 1, total: 1 } }));
   const mounted = await mountChat({}, [], { searchSessions });
   const w = mounted.window, doc = w.document;
   const field = doc.getElementById('chatSearch') as HTMLInputElement;
@@ -1549,7 +1551,7 @@ it('offers in ⌘K only actions that can run now, walks every group by keyboard,
     expect(actions()).not.toContain(name);
   }
   // Arrow keys walk the chats, then the actions, then the settings, and back up to the field.
-  await type('style');
+  await type('storage');
   const rows = [...results.querySelectorAll<HTMLElement>('.search-result')];
   expect(rows.map(row => row.classList.contains('is-setting') ? 'setting' : row.classList.contains('is-action') ? 'action' : 'chat')[0]).toBe('chat');
   expect(rows.some(row => row.classList.contains('is-setting'))).toBe(true);

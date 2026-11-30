@@ -113,9 +113,11 @@ it('finds settings on every settings page by name, description and section, neve
   // A Setup step is found by its name, although only the open step shows.
   expect(searchSettings(entries, 'api key', 'en')[0]!.target.dataset.railStep).toBe('key');
   // Conditional rows hidden on their page are not offered.
-  const conditional = document.getElementById('chatPersonalityPanel')!;
-  expect(conditional.hidden).toBe(true);
-  expect(entries.some(entry => conditional.contains(entry.target))).toBe(false);
+  const conditional = document.getElementById('goalKeyField')!;
+  conditional.hidden = true;
+  try {
+    expect(collectSettings(document).some(entry => conditional.contains(entry.target))).toBe(false);
+  } finally { conditional.hidden = false; }
   expect(searchSettings(entries, 'no-such-setting-123', 'en')).toEqual([]);
   expect(searchSettings(entries, '   ', 'en')).toEqual([]);
   // Titles are the setting's name alone, never its description or the choices of its menu.
@@ -151,7 +153,7 @@ it('keeps shared settings on two pages, each block on exactly one, each page wit
   const targets = entries.map(entry => entry.target);
   expect(new Set(targets).size).toBe(targets.length);
   // Controls of the remaining pages retain their entry points.
-  for (const id of ['goalKey', 'goalKeyRemove', 'goalCustomKey', 'goalCustomKeyRemove', 'worktreeCleanupReview', 'autoSelectSkills', 'strictChatAllowlist', 'chatPersonalityEdit']) {
+  for (const id of ['goalKey', 'goalKeyRemove', 'goalCustomKey', 'goalCustomKeyRemove', 'worktreeCleanupReview', 'autoSelectSkills', 'strictChatAllowlist']) {
     expect(document.getElementById(id), id).not.toBeNull();
   }
 });

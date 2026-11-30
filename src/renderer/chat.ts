@@ -2,7 +2,6 @@ import { applyStoredApiKeys, initStoredApiKeys } from './stored-api-keys.js';
 import { chatgptUiAvailable, CHATGPT_UNAVAILABLE } from '../shared/chat-provider.js';
 import type { VeniceGrantPending } from '../shared/venice-integration.js';
 import { ageOf, countdownClock } from '../shared/age.js';
-import { DEFAULT_CHAT_PERSONALITY, DEFAULT_CHAT_WRITING_STYLE, MAX_CHAT_STYLE_CHARS } from '../shared/chat-style.js';
 import { hasProviderDirective, resolvedCapture, withoutProviderDirectives } from '../shared/content-reference.js';
 import { completedDilText } from '../shared/dil-tables.js';
 import { markdownCodeRanges } from '../shared/markdown-code.js';
@@ -8620,43 +8619,10 @@ function applyChatChecked(input: HTMLInputElement, value: boolean, previous: boo
   input.checked = value;
 }
 
-function wireChatStyles(save: () => Promise<boolean>): void {
-  for (const [id, fallback, restored] of [
-    ['chatPersonality', DEFAULT_CHAT_PERSONALITY, () => t('Personality restored to default')],
-    ['chatWritingStyle', DEFAULT_CHAT_WRITING_STYLE, () => t('Writing style restored to default')]
-  ] as const) {
-    $<HTMLTextAreaElement>(id).maxLength = MAX_CHAT_STYLE_CHARS;
-    $(`${id}Edit`).addEventListener('click', async () => {
-      const panel = $(`${id}Panel`), box = $<HTMLTextAreaElement>(id);
-      if (!panel.hidden) {
-        // Closing with text not yet stored: it closes only once that text is saved. A refused save
-        // keeps the editor open with what was typed, instead of hiding it behind the stored value.
-        const draft = box.value, typed = draft.trim();
-        const wanted = typed === fallback.trim() ? undefined : typed;
-        // A failed save reloads the settings; a text stored before a later step of that save failed
-        // counts as saved, so only a text that really isn't stored keeps the editor open.
-        if (wanted !== deps.state()?.config.ui[id] && !(await save()) && wanted !== deps.state()?.config.ui[id]) {
-          box.value = draft;
-          box.focus();
-          return;
-        }
-      }
-      panel.hidden = !panel.hidden;
-      ui($(`${id}Edit`), 'textContent', () => panel.hidden ? t('Edit prompt') : t('Close prompt'));
-      if (!panel.hidden) box.focus();
-    });
-    $(`${id}Reset`).addEventListener('click', async () => {
-      $<HTMLTextAreaElement>(id).value = fallback;
-      // Said only when the save went through; a refused one keeps the person's text stored.
-      if (await save()) toast(restored());
-    });
-  }
-}
-
 // Only remaining shared controls save settings; credentials use their separate secret IPC.
 const CHAT_INPUTS = [
   'browserBridgePort', 'localAppUsage', 'autoSelectSkills', 'allowUnattributedCalls',
-  'strictChatAllowlist', 'recordingStorageLimit', 'chatPersonality', 'chatWritingStyle'
+  'strictChatAllowlist', 'recordingStorageLimit'
 ];
 
 /** Writes app state into this panel's controls. Called from the renderer's apply(). */
@@ -10648,7 +10614,6 @@ export function initChat(next: Deps): void {
     $(id).addEventListener('change', () => void deps.save());
   }
 
-  wireChatStyles(() => deps.save());
   initStoredApiKeys();
 
   $('bridgeUnpair').addEventListener('click', async () => {

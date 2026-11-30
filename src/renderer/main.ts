@@ -1,6 +1,5 @@
 import { applyProviderWorkspace } from './provider-workspace.js';
 import { chatgptUiAvailable } from '../shared/chat-provider.js';
-import { DEFAULT_CHAT_PERSONALITY, DEFAULT_CHAT_WRITING_STYLE } from '../shared/chat-style.js';
 import { sendCheckUrl } from '../shared/send-check.js';
 import { applyPhonePush, initPhonePushSettings, readPhonePush } from './phone-push-settings.js';
 import { initBrowserSetup } from './setup-browser.js';
@@ -894,8 +893,6 @@ function save(over: { readOnly?: boolean; theme?: ThemeChoice; appearance?: Appe
       developerMode: $<HTMLInputElement>('developerMode').checked,
       playfulStatus: $<HTMLInputElement>('playfulStatus').checked,
       announceTurns: $<HTMLInputElement>('announceTurns').checked,
-      chatPersonality: chatStyleDraft('chatPersonality', DEFAULT_CHAT_PERSONALITY),
-      chatWritingStyle: chatStyleDraft('chatWritingStyle', DEFAULT_CHAT_WRITING_STYLE),
       sendCheckUrl: sendCheckDraft(previous),
       followOutput: $<HTMLInputElement>('followOutput').checked,
       showMessageTimes: $<HTMLInputElement>('showMessageTimes').checked,
@@ -1177,11 +1174,6 @@ function connectorSuffixValid(): string | null {
   input.setAttribute('aria-invalid', String(!valid));
   $('connectorSuffixError').hidden = valid;
   return valid ? value : null;
-}
-/** #1856: the built-in text is saved as absent, so a later release's wording reaches it; empty leaves the part out. */
-function chatStyleDraft(id: 'chatPersonality' | 'chatWritingStyle', fallback: string): string | undefined {
-  const value = $<HTMLTextAreaElement>(id).value.trim();
-  return value === fallback.trim() ? undefined : value;
 }
 /** #1794: the send check's address as typed, '' when empty (off), or null when not on this computer. */
 function sendCheckValid(): string | null {
@@ -1866,13 +1858,6 @@ function apply(next: AppState): void {
   applyChecked($<HTMLInputElement>('developerMode'), config.ui.developerMode === true, previousState?.config.ui.developerMode);
   applyChecked($<HTMLInputElement>('playfulStatus'), config.ui.playfulStatus === true, previousState?.config.ui.playfulStatus);
   applyChecked($<HTMLInputElement>('announceTurns'), config.ui.announceTurns === true, previousState?.config.ui.announceTurns);
-  applyValue($<HTMLTextAreaElement>('chatPersonality'), config.ui.chatPersonality ?? DEFAULT_CHAT_PERSONALITY, previousState ? previousState.config.ui.chatPersonality ?? DEFAULT_CHAT_PERSONALITY : undefined);
-  applyValue($<HTMLTextAreaElement>('chatWritingStyle'), config.ui.chatWritingStyle ?? DEFAULT_CHAT_WRITING_STYLE, previousState ? previousState.config.ui.chatWritingStyle ?? DEFAULT_CHAT_WRITING_STYLE : undefined);
-  // What new chats get, as saved: the built-in text, the person's own, or nothing (Haz on #1859).
-  for (const [id, saved] of [['chatPersonality', config.ui.chatPersonality], ['chatWritingStyle', config.ui.chatWritingStyle]] as const) {
-    ui($(`${id}State`), 'textContent', () => saved === undefined ? t('New chats use the built-in text.')
-      : saved === '' ? t('Saved. New chats leave this part out.') : t('Saved. New chats use your text.'));
-  }
   // An address that is not on this computer is never saved, so it stays in the field with its
   // error until the person fixes it; the error always matches what the field holds.
   const sendCheckField = $<HTMLInputElement>('sendCheckUrl');
