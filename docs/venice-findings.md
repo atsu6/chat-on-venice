@@ -4561,3 +4561,45 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - 次は会話スタイル設定のDOM・保存・専用presenterを分離する。共通資格情報・権限・ローカルProject・承認・ツール・履歴・通知・Core Stopと保存済み値は維持する。
   非表示composerの整理は別のまとまりにし、Desktop AX / visionより先に行う。
+
+
+## 2026-11-30 — 会話スタイル編集UIと共有Core instructionの分離
+
+### 分かったこと
+
+- 実装`8ada6cbb`、比較元`ef7cfc85`。Personality / Writing styleは旧rendererで非表示だったが、保存値は共通Core MCPのinstruction生成にも使われていた。
+  `src/main/mcp/tools.ts`→serverInstructions→codingInstructionsが所有する経路なので、UIを整理しても生成器・既定文・config / IPCを消さない。
+  Coreの初期化でinstructionを返すことと、クライアントによるモデルへの全文送付は別の事実として維持する。
+- 旧DOM10 ID・textarea2個・編集listener・chatStyleDraft / wireChatStylesと、専用paint / CSSを削除した。
+  共有保存では旧uiのキー欠落・明示undefined・空文字・カスタム文を保持する。フォームからの既定文書戻し・再trimを止めた。
+  Toolsの説明は既存の共有文言を使い、provider別の重複上書き処理も削除した。新たなVeniceモデル設定は設けていない。
+- src/main / src/preload / src/shared・拡張・依存・CIの差分は0。共通のローカルProject・資格情報・権限・承認・ツール・履歴・通知・Core Stopと保存形式は維持する。
+  renderer mainは89→88関数、専用1削除・save / apply変更・86本文不変。chatは353→352、専用1削除・initChat変更・351本文不変。
+  静的controlは106→104で削除2件のみ、残存開始タグ変更と追加controlは0。
+- 専用14キーを全13カタログから除き、追加キー・残存訳の変更は0。共通Core prompt内部のPersonality / Writing style見出しは翻訳カタログではなく、そのまま残す。
+  汎用Edit prompt / Close prompt / Restore defaultは据え置く。key全件とカタログ収支はretired-string-keys / catalog-auditへ保存した。
+- 旧編集UIだけの4ケースを廃止し、新規6ケースを追加した。全廃止名は`venice-chat-style-retirement.md`。
+  共有dirty textarea検査はcommandAllowlistRulesへ移し、value・focusのassertにselection rangeも加えた。コマンドは実行しない。
+  hidden項目の設定検索、⌘Kのchat / setting順序・矢印往復・modal終了後のfocus・action可否も共有項目で継続した。
+  Core instruction・config・IPCの既存検査は変更していない。assert / timeout緩和・新規skipはない。
+- 新規6件のfail-firstは4 failed / 2 passedで、旧DOMと共有保存時の欠落key生成・カスタム文trimを検出した。
+  初回関連6ファイルは183 passed / 2 failed。旧style検索語を使ったrenderer-state.part1の⌘K混在2件が失敗していた。
+  同じlogで切り分け、判定を保って記録容量へ対象を移した。再実行4ファイル168件は成功した。
+- 標準verifyは全体1回で**10,787 passed / 0 failed / 222 skipped、536 passed / 0 failed / 20 skippedファイル**（556ファイル）。
+  通常群10,781 / 198とnative直列群6 / 24の合計。親10,785 − 4 ＋ 6 = 10,787。
+  全555→556ファイルを照合し、説明不能な増減0・ファイル削除0・skip不変を確認した。CJS通常入口は別集計142 passed / 0 failed / 0 skipped。
+  typecheck / buildとprivacy / notices / native source metadata / ripgrepも成功した。
+- 隔離userData・合成backendの実Electronで、venice-workspace / accessibility / settings-searchの3検査が成功した。
+  en / ja・1280px / 800pxで旧UI不在と共有キー・checkout管理を目視し、実rendererの共有保存で合成Core personalityと空writing styleが維持された。
+  PNG23枚と結果JSON2件は存在・非0サイズ。`outputs/venice-chat-style-checks/`へ画像・log・件数と保持監査を保存した。
+  通常版・個人Chromeは未操作。アプリの手動再起動・実Venice送信・push / PR操作は0。
+
+### 不明なこと
+
+- 常用開発版を使った受け入れ、パッケージ生成とWindows / Linux実機は未実施。今回の共有設定保存は合成backendで、実キー・実checkoutは操作していない。
+- 既存Health画像整列の課題は前段の記録どおり未解消で、今回は再検証していない。非表示composerの専用所有者は残る。
+
+### 次に確認したいこと
+
+- 非表示composerの旧送信・Goal / plan操作を、共有の履歴・ツール・プロセス表示から分離する。
+  Core instruction生成器、ローカルProject・資格情報・権限・承認・履歴・通知・Core Stopと保存済み値・互換receiptを維持する。

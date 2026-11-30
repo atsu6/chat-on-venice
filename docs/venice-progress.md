@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-30
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧Goal / Models / Workers設定ページを物理削除し、APIキー管理と既存checkoutの確認は共通「ツールとアクセス」へ残した。保存済み設定・資格情報・権限・履歴は維持。次はToolsに残るChatGPT専用の会話スタイル設定を整理する。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧Goal / Models / Workersに続き、非表示の会話スタイル編集UIも削除した。APIキー・権限・checkout管理と、共通Coreのinstruction用保存値・生成器は維持。次は非表示composerの専用所有者を共通の履歴・ツール・Core Stopから分離する。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -196,8 +196,8 @@ Core exec / stdin / poll / プロセスStopは変更せず、合成実プロセ�
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-文字作業の通し基準と通信失敗時の停止は確認済み。旧接続案内・Browser設定に続き、Goal / Models / Workers設定ページも共有管理から分離した。
-次はToolsに残るChatGPT専用のPersonality / Writing style設定を整理する。共通Project・資格情報・権限・承認・ツール・履歴・通知・Core Stopと既存記録は維持する。
+文字作業の通し基準と通信失敗時の停止は確認済み。旧接続案内・Browser / Goal / Models / Workers設定に続き、非表示の会話スタイル編集UIも共有Coreデータから分離した。
+次は非表示composerの専用所有者を、共通の履歴・ツール・プロセス表示から分離する。共通Project・資格情報・権限・承認・通知・Core Stopと既存記録は維持する。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |
@@ -482,3 +482,18 @@ CJS142件・typecheck / buildと実Electron7検査が成功。ja/en・1280px / 8
 
 専用翻訳base120キーと未参照3系列の派生plural formを13カタログから除き、残る既存訳の変更は0。新規2キーはja/enへ登録した。
 通常版・個人Chromeは未操作、実Venice送信・push / PRなし。範囲・全廃止名と継続検査は`venice-agent-settings-retirement.md`、証拠は`outputs/venice-agent-settings-checks/`。
+
+
+### ChatGPT整理 — 非表示の会話スタイル編集UIとCore instructionデータを分離
+
+実装`8ada6cbb`。Personality / Writing styleのDOM10 ID・textarea2個、編集listener・専用保存 / 描画・CSSを削除した。
+保存値は共通Core MCPのinstruction生成でも使うため、sharedの既定文・生成器・config / IPCと検査は維持する。
+共有設定保存ではキーの欠落・明示undefined・空文字・カスタム文を変えず、旧フォームから既定文を書き戻さない。
+
+標準verifyは全体1回で**10,787 passed / 0 failed / 222 skipped、536 passed / 0 failed / 20 skippedファイル**（556ファイル）。
+親10,785 − 専用4廃止 ＋ 新規6 = 10,787。全ファイル照合で説明不能な増減0・skip不変。
+共有dirty-fieldと⌘K・検索のassertは現行コントロールへ移し、初回の旧検索語2失敗も修復した。
+CJS142件、typecheck / build、実Electronの現行Venice・accessibility・設定検索が成功。en / ja・1280px / 800pxの共有管理とCore用保存値の保持を確認した。
+
+専用14キーを13カタログから削除し、残存訳変更と新規キーは0。src/main / preload / shared・拡張・依存・CIは変更していない。
+通常版・個人Chromeは未操作、実Venice送信・push / PRなし。範囲・全廃止名・継続検査は`venice-chat-style-retirement.md`。

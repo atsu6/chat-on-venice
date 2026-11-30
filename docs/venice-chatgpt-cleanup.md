@@ -313,9 +313,17 @@ profile / APIキー・権限とMCP設定、ローカルProject・承認・ツー
 Health整列のnative checkは比較元でも同値で失敗する既存課題として残した。全UI成功とは扱わない。
 範囲・全廃止名・混在assertの継続先と再実行は`venice-agent-settings-retirement.md`。
 
+## 第十六段階: 非表示の会話スタイル編集UIとCoreデータを分離する
+
+実装`8ada6cbb`。Personality / Writing styleのDOM・専用保存 / 描画・listenerとCSSを削除した。
+値は共通Core MCP instructionでも使うため、保存値の欠落・undefined・空文字・カスタム文とshared生成器・config / IPCは維持する。
+専用14キーを13カタログから削除した。共有dirty-field / 検索・⌘Kは現存コントロールで継続する。
+専用4ケース廃止・新規6ケース。標準verifyは10,787 passed / 0 failed / 222 skipped、CJS142件・typecheck / buildと実Electron3検査も成功した。
+範囲・全廃止名・継続検査と再実行は`venice-chat-style-retirement.md`。
+
 ## 次のまとまり
 
-Toolsに残る非表示の旧ChatGPT会話スタイル（Personality / Writing style）設定を、共通管理から分離する。
-非表示composerの所有者整理はその後の別のまとまりにする。参照中の翻訳や保存済み設定だけを先に削除しない。
+非表示composerの旧ChatGPT専用の送信・Goal / plan操作の所有者を、共通の履歴・ツール・プロセス表示から分離する。
+共有Core instruction生成器と保存済み値を、旧送信側と一緒に消さない。参照中の翻訳だけを先に削除しない。
 ローカルProject・資格情報・権限・承認・ツール・履歴・通知・Core Stopと互換receiptを維持する。
 Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。
