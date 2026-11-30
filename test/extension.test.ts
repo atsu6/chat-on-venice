@@ -20,64 +20,6 @@ beforeAll(async () => {
   backgroundSource = backgroundSource.replace(/\r\n/g, '\n');
 });
 
-it.each([
-  { state: 'active', replies: true, reason: null },
-  { state: 'background', replies: true, reason: null },
-  { state: 'replaced', replies: true, reason: 'document-changed' },
-  { state: 'navigated', replies: true, reason: 'document-changed' },
-  { state: 'terminal', replies: true, reason: 'document-changed' },
-  { state: 'duplicate after reply', replies: true, reason: 'document-changed' },
-  { state: 'duplicate', replies: false, reason: 'multiple-matching-tabs' },
-  { state: 'discarded', replies: false, reason: 'tab-unavailable' },
-  { state: 'private only', replies: false, reason: 'no-matching-tab' }
-])('checks only a uniquely matching live Web title document ($state)', async ({ state, replies, reason }) => {
-  const source = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
-  const code = source.slice(source.indexOf('async function checkWebChatTitle('), source.indexOf('async function maintainOnce()'));
-  const conversationId = '11111111-1111-4111-8111-111111111111';
-  const id = '22222222-2222-4222-8222-222222222222';
-  const target = { id: 7, status: 'complete', url: 'https://chatgpt.com/c/' + conversationId,
-    active: state === 'active', incognito: state === 'private only', discarded: state === 'discarded' };
-  const other = { ...target, id: 8, url: 'https://chatgpt.com/c/another-chat', active: !target.active, incognito: false };
-  const duplicate = { ...target, id: 9 };
-  const initial = [other, target, ...(state === 'duplicate' ? [duplicate] : [])];
-  const terminalDocuments: Record<string, string> = {};
-  let reads = 0;
-  const query = vi.fn(async ({ active }: { active?: boolean }) => {
-    const afterReply = reads++ > 0;
-    let tabs: Array<typeof target & { pendingUrl?: string }> = initial;
-    if (afterReply) {
-      if (state === 'terminal') terminalDocuments['7'] = 'doc-one';
-      if (state === 'replaced') tabs = [other, duplicate];
-      if (state === 'navigated') tabs = [other, { ...target, pendingUrl: other.url }];
-      if (state === 'duplicate after reply') tabs = [other, target, duplicate];
-    }
-    return active ? tabs.filter(tab => tab.active) : tabs;
-  });
-  const call = vi.fn(async () => ({ ok: true }));
-  const tabReply = vi.fn(async () => ({ title: 'Current Web title' }));
-  const ownerStart = source.indexOf('function ownsDocument(');
-  const ownership = source.slice(ownerStart, source.indexOf('async function markTerminal(', ownerStart));
-  const check = vm.runInNewContext(ownership + code + '\ncheckWebChatTitle', {
-    chrome: { tabs: { query } }, CHATGPT_TAB_URLS: ['https://chatgpt.com/*'],
-    connectionEpoch: 1, token: 'fixture', disconnected: false,
-    cleanConversationId: (value: string) => value, conversationFromUrl: (url: string) => url.split('/').at(-1),
-    tabDocuments: { '7': 'doc-one' }, tabEpochs: { '7': 1 },
-    terminalDocuments, retiredDocuments: {}, tabReply, call
-  });
-  await check({ id, conversationId });
-  if (replies) {
-    expect(tabReply).toHaveBeenCalledExactlyOnceWith(7, { type: 'clf-check-web-chat-title', conversationId }, { documentId: 'doc-one' }, 3000);
-  } else {
-    expect(tabReply).not.toHaveBeenCalled();
-  }
-  expect(call).toHaveBeenCalledExactlyOnceWith('/browser/web-chat-title', {
-    method: 'POST', body: JSON.stringify({
-      id, conversationId, title: reason ? null : 'Current Web title',
-      ...(reason ? { reason } : {})
-    })
-  });
-});
-
 describe('extension release metadata', () => {
   it('keeps the app package, bundled extension and bridge protocol on the same release', async () => {
     const pkg = JSON.parse(await fs.readFile(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
@@ -563,290 +505,10 @@ function loadWorker(options: {
   };
 }
 
-describe('popup-only ChatGPT session transfer', () => {
-  const id = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-  const sessionCookie = { name: '__Secure-next-auth.session-token', value: 'synthetic-test-session',
-    domain: '.chatgpt.com', path: '/', secure: true, httpOnly: true, hostOnly: false, sameSite: 'lax', storeId: 'normal' };
-  function fixture(permission = true, action?: Record<string, (...args: any[]) => Promise<unknown>>) {
-    const requests: any[] = [];
-    const cookies = {
-      getAllCookieStores: vi.fn(async () => [{ id: 'normal', tabIds: [41] }, { id: 'incognito', tabIds: [42] }]),
-      getAll: vi.fn(async () => [sessionCookie, { ...sessionCookie, name: 'unrelated-cookie', value: 'not-for-transfer' }])
-    };
-    const permissions = { contains: vi.fn(async () => permission) };
-    const fetch = vi.fn(async (input: string, init?: Record<string, unknown>) => {
-      if (input.endsWith('/hello')) return response(200, { app: 'chat-on-steroids', paired: true });
-      if (input.endsWith('/cos-browser/sign-in')) {
-        if (init?.method === 'POST') { requests.push(JSON.parse(String(init.body))); return response(200, { ok: true, imported: true }); }
-        return response(200, { offer: { id, browser: 'brave' } });
-      }
-      return response(404, {});
-    });
-    const tab = { id: 41, url: 'https://chatgpt.com/', active: true };
-    const tabsGet = vi.fn(async (_tabId: number): Promise<Record<string, unknown>> => tab);
-    const worker = loadWorker({ local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
-      session: new FakeStorageArea(), cookies, permissions, fetch, action,
-      tabsQuery: async () => [tab], tabsGet });
-    return { worker, cookies, permissions, requests, tab, tabsGet };
-  }
-  it('opens the popup only once ChatGPT confirms the watched login, sending a logout back to the login form once', async () => {
-    const action = { openPopup: vi.fn(async () => undefined), setBadgeText: vi.fn(async () => undefined),
-      setBadgeBackgroundColor: vi.fn(async () => undefined) };
-    const cookies = { getAllCookieStores: vi.fn(async () => []), getAll: vi.fn(async () => []) };
-    let offer: unknown = { id, browser: 'edge' };
-    const fetch = vi.fn(async (input: string) => input.endsWith('/hello') ? response(200, { app: 'chat-on-steroids', paired: true })
-      : input.endsWith('/cos-browser/sign-in') ? response(200, { offer }) : response(404, {}));
-    const worker = loadWorker({ local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
-      cookies, action, fetch });
-    // ChatGPT's own answer about this tab's session, asked inside the tab.
-    let signedIn = false;
-    worker.scriptingExecuteScript.mockImplementation(async () => [{ frameId: 0, result: signedIn }]);
-    const tab = (url: string) => ({ id: 41, windowId: 7, url });
-    const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
-    const visit = (url: string) => worker.updateTab(41, { url, status: 'loading' }, tab(url));
-    const land = () => worker.updateTab(41, { status: 'complete' }, tab('https://chatgpt.com/'));
-    const toLogin = () => worker.tabsUpdate.mock.calls.filter(call => call[0] === 41 && call[1]?.url === 'https://chatgpt.com/auth/login');
-
-    // A plain visit to ChatGPT is not a login.
-    land();
-    await settle();
-    expect(action.openPopup).not.toHaveBeenCalled();
-    expect(worker.scriptingExecuteScript).not.toHaveBeenCalled();
-
-    // auth/login -> auth/logout -> ChatGPT signed out: no popup; back to the login form, once.
-    visit('https://chatgpt.com/auth/login');
-    visit('https://chatgpt.com/auth/logout');
-    visit('https://chatgpt.com/');
-    land();
-    await settle();
-    expect(action.openPopup).not.toHaveBeenCalled();
-    expect(toLogin()).toHaveLength(1);
-    visit('https://chatgpt.com/auth/login');
-    land();
-    await settle();
-    expect(action.openPopup).not.toHaveBeenCalled();
-    expect(toLogin()).toHaveLength(1);
-
-    // The person signs in: ChatGPT confirms the session, and only then the popup opens.
-    signedIn = true;
-    for (const url of ['https://auth.openai.com/log-in', 'https://accounts.google.com/o/oauth2/v2/auth']) visit(url);
-    land();
-    await settle();
-    expect(action.openPopup).toHaveBeenCalledExactlyOnceWith({ windowId: 7 });
-    // Opening the popup reads no cookie; only its button transfers.
-    expect(cookies.getAll).not.toHaveBeenCalled();
-
-    // Without an offer, a finished login opens nothing and is not checked.
-    offer = null;
-    worker.scriptingExecuteScript.mockClear();
-    visit('https://auth.openai.com/log-in');
-    land();
-    await settle();
-    expect(action.openPopup).toHaveBeenCalledTimes(1);
-    expect(worker.scriptingExecuteScript).not.toHaveBeenCalled();
-  });
-
-  it('offers the transfer button only while ChatGPT confirms a signed-in account in the active tab', async () => {
-    const { worker, tab } = fixture();
-    // Unknown (the check could not run): no button.
-    expect((await worker.sendPopup({ type: 'status' })).signInOffer).toBeNull();
-    worker.scriptingExecuteScript.mockImplementation(async () => [{ frameId: 0, result: false }]);
-    expect((await worker.sendPopup({ type: 'status' })).signInOffer).toBeNull();
-    // The login form is not a finished login, whatever the session says.
-    worker.scriptingExecuteScript.mockImplementation(async () => [{ frameId: 0, result: true }]);
-    tab.url = 'https://chatgpt.com/auth/login';
-    expect((await worker.sendPopup({ type: 'status' })).signInOffer).toBeNull();
-    tab.url = 'https://chatgpt.com/';
-    expect((await worker.sendPopup({ type: 'status' })).signInOffer).toEqual({ id, browser: 'brave' });
-  });
-
-  it('offers and transfers the watched login even when another window has focus', async () => {
-    // The CoS browser opens its login in a window of its own; the last focused window's active
-    // tab can be any other page, and the popup must still show and use the finished login.
-    const { worker, requests, cookies, tabsGet } = fixture(true, { openPopup: vi.fn(async () => undefined) });
-    const login = { id: 41, windowId: 7, url: 'https://chatgpt.com/' };
-    const elsewhere = { id: 50, windowId: 3, url: 'https://example.com/', active: true };
-    worker.tabsQuery.mockImplementation(async (query: Record<string, unknown>) => query?.active ? [elsewhere] : []);
-    tabsGet.mockImplementation(async (tabId: number) => tabId === 41 ? login : elsewhere);
-    worker.scriptingExecuteScript.mockImplementation(async () => [{ frameId: 0, result: true }]);
-    // Nothing watched yet: the focused page is not ChatGPT, so no button.
-    expect((await worker.sendPopup({ type: 'status' })).signInOffer).toBeNull();
-    worker.updateTab(41, { url: 'https://auth.openai.com/log-in', status: 'loading' }, { ...login, url: 'https://auth.openai.com/log-in' });
-    worker.updateTab(41, { url: 'https://chatgpt.com/', status: 'complete' }, login);
-    for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 0));
-    expect((await worker.sendPopup({ type: 'status' })).signInOffer).toEqual({ id, browser: 'brave' });
-    expect(await worker.sendPopup({ type: 'cos_sign_in_transfer', id })).toEqual({ ok: true, imported: true });
-    expect(cookies.getAll).toHaveBeenCalledWith({ url: 'https://chatgpt.com/', storeId: 'normal' });
-    expect(requests).toHaveLength(1);
-  });
-
-  // Without access to chatgpt.com no content script runs: the extension pairs and takes work, but
-  // nothing on the page ever answers. Firefox shows this after a revoked permission, Chrome with
-  // site access "On click"; measured on the VM 2026-10-14, a new chat then sat unclaimed.
-  it.each([[true, true], [false, false], [undefined, undefined]] as const)('reports whether it may access ChatGPT (%s)', async (granted, reported) => {
-    const bodies: Array<Record<string, unknown>> = [];
-    const fetch = vi.fn(async (input: string, init?: Record<string, unknown>) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/status') { if (init?.body) bodies.push(JSON.parse(String(init.body))); return response(200, { ok: true, repairs: [] }); }
-      return response(404, {});
-    });
-    const contains = vi.fn(async (_query: { origins?: string[] }) => granted as boolean);
-    const worker = loadWorker({ local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(), fetch,
-      ...(granted === undefined ? {} : { permissions: { contains } }) });
-    await worker.fireAlarm();
-    expect(bodies.length).toBeGreaterThan(0);
-    expect(bodies.at(-1)!.chatgptAccess).toBe(reported);
-    if (granted !== undefined) expect(contains).toHaveBeenCalledWith({ origins: ['https://chatgpt.com/*'] });
-  });
-
-  it('reports the browser presence with ChatGPT’s answer, asking once per page load', async () => {
-    const presence: unknown[] = [];
-    const fetch = vi.fn(async (input: string, init?: Record<string, unknown>) => {
-      if (input.endsWith('/hello')) return response(200, { app: 'chat-on-steroids', paired: true });
-      if (input.endsWith('/browser/presence')) { presence.push(JSON.parse(String(init?.body))); return response(200, { ok: true }); }
-      if (input.endsWith('/cos-browser/sign-in')) return response(200, { offer: { id, browser: 'chrome' } });
-      return response(404, {});
-    });
-    const page = { id: 41, windowId: 7, url: 'https://chatgpt.com/', status: 'complete' };
-    const worker = loadWorker({ local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
-      fetch, action: { openPopup: vi.fn(async () => undefined) }, tabsQuery: async () => [page], tabsGet: async () => page });
-    worker.scriptingExecuteScript.mockImplementation(async () => [{ frameId: 0, result: true }]);
-    const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
-    await settle();
-    presence.length = 0;
-    worker.scriptingExecuteScript.mockClear();
-    // A login lands: the watcher and the presence report both want ChatGPT's answer.
-    worker.updateTab(41, { url: 'https://auth.openai.com/log-in', status: 'loading' }, { ...page, url: 'https://auth.openai.com/log-in', status: 'loading' });
-    worker.updateTab(41, { url: 'https://chatgpt.com/', status: 'loading' }, { ...page, status: 'loading' });
-    worker.updateTab(41, { status: 'complete' }, page);
-    await settle();
-    expect(presence.at(-1)).toEqual({ chatGptSignedIn: true });
-    expect(worker.scriptingExecuteScript).toHaveBeenCalledTimes(1);
-    // The popup is a person looking: it asks again.
-    expect((await worker.sendPopup({ type: 'status' })).signInOffer).toEqual({ id, browser: 'chrome' });
-    expect(worker.scriptingExecuteScript).toHaveBeenCalledTimes(2);
-    // A new page is a new answer: a sign-out reaches the report.
-    worker.scriptingExecuteScript.mockImplementation(async () => [{ frameId: 0, result: false }]);
-    worker.updateTab(41, { url: 'https://chatgpt.com/', status: 'loading' }, { ...page, status: 'loading' });
-    worker.updateTab(41, { status: 'complete' }, page);
-    await settle();
-    expect(presence.at(-1)).toEqual({ chatGptSignedIn: false });
-  });
-
-  it('closes only the watched login tab once its session is transferred', async () => {
-    const action = { openPopup: vi.fn(async () => undefined) };
-    const { worker } = fixture(true, action);
-    worker.scriptingExecuteScript.mockImplementation(async () => [{ frameId: 0, result: true }]);
-    const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
-    // Signed in by hand in a tab the flow never watched: transferring leaves it open.
-    expect(await worker.sendPopup({ type: 'cos_sign_in_transfer', id })).toEqual({ ok: true, imported: true });
-    await new Promise(resolve => setTimeout(resolve, 1700));
-    expect(worker.tabsRemove).not.toHaveBeenCalled();
-    // The CoS flow's own login tab: watched through auth, finished on ChatGPT, then transferred.
-    worker.updateTab(41, { url: 'https://auth.openai.com/log-in', status: 'loading' }, { id: 41, windowId: 7, url: 'https://auth.openai.com/log-in' });
-    worker.updateTab(41, { url: 'https://chatgpt.com/', status: 'complete' }, { id: 41, windowId: 7, url: 'https://chatgpt.com/' });
-    await settle();
-    expect(action.openPopup).toHaveBeenCalledTimes(1);
-    expect(await worker.sendPopup({ type: 'cos_sign_in_transfer', id })).toEqual({ ok: true, imported: true });
-    // The popup's receipt shows first.
-    expect(worker.tabsRemove).not.toHaveBeenCalled();
-    await new Promise(resolve => setTimeout(resolve, 1700));
-    expect(worker.tabsRemove).toHaveBeenCalledExactlyOnceWith(41);
-  });
-
-  it('reads only the active normal profile and sends only session cookies through authenticated HTTP', async () => {
-    const { worker, cookies, requests } = fixture();
-    await worker.sendPopup({ type: 'status' });
-    expect(cookies.getAll).not.toHaveBeenCalled();
-    const reply = await worker.sendPopup({ type: 'cos_sign_in_transfer', id });
-    expect(reply).toEqual({ ok: true, imported: true });
-    expect(cookies.getAll).toHaveBeenCalledWith({ url: 'https://chatgpt.com/', storeId: 'normal' });
-    expect(requests).toHaveLength(1);
-    expect(requests[0].cookies).toHaveLength(1);
-    expect(requests[0].cookies[0]).not.toHaveProperty('storeId');
-    expect(JSON.stringify(reply)).not.toContain(sessionCookie.value);
-  });
-  it('rejects content-script requests and denied permission before reading cookies', async () => {
-    const { worker, cookies } = fixture(false);
-    expect(await worker.send({ type: 'cos_sign_in_transfer', id })).toEqual({ ok: false, error: 'forbidden_transfer' });
-    expect(await worker.sendPopup({ type: 'cos_sign_in_transfer', id })).toEqual({ ok: false, error: 'permission_denied' });
-    expect(cookies.getAllCookieStores).not.toHaveBeenCalled();
-    expect(cookies.getAll).not.toHaveBeenCalled();
-  });
-  it('fails closed for a departed ChatGPT tab without transferring any cookie', async () => {
-    const { worker, cookies, requests, tab } = fixture();
-    tab.url = 'https://accounts.google.com/';
-    expect(await worker.sendPopup({ type: 'cos_sign_in_transfer', id })).toEqual({ ok: false, error: 'chatgpt_tab_required' });
-    expect(cookies.getAll).not.toHaveBeenCalled();
-    expect(requests).toHaveLength(0);
-  });
-});
-
 function journalOf(session: FakeStorageArea): any[] {
   const value = session.data.journal;
   return Array.isArray(value) ? value : [];
 }
-
-it.each(['discarded', 'frozen', 'woke', 'navigated', 'loading', 'closed', 'missing'])(
-  'rechecks suspended-tab recovery at the browser action (%s)', async state => {
-    const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-    const tab = { id: 71, url: `https://chatgpt.com/c/${conversationId}`, discarded: state !== 'frozen', frozen: state === 'frozen' };
-    const reload = vi.fn();
-    const create = vi.fn();
-    const call = vi.fn(async () => ({ ok: true }));
-    const source = backgroundSource.slice(backgroundSource.indexOf('async function performBrowserRepairs('),
-      backgroundSource.indexOf('\nfunction conversationStillOpen('));
-    const repair = vm.runInNewContext(`${source}\nperformBrowserRepairs`, {
-      tabConversations: { '71': conversationId }, tabDocuments: { '71': 'suspended-document' },
-      conversationForTab: (value: { url?: string }) => value.url?.split('/c/')[1] ?? null,
-      createChatTab: create, call,
-      chrome: { tabs: {
-        query: async () => state === 'missing' ? [] : [tab], reload,
-        get: async () => {
-          if (state === 'closed') throw new Error('Tab closed');
-          return { ...tab, discarded: state !== 'woke' && state !== 'frozen',
-            ...(state === 'navigated' ? { url: 'https://example.com/' } : {}),
-            ...(state === 'loading' ? { pendingUrl: tab.url } : {}) };
-        }
-      } }, CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
-    });
-    await repair([{ conversationId, token: 'suspension', suspended: true }], {});
-    expect(reload).toHaveBeenCalledTimes(state === 'discarded' || state === 'frozen' ? 1 : 0);
-    expect(create).not.toHaveBeenCalled();
-  }
-);
-
-it.each(['still-frozen', 'woke', 'navigated', 'new-document'] as const)(
-  'rechecks suspension after the app grants the reload (%s)', async state => {
-    const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-    const tab = { id: 71, url: `https://chatgpt.com/c/${conversationId}`, frozen: true };
-    const documents = { '71': 'suspended-document' };
-    let claimed = false;
-    const reload = vi.fn();
-    const call = vi.fn(async (url: string) => {
-      if (url === '/repairs/claim') {
-        claimed = true;
-        if (state === 'new-document') documents['71'] = 'replacement-document';
-      }
-      return { ok: true, data: { allowed: true } };
-    });
-    const source = backgroundSource.slice(backgroundSource.indexOf('async function performBrowserRepairs('),
-      backgroundSource.indexOf('\nfunction conversationStillOpen('));
-    const repair = vm.runInNewContext(`${source}\nperformBrowserRepairs`, {
-      tabConversations: { '71': conversationId }, tabDocuments: documents,
-      conversationForTab: (value: { url?: string }) => value.url?.split('/c/')[1] ?? null,
-      createChatTab: vi.fn(), call,
-      chrome: { tabs: { query: async () => [tab], reload, get: async () => ({ ...tab,
-        frozen: !(claimed && state === 'woke'),
-        ...(claimed && state === 'navigated' ? { url: 'https://example.com/' } : {})
-      }) } }, CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
-    });
-    await repair([{ conversationId, token: 'suspension-claim', reason: 'stalled', suspended: true, requiresClaim: true }], {});
-    expect(claimed).toBe(true);
-    expect(reload).toHaveBeenCalledTimes(state === 'still-frozen' ? 1 : 0);
-    expect(call.mock.calls.filter(([url]) => url.includes('repairFailed='))).toHaveLength(state === 'still-frozen' ? 0 : 1);
-  });
 
 describe('accepted helper tab cleanup', () => {
   // CodeRabbit on #1911: a change while a report is under way gets one more report after it.
@@ -922,28 +584,6 @@ describe('browser identity', () => {
   });
 });
 
-
-describe('a chat deleted in ChatGPT', () => {
-  it('passes conversation_deleted to the app only from a current ChatGPT document, with one exact chat id', async () => {
-    const posted: unknown[] = [];
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
-      fetch: async (input, init = {}) => {
-        const route = new URL(input).pathname;
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (route === '/conversation-deleted') posted.push(JSON.parse(String(init.body)));
-        return response(200, { ok: true, ended: 0 });
-      }
-    });
-    const chat = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE';
-    expect((await worker.send({ type: 'conversation_deleted', conversationId: chat }, 2, '')).ok).toBe(false);
-    await worker.registerTab(1);
-    expect((await worker.send({ type: 'conversation_deleted', conversationId: 'not-a-chat' }, 1)).ok).toBe(false);
-    expect((await worker.send({ type: 'conversation_deleted', conversationId: chat, extra: 'dropped' }, 1)).ok).toBe(true);
-    expect(posted).toEqual([{ conversationId: chat.toLowerCase() }]);
-  });
-});
-
 /**
  * Exact chat recovery, from the browser's side.
  *
@@ -953,20 +593,10 @@ describe('a chat deleted in ChatGPT', () => {
  * failure this whole path exists to avoid. The tab registry lives here, so the decision does
  * too: this worker asks on the maintenance alarm it already runs, and reloads the exact tab.
  */
-describe('exact chat recovery from a fresh Chrome tab scan', () => {
+describe('shared maintenance without retired provider page jobs', () => {
   const paired = { port: 8765, token: 'paired-token' };
   const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-  const OTHER = '11111111-2222-4333-8444-555555555555';
 
-  /**
-   * The app, as far as this worker can tell: it keeps handing the same repair out until a pass
-   * reports having carried it out. That is the contract these tests are written against - a
-   * pass that reports nothing must leave the repair outstanding.
-   *
-   * Each handout is minted with its own token, and only that token closes it, exactly as the
-   * app does it. `asked` records what a receipt actually quoted, so a test can tell the
-   * difference between a pass that reported the repair and one that reported something else.
-   */
   function appWith(repair: string | null, browserOnly = false) {
     const asked: string[] = [];
     const actions: string[] = [];
@@ -998,125 +628,26 @@ describe('exact chat recovery from a fresh Chrome tab scan', () => {
     return { fetch, asked, actions, failedActions, arm: (id: string) => { outstanding = id; } };
   }
 
-  it('browser-only recovery waits for the missing chat and then reloads its exact existing tab', async () => {
-    const { fetch, asked } = appWith(OTHER, true);
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-    await worker.registerTab(41);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 41);
-    await worker.fireAlarm(); await worker.fireAlarm();
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-    expect(worker.tabsReload).not.toHaveBeenCalled();
-    expect(asked.every(item => item === 'status')).toBe(true);
-    await worker.registerTab(42);
-    await worker.send({ type: 'bind', conversationId: OTHER }, 42);
-    await worker.fireAlarm();
-    expect(worker.tabsReload).toHaveBeenCalledWith(42);
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-    expect(asked).toContain(`repaired:${OTHER}`);
-  });
-  it('reloads the exact tab holding the chat the app named, and reports it once', async () => {
-    const { fetch, asked, actions } = appWith(CHAT);
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-    await worker.registerTab(21);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 21);
-    await worker.registerTab(22);
-    await worker.send({ type: 'bind', conversationId: OTHER }, 22);
-
-    await worker.fireAlarm();
-    expect(worker.tabsReload).toHaveBeenCalledTimes(1);
-    expect(worker.tabsReload).toHaveBeenCalledWith(21);
-    // Document registration also wakes maintenance immediately; the repair itself is once.
-    expect(asked.filter((item) => item !== 'status')).toEqual([`repaired:${CHAT}`]);
-    expect(asked[0]).toBe('status');
-    expect(actions).toEqual(['reloaded']);
-
-    // Reported, so the app has nothing outstanding and nothing here repeats it.
-    await worker.fireAlarm();
-    expect(worker.tabsReload).toHaveBeenCalledTimes(1);
-  });
-
-  it.each(['unattributed', 'assistant-error', 'silence', 'no-tab', 'goal', 'compaction'].flatMap(reason =>
-    ['unresolved', 'resolved-during-scan', 'claim-unavailable', 'navigated-during-claim'].map(mode => ({ reason, mode }))))(
-    'claims $reason recovery after the tab scan: $mode', async ({ reason, mode }) => {
-      let armed = false;
-      let handed = false;
-      let resolved = false;
-      let navigated = false;
-      const trace: string[] = [];
-      const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/repairs/claim') {
-          trace.push('claim');
-          if (mode === 'navigated-during-claim') navigated = true;
-          expect(init.method).toBe('POST');
-          expect(JSON.parse(String(init.body))).toEqual({ token: 'attribution-attempt' });
-          return mode === 'claim-unavailable' ? response(503, {}) : response(200, { allowed: !resolved });
-        }
-        if (url.pathname === '/status') {
-          if (url.searchParams.has('repaired')) trace.push('repaired');
-          if (armed && !handed) {
-            handed = true;
-            trace.push('handout');
-            return response(200, { repairs: [{ conversationId: CHAT, token: 'attribution-attempt', reason, requiresClaim: true }] });
-          }
-          return response(200, { repairs: [] });
-        }
-        return response(200, {});
-      });
-      const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-        tabsGet: async () => ({ id: 21, url: `https://chatgpt.com/c/${navigated ? OTHER : CHAT}` }),
-        tabsSendMessage: async (_id, message) => message.type === 'clf-repair-check'
-          ? { safe: true, revision: 1, turnId: 'source', questionId: 'question' }
-          : message.type === 'clf-resume-compaction' ? { accepted: true }
-          : message.type === 'clf-page-status' ? { ok: true, conversationId: CHAT } : { ok: true },
-        tabsQuery: async () => {
-          if (handed) {
-            trace.push('scan');
-            if (mode === 'resolved-during-scan') resolved = true;
-          }
-          return [{ id: 21, url: `https://chatgpt.com/c/${CHAT}` }];
-        } });
-      await worker.registerTab(21);
-      await worker.send({ type: 'bind', conversationId: CHAT }, 21);
-      await worker.fireAlarm();
-      armed = true;
-      await worker.fireAlarm();
-      expect(trace.indexOf('scan')).toBeGreaterThan(trace.indexOf('handout'));
-      expect(trace.indexOf('claim')).toBeGreaterThan(trace.indexOf('scan'));
-      if (mode === 'unresolved') {
-        // A no-tab repair whose chat has a live tab again keeps that tab (#864).
-        if (reason === 'compaction' || reason === 'no-tab') expect(worker.tabsReload).not.toHaveBeenCalled();
-        else expect(worker.tabsReload).toHaveBeenCalledExactlyOnceWith(21);
-        expect(trace).toContain('repaired');
-      } else {
-        expect(worker.tabsReload).not.toHaveBeenCalled();
-        expect(trace).not.toContain('repaired');
-      }
-      expect(worker.tabsCreate).not.toHaveBeenCalled();
-    }
-  );
-
   // 2026-11-01, the maintainer's Mac: a Loop chat's repairs were handed out ten times and never claimed, twice,
   // and the app stopped recovering it. Each status pass waited for the rendering leases (a debugger command to
   // every background chat tab, without a time limit) before it looked at its repairs. A lease that never answers
-  // or fails to release must not keep recovery waiting.
-  it.each(['hangs', 'cannot release'] as const)('performs a handed repair when keeping tabs rendering %s', async mode => {
+  // or fails to release must not keep shared maintenance waiting. Recovery itself is retired.
+  it.each(['hangs', 'cannot release'] as const)('delivers shared preference receipts when keeping tabs rendering %s', async mode => {
     let armed = false;
     let handed = false;
     const trace: string[] = [];
     const fetch = vi.fn(async (input: string) => {
       const url = new URL(input);
       if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/repairs/claim') { trace.push('claim'); return response(200, { allowed: true }); }
+      if (url.pathname === '/browser/preferences') { trace.push('preferences'); return response(200, {ok: true}); }
       if (url.pathname === '/status') {
-        if (url.searchParams.has('repaired')) trace.push('repaired');
-        // Released once the repair is due: a lease whose release keeps failing rejected every later pass.
+
+        // Release once the shared request is due: failure to detach must not block its receipt.
         const leased = mode === 'hangs' || !armed ? [CHAT] : [];
         if (!armed || handed) return response(200, { nonDiscardableConversations: leased, repairs: [] });
         handed = true;
         return response(200, { nonDiscardableConversations: leased,
-          repairs: [{ conversationId: CHAT, token: 'stuck-lease', reason: 'assistant-error', requiresClaim: true }] });
+          browserPreferenceRequest: {nonce: '11223344-5566-4788-8999-aabbccddeeff', expiresAt: Date.now() + 60_000, patch: {durations: true}} });
       }
       return response(200, {});
     });
@@ -1130,371 +661,21 @@ describe('exact chat recovery from a fresh Chrome tab scan', () => {
     };
     const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch, debuggerApi,
       tabsGet: async () => ({ id: 21, url: `https://chatgpt.com/c/${CHAT}` }),
-      tabsSendMessage: async (_id, message) => message.type === 'clf-repair-check'
-        ? { safe: true, revision: 1, turnId: 'source', questionId: 'question' }
-        : message.type === 'clf-page-status' ? { ok: true, conversationId: CHAT } : { ok: true },
+      tabsSendMessage: async () => ({ok: true}),
       tabsQuery: async () => [{ id: 21, url: `https://chatgpt.com/c/${CHAT}` }] });
     await worker.registerTab(21);
     await worker.send({ type: 'bind', conversationId: CHAT }, 21);
     await worker.fireAlarm();
     armed = true;
     // Alarms keep coming, as Chrome's do; a pass still running takes none. Each lease change waits at most
-    // three seconds, so the repair follows instead of never.
+    // three seconds, so the shared preference receipt can still follow.
     const alarms = setInterval(() => void worker.fireAlarm(), 1000);
-    try { await vi.waitFor(() => expect(trace).toContain('repaired'), { timeout: 25_000 }); } finally { clearInterval(alarms); }
-    expect(trace).toContain('claim');
-    expect(worker.tabsReload).toHaveBeenCalledExactlyOnceWith(21);
+    try { await vi.waitFor(() => expect(trace).toContain('preferences'), { timeout: 25_000 }); } finally { clearInterval(alarms); }
+    expect(worker.tabsSendMessage.mock.calls.some(([, message]) => message.type === 'clf-repair-check')).toBe(false);
+    expect(worker.tabsReload).not.toHaveBeenCalled();
   }, 40_000);
 
-  it.each([
-    { page: 'still loading', status: 'loading', answers: false, reload: false },
-    { page: 'answering', status: 'complete', answers: true, reload: false },
-    { page: 'silent', status: 'complete', answers: false, reload: true }
-  ])('keeps a chat tab that is $page when a no-tab repair finds it (#864)', async ({ status, answers, reload }) => {
-    // The wake that queued this repair has usually opened the tab itself by now; a reload would
-    // cut that page off in the middle of the worker's send.
-    let handed = false;
-    const actions: string[] = [];
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/status') {
-        if (url.searchParams.has('repaired')) actions.push(url.searchParams.get('repairAction')!);
-        if (handed) return response(200, { repairs: [] });
-        handed = true;
-        return response(200, { repairs: [{ conversationId: CHAT, token: 'wake-tab', reason: 'no-tab' }] });
-      }
-      return response(200, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsGet: async () => ({ id: 21, url: `https://chatgpt.com/c/${CHAT}`, status }),
-      tabsSendMessage: async (_id, message) => message.type === 'clf-page-status' && answers ? { ok: true, streaming: false } : undefined,
-      tabsQuery: async () => [{ id: 21, url: `https://chatgpt.com/c/${CHAT}` }] });
-    await worker.registerTab(21);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 21);
-    await worker.fireAlarm();
-    if (reload) expect(worker.tabsReload).toHaveBeenCalledExactlyOnceWith(21);
-    else expect(worker.tabsReload).not.toHaveBeenCalled();
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-    expect(actions).toEqual([reload ? 'reloaded' : 'present']);
-  });
-
-  it('tells the app why the page held a repair, and neither claims nor reloads it', async () => {
-    let handed = false;
-    const reports: string[] = [];
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/repairs/claim') throw new Error('a held repair must not be claimed');
-      if (url.pathname === '/status') {
-        if (url.searchParams.has('repairHeld')) reports.push(`${url.searchParams.get('repairHeld')}:${url.searchParams.get('why')}`);
-        if (handed) return response(200, { repairs: [] });
-        handed = true;
-        return response(200, { repairs: [{ conversationId: CHAT, token: 'held-attempt', reason: 'silence', requiresClaim: true }] });
-      }
-      return response(200, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsGet: async () => ({ id: 21, url: `https://chatgpt.com/c/${CHAT}` }),
-      tabsSendMessage: async (_id, message) => message.type === 'clf-repair-check' ? { safe: false, why: 'sending' } : { ok: true },
-      tabsQuery: async () => [{ id: 21, url: `https://chatgpt.com/c/${CHAT}` }] });
-    await worker.registerTab(21);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 21);
-    await worker.fireAlarm();
-    expect(reports).toEqual(['held-attempt:sending']);
-    expect(worker.tabsReload).not.toHaveBeenCalled();
-  });
-
-  // #2074: the page is told which texts the app sent by itself, and a cleared leftover is reported.
-  it("hands the page the app's own sent texts for its check, and tells the app it cleared one", async () => {
-    let handed = false;
-    const cleared: string[] = [];
-    const checks: Array<Record<string, unknown>> = [];
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/repairs/claim') return response(200, { allowed: false });
-      if (url.pathname === '/status') {
-        if (url.searchParams.has('repairCleared')) cleared.push(url.searchParams.get('repairCleared')!);
-        if (handed) return response(200, { repairs: [] });
-        handed = true;
-        return response(200, { repairs: [{ conversationId: CHAT, token: 'own-leftover', reason: 'silence', requiresClaim: true,
-          ownSent: [{ text: 'Continue with the task', messageId: 'm-continue' }, { text: 'no id' }] }] });
-      }
-      return response(200, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsGet: async () => ({ id: 21, url: `https://chatgpt.com/c/${CHAT}` }),
-      tabsSendMessage: async (_id, message) => {
-        if (message.type !== 'clf-repair-check') return { ok: true };
-        checks.push(message);
-        return { safe: true, cleared: 'own-sent' };
-      },
-      tabsQuery: async () => [{ id: 21, url: `https://chatgpt.com/c/${CHAT}` }] });
-    await worker.registerTab(21);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 21);
-    await worker.fireAlarm();
-    expect(checks[0]).toMatchObject({ conversationId: CHAT, ownSent: [{ text: 'Continue with the task', messageId: 'm-continue' }] });
-    expect((checks[0]!.ownSent as unknown[]).length).toBe(1);
-    expect(cleared).toEqual(['own-leftover']);
-  });
-
-  /**
-   * Two tabs of one chat used to end the repair: neither was reloaded and the duplicate stayed
-   * open, so the chat was left broken *and* the tab spam was left standing. One chat is one tab,
-   * so the ambiguity is resolved rather than deferred - the registry-bound copy is the one
-   * reloaded, deterministically, and no third tab is ever created to settle it.
-   */
-  it.each(['stop-before-claim', 'work-after-claim', 'stop-after-claim', 'navigation-after-claim'] as const)(
-    'vetoes the exact browser repair at its last page check: %s', async scenario => {
-      let armed = false, handed = false, claimed = false, receipts = 0;
-      const fetch = vi.fn(async (input: string) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/repairs/claim') { claimed = true; return response(200, { allowed: true }); }
-        if (url.pathname === '/status') {
-          if (url.searchParams.has('repaired')) receipts++;
-          if (armed && !handed) { handed = true; return response(200, { repairs: [{ conversationId: CHAT,
-            token: 'quiet-repair', reason: 'silence', requiresClaim: true }] }); }
-          return response(200, { repairs: [] });
-        }
-        return response(200, {});
-      });
-      const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-        tabsQuery: async () => [{ id: 21, url: `https://chatgpt.com/c/${CHAT}` }],
-        tabsGet: async () => ({ id: 21, url: `https://chatgpt.com/c/${claimed && scenario === 'navigation-after-claim' ? OTHER : CHAT}` }),
-        tabsSendMessage: async (_id, message) => {
-          if (message.type !== 'clf-repair-check') return { ok: true };
-          if (scenario === 'stop-before-claim') return { safe: false };
-          if (message.expected) {
-            expect(message.expected).toEqual({ revision: 1, turnId: 'source', questionId: 'question' });
-            return { safe: scenario === 'navigation-after-claim', revision: 2, turnId: 'source', questionId: 'question' };
-          }
-          return { safe: true, revision: 1, turnId: 'source', questionId: 'question' };
-        } });
-      await worker.registerTab(21);
-      await worker.send({ type: 'bind', conversationId: CHAT }, 21);
-      await worker.fireAlarm(); armed = true; await worker.fireAlarm();
-      expect(claimed).toBe(scenario !== 'stop-before-claim');
-      expect(worker.tabsReload).not.toHaveBeenCalled();
-      expect(worker.tabsCreate).not.toHaveBeenCalled();
-      expect(receipts).toBe(0);
-    });
-
-  it.each([
-    ['progress', 'changed-progress:app-progress'],
-    ['first-unanswered', 'first-unanswered'],
-    ['navigating', 'navigating']
-  ] as const)('names exactly why a claimed repair took no action: %s (#1086)', async (scenario, detail) => {
-    // A long run logged "the page changed before the action" ten times in a row with nothing
-    // else happening, and nothing said which check moved.
-    let armed = false, handed = false, claimed = false;
-    const failures: (string | null)[] = [];
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/repairs/claim') { claimed = true; return response(200, { allowed: true }); }
-      if (url.pathname === '/status') {
-        if (url.searchParams.has('repairFailed')) failures.push(url.searchParams.get('detail'));
-        if (armed && !handed) { handed = true; return response(200, { repairs: [{ conversationId: CHAT,
-          token: 'exact-repair', reason: 'silence', requiresClaim: true }] }); }
-        return response(200, { repairs: [] });
-      }
-      return response(200, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsQuery: async () => [{ id: 21, url: `https://chatgpt.com/c/${CHAT}` }],
-      tabsGet: async () => ({ id: 21, url: `https://chatgpt.com/c/${CHAT}`,
-        ...(claimed && scenario === 'navigating' ? { pendingUrl: 'https://chatgpt.com/' } : {}) }),
-      tabsSendMessage: async (_id, message) => {
-        if (message.type !== 'clf-repair-check') return { ok: true };
-        const state = { revision: 1, turnId: 'source', questionId: 'question' };
-        if (!message.expected) return scenario === 'first-unanswered' && !claimed ? null : { safe: true, ...state };
-        return scenario === 'progress'
-          ? { safe: false, why: 'changed', changed: 'progress', progressBy: 'app-progress', ...state, revision: 2 }
-          : { safe: true, ...state };
-      } });
-    await worker.registerTab(21);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 21);
-    await worker.fireAlarm(); armed = true; await worker.fireAlarm();
-    expect(claimed).toBe(true);
-    expect(worker.tabsReload).not.toHaveBeenCalled();
-    expect(failures).toEqual([detail]);
-  });
-
-  it.each(['empty', 'draft-before-claim', 'draft-after-claim', 'question-after-claim', 'unresponsive'] as const)(
-    'preserves the compaction draft at the browser claim boundary: %s', async scenario => {
-      let armed = false, handed = false, claimed = false, repaired = 0, failed = 0;
-      const fetch = vi.fn(async (input: string) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/repairs/claim') { claimed = true; return response(200, { allowed: true }); }
-        if (url.pathname === '/status') {
-          if (url.searchParams.has('repaired')) repaired++;
-          if (url.searchParams.has('repairFailed')) failed++;
-          if (armed && !handed) {
-            handed = true;
-            return response(200, { repairs: [{ conversationId: CHAT, token: 'compaction-draft',
-              reason: 'compaction', requiresClaim: true }] });
-          }
-          return response(200, { repairs: [] });
-        }
-        return response(200, {});
-      });
-      const checks: Record<string, unknown>[] = [];
-      const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-        tabsQuery: async () => [{ id: 21, url: `https://chatgpt.com/c/${CHAT}` }],
-        tabsGet: async () => ({ id: 21, url: `https://chatgpt.com/c/${CHAT}` }),
-        tabsSendMessage: async (_id, message) => {
-          if (message.type !== 'clf-repair-check') return { ok: true };
-          checks.push(message);
-          if (scenario === 'unresponsive') return null;
-          return { safe: scenario !== 'draft-before-claim' &&
-            !(claimed && (scenario === 'draft-after-claim' || scenario === 'question-after-claim')),
-            revision: 1, turnId: 'source', questionId: claimed && scenario === 'question-after-claim' ? 'next' : 'question' };
-        } });
-      await worker.registerTab(21);
-      await worker.send({ type: 'bind', conversationId: CHAT }, 21);
-      await worker.fireAlarm(); armed = true; await worker.fireAlarm();
-      const reloads = scenario === 'empty' || scenario === 'unresponsive' ? 1 : 0;
-      expect(worker.tabsReload).toHaveBeenCalledTimes(reloads);
-      expect(worker.tabsCreate).not.toHaveBeenCalled();
-      expect(repaired).toBe(reloads);
-      expect(claimed).toBe(scenario !== 'draft-before-claim');
-      expect(failed).toBe(scenario === 'draft-after-claim' || scenario === 'question-after-claim' ? 1 : 0);
-      expect(checks).toHaveLength(claimed ? 2 : 1);
-      expect(checks.every(message => message.draftOnly === true)).toBe(true);
-      if (claimed && scenario !== 'unresponsive') expect(checks[1]!.expected)
-        .toEqual({ revision: 1, turnId: 'source', questionId: 'question' });
-    });
-
-  it('reloads the registry-bound copy when one chat has two tabs', async () => {
-    const { fetch, asked } = appWith(CHAT);
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-    await worker.registerTab(31);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 31);
-    await worker.registerTab(32);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 32);
-
-    await worker.fireAlarm();
-    expect(worker.tabsReload).toHaveBeenCalledTimes(1);
-    expect(worker.tabsReload).toHaveBeenCalledWith(31);
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-    expect(asked).toContain(`repaired:${CHAT}`);
-
-    // Reported, so nothing outstanding remains and the duplicate is never reloaded after it.
-    await worker.fireAlarm();
-    expect(worker.tabsReload).toHaveBeenCalledTimes(1);
-  });
-
-  /** A reload that throws reports that attempt as failed, then the next pass retries it. */
-  it('retries a repair whose reload failed', async () => {
-    const { fetch, asked, failedActions, arm } = appWith(null);
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-    await worker.registerTab(51);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 51);
-    await worker.fireAlarm();
-    asked.length = 0;
-    worker.tabsReload.mockRejectedValueOnce(new Error('tab is gone'));
-    arm(CHAT);
-
-    await worker.fireAlarm();
-    expect(worker.tabsReload).toHaveBeenCalledTimes(1);
-    expect(asked).toEqual(['status', `failed:${CHAT}`]);
-    expect(failedActions).toEqual(['reloaded']);
-
-    await worker.fireAlarm();
-    expect(worker.tabsReload).toHaveBeenCalledTimes(2);
-    expect(asked).toEqual(['status', `failed:${CHAT}`, 'status', `repaired:${CHAT}`]);
-  });
-
-  /** A missing exact chat is opened once after the same fresh scan that prevents duplicates. */
-  it('opens the exact chat when the scan proves this browser is not holding it', async () => {
-    const { fetch, asked, actions } = appWith(OTHER);
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-    await worker.registerTab(41);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 41);
-
-    await worker.fireAlarm();
-    expect(worker.tabsReload).not.toHaveBeenCalled();
-    expect(worker.tabsCreate).toHaveBeenCalledWith({ url: `https://chatgpt.com/c/${OTHER}`, active: false });
-    expect(worker.windowsUpdate).not.toHaveBeenCalled();
-    expect(asked).toEqual(['status', `repaired:${OTHER}`]);
-    expect(actions).toEqual(['reopened']);
-  });
-
-  /**
-   * Automatic compaction selects its exact tab before reload while preserving
-   * OS focus on the user's current app, even when Chrome is minimized.
-   */
-  it('selects the repair tab before reload without activating the Chrome window', async () => {
-    let outstanding: string | null = CHAT;
-    let token = '';
-    let minted = 0;
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/closed') return response(200, { ok: true });
-      if (url.pathname === '/status') {
-        const repaired = url.searchParams.get('repaired');
-        if (repaired && repaired === token) outstanding = outstanding === CHAT ? OTHER : null;
-        if (!outstanding) return response(200, { ok: true, repairs: [] });
-        token = `tok-${(minted += 1)}`;
-        return response(200, { ok: true, repairs: [{ conversationId: outstanding, token, focus: true }] });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-    await worker.registerTab(51);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 51);
-
-    await worker.fireAlarm();
-    expect(worker.tabsUpdate).toHaveBeenCalledWith(51, { active: true });
-    expect(worker.windowsUpdate).not.toHaveBeenCalled();
-    expect(worker.tabsReload).toHaveBeenCalledWith(51);
-    const raised = worker.tabsUpdate.mock.invocationCallOrder.find(
-      (_order, index) => worker.tabsUpdate.mock.calls[index]?.[1]?.active === true
-    );
-    expect(raised).toBeLessThan(worker.tabsReload.mock.invocationCallOrder[0]!);
-
-    await worker.fireAlarm();
-    expect(worker.tabsCreate).toHaveBeenCalledWith({ url: `https://chatgpt.com/c/${OTHER}`, active: true });
-  });
-
-  it.each([
-    ['window placement selects the tab, as before', 'window', 9, true],
-    ['group placement leaves a tab in the user\'s window unselected', 'group', 9, false],
-    ['group placement still selects a tab inside the background window', 'group', 7, true]
-  ])('compaction repair focus: %s (#128)', async (_name, placement, backgroundWindow, selected) => {
-    let token = '';
-    let done = false;
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/closed') return response(200, { ok: true });
-      if (url.pathname === '/status') {
-        if (token && url.searchParams.get('repaired') === token) done = true;
-        if (done) return response(200, { ok: true, repairs: [], backgroundPlacement: placement });
-        token = 'tok-1';
-        return response(200, { ok: true, repairs: [{ conversationId: CHAT, token, focus: true }], backgroundPlacement: placement });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea({ chatBackgroundWindow: backgroundWindow }),
-      fetch,
-      windowsGet: async (windowId: number) => ({ id: windowId, type: 'normal', focused: false } as { focused?: boolean })
-    });
-    await worker.registerTab(51);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 51);
-    await worker.fireAlarm();
-    expect(worker.tabsReload).toHaveBeenCalledWith(51);
-    expect(worker.tabsUpdate.mock.calls.some(([id, change]) => id === 51 && (change as { active?: boolean }).active === true)).toBe(selected);
-    expect(worker.windowsUpdate).not.toHaveBeenCalled();
-  });
-
-  it('opens an active agent chat in the same close transaction instead of losing its retry alarm', async () => {
+  it('delivers a close receipt and retains maintenance without reopening the retired chat', async () => {
     const asked: string[] = [];
     let repaired = false;
     let closed = false;
@@ -1524,24 +705,13 @@ describe('exact chat recovery from a fresh Chrome tab scan', () => {
     await worker.closeTab(71);
     for (let turn = 0; turn < 8; turn++) await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(worker.tabsCreate).toHaveBeenCalledTimes(1);
-    expect(worker.tabsCreate).toHaveBeenCalledWith({ url: `https://chatgpt.com/c/${CHAT}`, active: false });
-    expect(asked.filter((item) => item !== 'status')).toEqual(['repaired:close-repair']);
+    expect(closed).toBe(true);
+    expect(worker.tabsCreate).not.toHaveBeenCalled();
+    expect(asked.filter((item) => item !== 'status')).toEqual([]);
     expect(asked[0]).toBe('status');
     expect(worker.alarmClear).not.toHaveBeenCalled();
   });
 
-  /**
-   * The alarm is the only thing that wakes a stopped service worker, and a dead reporter is
-   * precisely the case where no page will wake it. So holding a chat is itself a reason to
-   * keep the alarm running - without that, the repair waits for traffic that never comes.
-   */
-  /**
-   * Paired is reason enough to ask. The app hands out reopen work only when this worker asks,
-   * and after a browser restart the worker holds no tabs — which is exactly when a Loop chat
-   * the user closed is waiting to be opened again (2026-09-02: a Loop prime never came back
-   * because the worker, holding nothing, never asked).
-   */
   it('keeps its maintenance alarm running and asks the app on every pass while it is paired, tabs or none', async () => {
     const { fetch, asked } = appWith(null);
     const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
@@ -1563,21 +733,7 @@ describe('exact chat recovery from a fresh Chrome tab scan', () => {
     expect(asked).toEqual([]);
   });
 
-  /**
-   * How long a repair can sit in the app before this browser sees it.
-   *
-   * The app arms a repair fifteen to sixty seconds into an unattributed incident. A collector
-   * that came round once a minute would make that deadline meaningless: an alarm created at
-   * T+0 with `periodInMinutes: 1` ticks at T+15, too early for the app to have decided, and
-   * then not again until T+75.
-   *
-   * Every pass re-arms the next one at Chrome's floor instead. Thirty seconds is that floor -
-   * alarms fire at most twice a minute, and a packed extension has anything shorter clamped up
-   * to it whatever this asks for - so the honest guarantee is that a repair armed at T+20 is
-   * collected by T+50 at the latest, not that it is collected at T+20. One alarm, one owner,
-   * one cadence, and it still stops dead when there is nothing left to hold.
-   */
-  it('comes round at Chrome’s alarm floor while it holds a chat, so a repair waits at most one pass', async () => {
+  it('keeps shared maintenance at Chrome’s alarm floor without acting on retired repairs', async () => {
     const { fetch, asked, arm } = appWith(null);
     const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
     await worker.registerTab(61);
@@ -1596,14 +752,14 @@ describe('exact chat recovery from a fresh Chrome tab scan', () => {
       expect(armings().at(-1)![1].delayInMinutes).toBeGreaterThanOrEqual(0.5);
     }
 
-    // A repair armed by the app between two passes is carried out on the very next one.
+    // An old repair publication cannot change the shared maintenance cadence or reload a page.
+    const before = asked.length;
     arm(CHAT);
     await worker.fireAlarm();
-    expect(worker.tabsReload).toHaveBeenCalledWith(61);
-    expect(asked.slice(-2)).toEqual(['status', `repaired:${CHAT}`]);
+    expect(worker.tabsReload).not.toHaveBeenCalled();
+    expect(asked.slice(before)).toEqual(['status']);
 
-    // The cadence outlives the tab: a paired worker with nothing open is the one that has to
-    // open the chat the app is owed.
+    // The cadence outlives the tab while the connection is paired, without reopening it.
     await worker.closeTab(61);
     expect(worker.alarmClear).not.toHaveBeenCalledWith('clf-bridge-drain');
   });
@@ -1754,75 +910,6 @@ describe('active agent tab discard protection', () => {
   });
 
   it.each([
-    ['focuses the open tab, restoring a minimized window', true, 'minimized'],
-    ['opens the chat in a new tab when none has it', false, 'normal']
-  ])('shows a chat the app asks it to open: %s (#882)', async (_name, open, state) => {
-    const TARGET = 'dddddddd-eeee-4fff-8aaa-333333333333';
-    const posted: Array<{ canReveal?: boolean }> = [];
-    let handed = false;
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch: vi.fn(async (input: string, init?: Record<string, unknown>) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/status') {
-          posted.push(JSON.parse(String(init?.body || '{}')));
-          const reveals = handed ? [] : [TARGET, 'not a chat id'];
-          handed = true;
-          return response(200, { ok: true, repairs: [], reveals });
-        }
-        return response(404, {});
-      }),
-      tabsQuery: async () => [
-        { id: 3, windowId: 7, url: `https://chatgpt.com/c/${CHAT}`, status: 'complete' },
-        ...(open ? [{ id: 5, windowId: 7, url: `https://chatgpt.com/c/${TARGET}`, status: 'complete' }] : [])
-      ],
-      windowsGet: async () => ({ focused: false, state } as { focused?: boolean })
-    });
-
-    await worker.fireAlarm();
-    await vi.waitFor(() => expect(worker.windowsUpdate.mock.calls.length + worker.tabsCreate.mock.calls.length).toBeGreaterThan(0));
-
-    expect(posted[0]?.canReveal).toBe(true);
-    if (open) {
-      expect(worker.tabsUpdate).toHaveBeenCalledWith(5, { active: true });
-      expect(worker.tabsCreate).not.toHaveBeenCalled();
-      await vi.waitFor(() => expect(worker.windowsUpdate).toHaveBeenCalledWith(7, { state: 'normal', focused: true }));
-    } else {
-      expect(worker.tabsCreate).toHaveBeenCalledTimes(1);
-      expect(worker.tabsCreate).toHaveBeenCalledWith({ url: `https://chatgpt.com/c/${TARGET}`, active: true });
-    }
-  });
-
-  // CodeRabbit on #2027: taking a chat is not showing it. A show that fails is reported, so the app can
-  // show it again instead of counting it as done.
-  it('reports a chat it could not show', async () => {
-    const TARGET = 'dddddddd-eeee-4fff-8aaa-444444444444';
-    const failed: string[] = [];
-    let handed = false;
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch: vi.fn(async (input: string, init?: Record<string, unknown>) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/reveal/failed') { failed.push(JSON.parse(String(init?.body)).conversationId); return response(200, { ok: true }); }
-        if (url.pathname === '/status') {
-          const reveals = handed ? [] : [TARGET];
-          handed = true;
-          return response(200, { ok: true, repairs: [], reveals });
-        }
-        return response(404, {});
-      }),
-      tabsQuery: async () => [{ id: 5, windowId: 7, url: `https://chatgpt.com/c/${TARGET}`, status: 'complete' }]
-    });
-    worker.windowsUpdate.mockRejectedValue(new Error('No window with id: 7.'));
-    await worker.fireAlarm();
-    await vi.waitFor(() => expect(failed).toEqual([TARGET]), { timeout: 5_000 });
-  });
-
-  it.each([
     ['adopts its mirrored window after an extension reload', true],
     ['refuses a mirrored window that also holds a non-ChatGPT tab', false]
   ])('keeps the Background chats window across an extension reload: %s', async (_name, onlyChatGpt) => {
@@ -1841,7 +928,7 @@ describe('active agent tab discard protection', () => {
       fetch: vi.fn(async (input: string) => {
         const url = new URL(input);
         if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/status') { const follow = handed ? undefined : TARGET; handed = true; return response(200, { ok: true, repairs: [], ...(follow ? { follow } : {}) }); }
+        if (url.pathname === '/status') { const follow = handed ? undefined : TARGET; handed = true; return response(200, { ok: true, background: true, managedConversations: [CHAT, TARGET], repairs: [], ...(follow ? { follow } : {}) }); }
         return response(404, {});
       }),
       tabsQuery: async () => tabs,
@@ -1849,7 +936,7 @@ describe('active agent tab discard protection', () => {
     });
     await worker.fireAlarm();
     if (onlyChatGpt) {
-      await vi.waitFor(() => expect(worker.tabsUpdate).toHaveBeenCalledWith(12, { active: true }));
+      expect(worker.tabsUpdate.mock.calls.some(([, change]) => (change as {active?: boolean}).active === true)).toBe(false);
       expect((await session.get('chatBackgroundWindow')).chatBackgroundWindow).toBe(BACKGROUND);
     } else {
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -1863,113 +950,6 @@ describe('active agent tab discard protection', () => {
     const worker = loadWorker({ local, session: new FakeStorageArea(), fetch: vi.fn(async () => response(404, {})) });
     await worker.startup();
     expect((await local.get('chatBackgroundWindowMirror')).chatBackgroundWindowMirror).toBeUndefined();
-  });
-
-  describe('keep-awake in the app tab group (#128)', () => {
-    type GroupTab = { id: number; windowId: number; groupId: number; url: string; status: string; active: boolean; frozen: boolean };
-    const GROUP = { id: 50, windowId: 7, title: 'Chat On Steroids', collapsed: true };
-    const groupWorker = (tabs: GroupTab[], placement: () => string = () => 'group', groups = [GROUP]) => loadWorker({
-      local: new FakeStorageArea({ ...paired, backgroundPlacement: 'group' }),
-      session: new FakeStorageArea({ chatBackgroundGroup: 50 }),
-      fetch: vi.fn(async (input: string) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/status') return response(200, { ok: true, repairs: [], backgroundPlacement: placement() });
-        return response(404, {});
-      }),
-      tabsQuery: async () => tabs.map(tab => ({ ...tab })),
-      tabsGet: async (id: number) => {
-        const tab = tabs.find(candidate => candidate.id === id);
-        if (!tab) throw new Error(`No tab with id: ${id}.`);
-        return { ...tab };
-      },
-      tabGroups: groups.map(group => ({ ...group }))
-    });
-    const keepAwakeCalls = (worker: WorkerHarness) => worker.tabsSendMessage.mock.calls
-      .filter(([, message]) => (message as { type?: string }).type === 'clf-keep-awake')
-      .map(([tabId, message]) => [tabId, (message as { on: boolean }).on]);
-    const tab = (id: number, groupId: number, extra: Partial<GroupTab> = {}): GroupTab =>
-      ({ id, windowId: 7, groupId, url: `https://chatgpt.com/c/${CHAT}`, status: 'complete', active: false, frozen: false, ...extra });
-
-    it.each([[50, true], [-1, false], [51, false]])('answers a page registering in group %s with keepAwake %s', async (groupId, keepAwake) => {
-      const worker = groupWorker([tab(61, groupId)]);
-      await expect(worker.registerTab(61)).resolves.toMatchObject({ ok: true, keepAwake });
-    });
-
-    it('lets a page go once its tab leaves the app group, and tells it nothing twice', async () => {
-      const tabs = [tab(61, 50), tab(62, -1)];
-      const worker = groupWorker(tabs);
-      await worker.registerTab(61);
-      await worker.registerTab(62);
-      await worker.fireAlarm();
-      expect(keepAwakeCalls(worker)).toEqual([]);
-      tabs[0]!.groupId = -1;
-      await worker.fireAlarm();
-      expect(keepAwakeCalls(worker)).toEqual([[61, false]]);
-      await worker.fireAlarm();
-      expect(keepAwakeCalls(worker)).toEqual([[61, false]]);
-    });
-
-    it('wakes a page whose tab joins the app group after it registered', async () => {
-      const tabs = [tab(61, -1)];
-      const worker = groupWorker(tabs);
-      await worker.registerTab(61);
-      await worker.fireAlarm();
-      tabs[0]!.groupId = 50;
-      // Chrome reports the move at once; the page is told before the group can pause it.
-      worker.updateTab(61, { groupId: 50 } as never, { ...tabs[0]! });
-      await vi.waitFor(() => expect(keepAwakeCalls(worker)).toEqual([[61, true]]));
-      await worker.fireAlarm();
-      expect(keepAwakeCalls(worker)).toEqual([[61, true]]);
-    });
-
-    it('releases every page when the placement switches back to the window', async () => {
-      let placement = 'group';
-      const worker = groupWorker([tab(61, 50)], () => placement);
-      await worker.registerTab(61);
-      placement = 'window';
-      await worker.fireAlarm();
-      expect(keepAwakeCalls(worker)).toEqual([[61, false]]);
-    });
-
-    it('opens the group for a page Chrome froze before it could hold its lock, then collapses it again', async () => {
-      const tabs = [tab(61, 50, { frozen: true })];
-      const worker = groupWorker(tabs);
-      await worker.fireAlarm();
-      expect(worker.tabGroupsUpdate.mock.calls).toEqual([[50, { collapsed: false }]]);
-      tabs[0]!.frozen = false;
-      await worker.registerTab(61);
-      await worker.fireAlarm();
-      expect(worker.tabGroupsUpdate.mock.calls).toEqual([[50, { collapsed: false }], [50, { collapsed: true }]]);
-    });
-
-    it('leaves a group it opened open while the user is reading a tab in it', async () => {
-      const tabs = [tab(61, 50, { frozen: true })];
-      const worker = groupWorker(tabs);
-      await worker.fireAlarm();
-      tabs[0]!.frozen = false;
-      tabs[0]!.active = true;
-      await worker.registerTab(61);
-      await worker.fireAlarm();
-      expect(worker.tabGroupsUpdate.mock.calls).toEqual([[50, { collapsed: false }]]);
-    });
-
-    it.each([[50, false], [-1, true]])('selects a page asking for focus only outside the app group (group %s)', async (groupId, focused) => {
-      const worker = groupWorker([tab(61, groupId)]);
-      await worker.registerTab(61);
-      await worker.send({ type: 'bind', conversationId: CHAT }, 61);
-      await expect(worker.send({ type: 'focus_tab', conversationId: CHAT, turnId: 'generation-owned' }, 61))
-        .resolves.toMatchObject({ ok: true, focused });
-      expect(worker.tabsUpdate.mock.calls.some(([, change]) => (change as { active?: boolean }).active === true)).toBe(focused);
-    });
-
-    it('never touches a group the user collapsed or expanded when no app page is frozen', async () => {
-      const worker = groupWorker([tab(61, 50)]);
-      await worker.registerTab(61);
-      await worker.fireAlarm();
-      await worker.fireAlarm();
-      expect(worker.tabGroupsUpdate).not.toHaveBeenCalled();
-    });
   });
 
   it('forgets the mirrored tab group when the browser starts', async () => {
@@ -2010,152 +990,6 @@ describe('active agent tab discard protection', () => {
     });
     await worker.fireAlarm();
     await vi.waitFor(async () => expect((await local.get('backgroundPlacement')).backgroundPlacement).toBe(kept));
-  });
-
-  it('does not follow a selection in tab-group mode', async () => {
-    const BACKGROUND = 9;
-    const TARGET = 'dddddddd-eeee-4fff-8aaa-777777777777';
-    const tabs = [{ id: 12, windowId: BACKGROUND, url: `https://chatgpt.com/c/${TARGET}`, status: 'complete', active: false }];
-    const worker = loadWorker({
-      local: new FakeStorageArea({ ...paired, backgroundPlacement: 'group' }),
-      session: new FakeStorageArea({ chatBackgroundWindow: BACKGROUND }),
-      fetch: vi.fn(async (input: string) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/status') return response(200, { ok: true, repairs: [], backgroundPlacement: 'group', follow: TARGET });
-        return response(404, {});
-      }),
-      tabsQuery: async () => tabs,
-      windowsGet: async (windowId: number) => ({ id: windowId, type: 'normal', focused: false, tabs } as { focused?: boolean })
-    });
-    await worker.fireAlarm();
-    await new Promise(resolve => setTimeout(resolve, 50));
-    expect(worker.tabsUpdate.mock.calls.filter(([, change]) => (change as { active?: boolean }).active === true)).toEqual([]);
-  });
-
-  it.each([
-    ['selects its tab in the Background chats window', 'dddddddd-eeee-4fff-8aaa-777777777777', 12],
-    ['leaves a chat whose only tab is in the user\'s window alone', 'dddddddd-eeee-4fff-8aaa-888888888888', null],
-    ['discards the follow for a closed chat tab without recreating it', 'dddddddd-eeee-4fff-8aaa-999999999999', null]
-  ])('follows the chat selected in the app: %s (#1249)', async (_name, target, selected) => {
-    const BACKGROUND = 9;
-    let handed = false;
-    let polls = 0;
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea({ chatBackgroundWindow: BACKGROUND }),
-      fetch: vi.fn(async (input: string) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/status') {
-          polls++;
-          const follow = handed ? undefined : target;
-          handed = true;
-          return response(200, { ok: true, repairs: [], ...(follow ? { follow } : {}) });
-        }
-        return response(404, {});
-      }),
-      tabsQuery: async () => [
-        // The user's own window holds a lower-numbered copy of the first chat; it is never touched.
-        { id: 3, windowId: 7, url: 'https://chatgpt.com/c/dddddddd-eeee-4fff-8aaa-777777777777', status: 'complete', active: true },
-        { id: 4, windowId: 7, url: 'https://chatgpt.com/c/dddddddd-eeee-4fff-8aaa-888888888888', status: 'complete' },
-        { id: 11, windowId: BACKGROUND, url: `https://chatgpt.com/c/${CHAT}`, status: 'complete', active: true },
-        { id: 12, windowId: BACKGROUND, url: 'https://chatgpt.com/c/dddddddd-eeee-4fff-8aaa-777777777777', status: 'complete', active: false }
-      ],
-      windowsGet: async (windowId: number) => ({ id: windowId, focused: false, state: 'minimized' } as { focused?: boolean })
-    });
-
-    await worker.fireAlarm();
-    await vi.waitFor(() => expect(polls).toBeGreaterThan(0));
-    if (selected) await vi.waitFor(() => expect(worker.tabsUpdate).toHaveBeenCalledWith(selected, { active: true }));
-    else await new Promise(resolve => setTimeout(resolve, 50));
-    expect(worker.tabsUpdate.mock.calls.filter(([id]) => id === 3 || id === 4)).toEqual([]);
-    expect(worker.tabsUpdate.mock.calls.filter(([, change]) => (change as { active?: boolean }).active === true))
-      .toHaveLength(selected ? 1 : 0);
-    expect(worker.windowsUpdate.mock.calls.filter(([, change]) => (change as { focused?: boolean }).focused === true)).toEqual([]);
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-  });
-
-  it('hands an image export to the tab showing its chat and posts the page\'s answer, once (#889)', async () => {
-    const SHOWN = 'dddddddd-eeee-4fff-8aaa-444444444444';
-    const CLOSED = 'dddddddd-eeee-4fff-8aaa-555555555555';
-    const NONCE_SHOWN = '11111111-2222-4333-8444-555555555555';
-    const NONCE_CLOSED = '66666666-7777-4888-8999-000000000000';
-    const posted: Array<{ canExportImages?: boolean }> = [];
-    const delivered: Array<Record<string, unknown>> = [];
-    const jobs = [
-      { nonce: NONCE_SHOWN, conversationId: SHOWN, messageId: 'message-1', assetId: 'file_1' },
-      { nonce: NONCE_CLOSED, conversationId: CLOSED, messageId: 'message-2', assetId: 'file_2' },
-      { nonce: 'not-a-nonce', conversationId: SHOWN, messageId: 'message-3', assetId: 'file_3' }
-    ];
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch: vi.fn(async (input: string, init?: Record<string, unknown>) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/status') {
-          posted.push(JSON.parse(String(init?.body || '{}')));
-          // Still pending on the next poll: the worker must not hand the same export out twice.
-          return response(200, { ok: true, repairs: [], imageExports: jobs });
-        }
-        if (url.pathname === '/image-export') { delivered.push(JSON.parse(String(init?.body || '{}'))); return response(200, { ok: true }); }
-        return response(404, {});
-      }),
-      tabsQuery: async () => [
-        { id: 3, windowId: 7, url: `https://chatgpt.com/c/${CHAT}`, status: 'complete' },
-        { id: 5, windowId: 7, url: `https://chatgpt.com/c/${SHOWN}`, status: 'complete' }
-      ],
-      tabsSendMessage: async (_tabId, message) => message.type === 'clf-image-export' ? { data: 'iVBORw0KGgo=' } : { ok: true }
-    });
-
-    await worker.fireAlarm();
-    await vi.waitFor(() => expect(delivered).toHaveLength(2));
-    await worker.fireAlarm();
-    await new Promise(resolve => setTimeout(resolve, 20));
-
-    expect(posted[0]?.canExportImages).toBe(true);
-    const asked = worker.tabsSendMessage.mock.calls.filter(([, message]) => (message as { type?: string }).type === 'clf-image-export');
-    expect(asked).toEqual([[5, { type: 'clf-image-export', conversationId: SHOWN, messageId: 'message-1', assetId: 'file_1' }, undefined]]);
-    expect(delivered).toEqual(expect.arrayContaining([
-      { nonce: NONCE_SHOWN, data: 'iVBORw0KGgo=' },
-      { nonce: NONCE_CLOSED, error: 'not_open' }
-    ]));
-    expect(delivered).toHaveLength(2);
-  });
-
-  // #2184: only the question-changed hold names the question the page read and when its document loaded; anything
-  // else on the note, a malformed id, or the same fields on another reason never reach the app.
-  it('forwards the question a page read and its document start only on the question-changed hold', async () => {
-    const notes: Array<Record<string, unknown>> = [];
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch: vi.fn(async (input: string, init?: Record<string, unknown>) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/page-note') { notes.push(JSON.parse(String(init?.body || '{}'))); return response(200, { ok: true }); }
-        return response(200, { ok: true, repairs: [] });
-      })
-    });
-    await worker.createTab({ id: 42, url: 'https://chatgpt.com/c/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' });
-    await worker.registerTab(42);
-    const inputId = '11111111-2222-4333-8444-555555555555', conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-    const send = (extra: Record<string, unknown>) => worker.send({ type: 'page_note', note: 'input-held', inputId, conversationId, text: 'never forwarded', ...extra }, 42);
-    await send({ reason: 'recovery-question-changed', newestUser: 'm-older', documentSince: 1_700_000_000_123.9 });
-    await send({ reason: 'still-answering', newestUser: 'm-older', documentSince: 1_700_000_000_123 });
-    await send({ reason: 'recovery-question-changed', newestUser: 'm-\u0007bad', documentSince: 1_700_000_000_123 });
-    await send({ reason: 'recovery-question-changed', newestUser: 'm-'.padEnd(300, 'x'), documentSince: 1_700_000_000_123 });
-    await send({ reason: 'recovery-question-changed', newestUser: 'm-older', documentSince: -1 });
-    // The notes go out detached from send(): a loaded release runner needs more than waitFor's one-second default.
-    await vi.waitFor(() => expect(notes).toHaveLength(5), { timeout: 10_000 });
-    expect(notes).toEqual([
-      { note: 'input-held', reason: 'recovery-question-changed', inputId, conversationId, newestUser: 'm-older', documentSince: 1_700_000_000_123 },
-      { note: 'input-held', reason: 'still-answering', inputId, conversationId },
-      { note: 'input-held', reason: 'recovery-question-changed', inputId, conversationId },
-      { note: 'input-held', reason: 'recovery-question-changed', inputId, conversationId },
-      { note: 'input-held', reason: 'recovery-question-changed', inputId, conversationId }
-    ]);
   });
 
   it('retains saved input-tab discard protection without creating or delivering new input', async () => {
@@ -3419,34 +2253,6 @@ describe('extension observation journal', () => {
     expect(seen).toEqual(['absent', 'empty', 'ok', null, null]);
   });
 
-  it('selects only the exact owned Goal tab without activating Chrome or opening a duplicate', async () => {
-    const conversationId = '22222222-3333-4444-5555-666666666666';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
-    const session = new FakeStorageArea();
-    const worker = loadWorker({ local, session });
-
-    await worker.registerTab(73);
-    await worker.send({ type: 'bind', conversationId }, 73);
-
-    expect(await worker.send({ type: 'focus_tab', conversationId, turnId: 'generation-owned' }, 73)).toMatchObject({
-      ok: true,
-      focused: true
-    });
-    expect(worker.tabsUpdate).toHaveBeenCalledTimes(1);
-    expect(worker.tabsUpdate).toHaveBeenCalledWith(73, { active: true });
-    expect(worker.windowsUpdate).not.toHaveBeenCalled();
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-
-    const other = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-    expect(await worker.send({ type: 'focus_tab', conversationId: other, turnId: 'wrong-chat' }, 73)).toMatchObject({
-      ok: false,
-      error: 'stale_conversation'
-    });
-    expect(worker.tabsUpdate).toHaveBeenCalledTimes(1);
-    expect(worker.windowsUpdate).not.toHaveBeenCalled();
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-  });
-
   it('retains an undeliverable final transcript through ordinary retry without starting Goal', async () => {
     const conversationId = '11111111-2222-3333-4444-555555555555';
     const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
@@ -4415,21 +3221,6 @@ describe('extension connection', () => {
     expect(pairBodies).toEqual([{ reuse: true }, { reconnect: true }]);
   });
 
-  it('forces an immediate overwrite in known and newly discovered ChatGPT tabs', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
-    const worker = loadWorker({ local, session: new FakeStorageArea(), fetch: app().fetch });
-    await worker.send({ type: 'bind', conversationId: '11111111-2222-3333-4444-555555555555' }, 11);
-    await worker.send({ type: 'bind', conversationId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }, 12);
-    worker.tabsQuery.mockResolvedValueOnce([{ id: 12 }, { id: 13 }]);
-
-    const result = await worker.send({ type: 'overwriteNow' });
-
-    expect(result).toMatchObject({ ok: true, tabs: 3, attempted: 3 });
-    expect(worker.tabsSendMessage).toHaveBeenCalledTimes(3);
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(11, { type: 'clf-overwrite-now' });
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(12, { type: 'clf-overwrite-now' });
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(13, { type: 'clf-overwrite-now' });
-  });
 });
 
 /**
@@ -4570,161 +3361,6 @@ it.each([
 });
 
 /**
- * #393, 2026-09-26: an attribution refresh reloaded a page in the middle of its stream, and the
- * turn was lost ("Resume stream unavailable"). Interrupted-response recovery needs a narrower
- * fence: a resumed stream stands down without spending the episode; once the current transport
- * error has disappeared the episode can be retired without navigation; a still-visible error
- * keeps the existing reload recovery.
- */
-it.each([
-  ['unattributed', { ok: true, draft: false, streaming: true }, 0],
-  ['unattributed', { ok: true, draft: false, streaming: true, approval: true }, 0],
-  ['unattributed', { ok: true, draft: false, streaming: false }, 1],
-  ['unattributed', null, 1],
-  ['blind', { ok: true, draft: false, streaming: true }, 0],
-  ['blind', { ok: true, draft: false, streaming: false }, 1],
-  ['assistant-error', { ok: true, draft: false, streaming: true, assistantError: true }, 1],
-  ['assistant-error', { ok: true, draft: false, streaming: true, assistantError: false }, 0],
-  ['assistant-error', { ok: true, draft: false, streaming: false, assistantError: true }, 1],
-  ['assistant-error', { ok: true, draft: false, streaming: false, assistantError: false }, 0],
-  ['assistant-error', { ok: true, draft: false, streaming: false }, 1],
-  ['assistant-error', null, 1],
-  ['silence', { ok: true, draft: false, streaming: true }, 1],
-  // 2026-10-12: a silent chat still showing ChatGPT's transport error is left for Stop + Continue.
-  ['silence', { ok: true, draft: false, streaming: true, assistantError: true }, 0],
-  ['silence', { ok: true, draft: false, streaming: false, assistantError: false }, 1],
-  // With automatic recovery off and no Goal no Continue follows, so the reload stays.
-  ['silence', { ok: true, draft: false, streaming: true, assistantError: true }, 1, false]
-])('for reason %s and page status %j reloads %i time(s)', async (reason, status, reloads, continueFollows = true) => {
-  const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-  const tab = { id: 76, url: `https://chatgpt.com/c/${conversationId}`, discarded: false, frozen: false };
-  const reload = vi.fn();
-  const call = vi.fn(async () => ({ ok: true }));
-  const source = backgroundSource.slice(backgroundSource.indexOf('async function performBrowserRepairs('),
-    backgroundSource.indexOf('\nfunction conversationStillOpen('));
-  const repair = vm.runInNewContext(`${source}\nperformBrowserRepairs`, {
-    tabConversations: { '76': conversationId }, tabDocuments: { '76': 'live-document' },
-    conversationForTab: (value: { url?: string }) => value.url?.split('/c/')[1] ?? null,
-    createChatTab: vi.fn(), call, tabReply: async () => status && { ...status, conversationId },
-    chrome: { tabs: { query: async () => [tab], reload, get: async () => tab, update: vi.fn() } },
-    CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
-  });
-  await repair([{ conversationId, token: `stream-${reason}`, reason, suspended: false, continueFollows }], {});
-  expect(reload).toHaveBeenCalledTimes(reloads);
-  const reported = call.mock.calls.map((args: unknown[]) => String(args[0]));
-  if ((reason === 'assistant-error' && status?.ok === true && status.streaming !== true &&
-      'assistantError' in status && status.assistantError === false) ||
-      (reason === 'silence' && continueFollows && status?.ok === true && 'assistantError' in status && status.assistantError === true)) {
-    expect(reported.some((url) => url.includes('repaired=') && url.includes('repairAction=preserved'))).toBe(true);
-    expect(reported.filter((url) => url.includes('repairFailed='))).toHaveLength(0);
-  } else {
-    expect(reported.filter((url) => url.includes('repairFailed='))).toHaveLength(1 - reloads);
-    // A stream that is running again is a reason to wait, and the app is told so (not "Reload failed").
-    if (reloads === 0) {
-      const failure = reported.find((url) => url.includes('repairFailed='))!;
-      expect(failure).toContain('&why=streaming');
-      expect(new URL(failure, 'http://localhost').searchParams.get('approval')).toBe(
-        status && 'approval' in status && status.approval === true ? '1' : null
-      );
-    }
-  }
-});
-
-it.each([true, false])('rejects another chat from the repair page check (streaming=%s)', async streaming => {
-  const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-  const otherChat = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
-  const tab = { id: 76, url: `https://chatgpt.com/c/${conversationId}` };
-  const reload = vi.fn();
-  const call = vi.fn(async () => ({ ok: true }));
-  const source = backgroundSource.slice(backgroundSource.indexOf('async function performBrowserRepairs('),
-    backgroundSource.indexOf('\nfunction conversationStillOpen('));
-  const repair = vm.runInNewContext(`${source}\nperformBrowserRepairs`, {
-    tabConversations: { '76': conversationId }, tabDocuments: { '76': 'live-document' },
-    conversationForTab: (value: { url?: string }) => value.url?.split('/c/')[1] ?? null,
-    createChatTab: vi.fn(), call,
-    tabReply: async () => {
-      // The selected tab changes chat while the page-status request is in flight.
-      tab.url = `https://chatgpt.com/c/${otherChat}`;
-      return { ok: true, conversationId: otherChat, streaming, approval: true };
-    },
-    chrome: { tabs: { query: async () => [tab], reload, get: async () => tab, update: vi.fn() } },
-    CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
-  });
-  await repair([{ conversationId, token: 'switched-chat', reason: 'unattributed' }], {});
-  expect(reload).not.toHaveBeenCalled();
-  expect(call).toHaveBeenCalledExactlyOnceWith('/status?repairFailed=switched-chat&repairAction=reloaded&why=changed&detail=other-chat');
-});
-
-it('leaves a Temporary Chat open when recovery would reload it', async () => {
-  const conversationId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-  const tab = { id: 76, url: `https://chatgpt.com/c/${conversationId}?temporary-chat=true` };
-  const reload = vi.fn();
-  const call = vi.fn(async () => ({ ok: true }));
-  const source = backgroundSource.slice(backgroundSource.indexOf('async function performBrowserRepairs('),
-    backgroundSource.indexOf('\nfunction conversationStillOpen('));
-  const repair = vm.runInNewContext(`${source}\nperformBrowserRepairs`, {
-    URL,
-    tabConversations: { '76': conversationId }, tabDocuments: { '76': 'live-document' },
-    conversationForTab: (value: { url?: string }) => new URL(value.url!).pathname.split('/c/')[1] ?? null,
-    createChatTab: vi.fn(), call, tabReply: async () => ({ ok: true, conversationId, streaming: false, assistantError: false }),
-    chrome: { tabs: { query: async () => [tab], reload, get: async () => tab, update: vi.fn() } },
-    CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
-  });
-
-  await repair([{ conversationId, token: 'temporary-repair', reason: 'unattributed' }], {});
-
-  expect(reload).not.toHaveBeenCalled();
-  expect(call).toHaveBeenCalledExactlyOnceWith('/status?repaired=temporary-repair&repairAction=preserved&preservedFor=temporary-chat');
-});
-
-it('keeps the temporary destination URL when a normal tab starts navigating there', async () => {
-  const conversationId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-  const tab = { id: 76, url: `https://chatgpt.com/c/${conversationId}`,
-    pendingUrl: `https://chatgpt.com/c/${conversationId}?temporary-chat=true` };
-  const reload = vi.fn();
-  const call = vi.fn(async () => ({ ok: true }));
-  const source = backgroundSource.slice(backgroundSource.indexOf('async function performBrowserRepairs('),
-    backgroundSource.indexOf('\nfunction conversationStillOpen('));
-  const repair = vm.runInNewContext(`${source}\nperformBrowserRepairs`, {
-    tabConversations: { '76': conversationId }, tabDocuments: { '76': 'live-document' },
-    conversationForTab: (value: { url?: string }) => value.url?.split('/c/')[1]?.split(/[?#]/)[0] ?? null,
-    createChatTab: vi.fn(), call,
-    tabReply: async () => ({ ok: true, conversationId, streaming: false, assistantError: false }),
-    chrome: { tabs: { query: async () => [tab], reload, get: async () => tab, update: vi.fn() } },
-    CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
-  });
-
-  await repair([{ conversationId, token: 'temporary-navigation', reason: 'unattributed' }], {});
-
-  expect(reload).not.toHaveBeenCalled();
-  expect(call).toHaveBeenCalledExactlyOnceWith('/status?repaired=temporary-navigation&repairAction=preserved&preservedFor=temporary-chat');
-});
-
-it('keeps a Temporary Chat open when its pending destination is a regular chat', async () => {
-  const conversationId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-  const tab = { id: 76,
-    url: `https://chatgpt.com/c/${conversationId}?temporary-chat=true`,
-    pendingUrl: `https://chatgpt.com/c/${conversationId}` };
-  const reload = vi.fn();
-  const call = vi.fn(async () => ({ ok: true }));
-  const source = backgroundSource.slice(backgroundSource.indexOf('async function performBrowserRepairs('),
-    backgroundSource.indexOf('\nfunction conversationStillOpen('));
-  const repair = vm.runInNewContext(`${source}\nperformBrowserRepairs`, {
-    tabConversations: { '76': conversationId }, tabDocuments: { '76': 'live-document' },
-    conversationForTab: (value: { url?: string }) => value.url?.split('/c/')[1]?.split(/[?#]/)[0] ?? null,
-    createChatTab: vi.fn(), call,
-    tabReply: async () => ({ ok: true, conversationId, streaming: false, assistantError: false }),
-    chrome: { tabs: { query: async () => [tab], reload, get: async () => tab, update: vi.fn() } },
-    CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
-  });
-
-  await repair([{ conversationId, token: 'leaving-temporary-chat', reason: 'unattributed' }], {});
-
-  expect(reload).not.toHaveBeenCalled();
-  expect(call).toHaveBeenCalledExactlyOnceWith('/status?repaired=leaving-temporary-chat&repairAction=preserved&preservedFor=temporary-chat');
-});
-
-/**
  * 2026-09-26: after an extension update, open tabs kept the old MAIN-world usage observer. The
  * worker asks usage.js to replace itself, and only while the page says it is not streaming.
  */
@@ -4799,72 +3435,6 @@ describe('this install\'s connector names', () => {
   });
 });
 
-describe('archiving retired worker chats (#1460)', () => {
-  const chat = 'aaaaaaaa-1111-4222-8333-444444444444';
-  function archiveWorker(outcome: unknown, job: Record<string, unknown> = { conversationId: chat }) {
-    const results: unknown[] = [];
-    let next: Record<string, unknown> | null = job;
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
-      fetch: async (input, init = {}) => {
-        const route = new URL(input).pathname;
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (route === '/worker-archive/next') { const body = next ?? { conversationId: null }; next = null; return response(200, body); }
-        if (route === '/worker-archive/result') { results.push(JSON.parse(String(init.body))); return response(200, { ok: true }); }
-        return response(200, {});
-      },
-      tabsSendMessage: async (_tabId, message) => message.type === 'clf-archive-chat' ? outcome : { ok: true }
-    });
-    return { worker, results };
-  }
-
-  it('archives the next chat from a registered ChatGPT page and reports what it said', async () => {
-    const { worker, results } = archiveWorker({ outcome: 'archived' });
-    await worker.createTab({ id: 1, url: 'https://chatgpt.com/' });
-    await worker.registerTab(1);
-    await worker.fireAlarm();
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(1, { type: 'clf-archive-chat', conversationId: chat, archive: true }, expect.objectContaining({ documentId: expect.any(String) }));
-    expect(results).toEqual([{ conversationId: chat, outcome: 'archived' }]);
-  });
-
-  it('defers when no ChatGPT page of this extension is open', async () => {
-    const { worker, results } = archiveWorker({ outcome: 'archived' });
-    await worker.fireAlarm();
-    expect(worker.tabsSendMessage).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'clf-archive-chat' }), expect.anything());
-    expect(results).toEqual([{ conversationId: chat, outcome: 'deferred' }]);
-  });
-
-  it('restores a chat the app archived before its worker is woken (#1701)', async () => {
-    const { worker, results } = archiveWorker({ outcome: 'unarchived' }, { conversationId: null, unarchive: chat });
-    await worker.createTab({ id: 1, url: 'https://chatgpt.com/' });
-    await worker.registerTab(1);
-    await worker.fireAlarm();
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(1, { type: 'clf-archive-chat', conversationId: chat, archive: false }, expect.objectContaining({ documentId: expect.any(String) }));
-    expect(results).toEqual([{ conversationId: chat, outcome: 'unarchived' }]);
-  });
-
-  it('never reports a restore as an archive, or the other way round', async () => {
-    const restoring = archiveWorker({ outcome: 'archived' }, { conversationId: null, unarchive: chat });
-    await restoring.worker.createTab({ id: 1, url: 'https://chatgpt.com/' });
-    await restoring.worker.registerTab(1);
-    await restoring.worker.fireAlarm();
-    expect(restoring.results).toEqual([{ conversationId: chat, outcome: 'failed' }]);
-    const archiving = archiveWorker({ outcome: 'unarchived' });
-    await archiving.worker.createTab({ id: 1, url: 'https://chatgpt.com/' });
-    await archiving.worker.registerTab(1);
-    await archiving.worker.fireAlarm();
-    expect(archiving.results).toEqual([{ conversationId: chat, outcome: 'failed' }]);
-  });
-
-  it('reports a failure the page could not explain as failed', async () => {
-    const { worker, results } = archiveWorker({ outcome: 'deleted' });
-    await worker.createTab({ id: 1, url: 'https://chatgpt.com/' });
-    await worker.registerTab(1);
-    await worker.fireAlarm();
-    expect(results).toEqual([{ conversationId: chat, outcome: 'failed' }]);
-  });
-});
-
 describe('a ChatGPT page that moves to a new address', () => {
   const chat = 'bbbbbbbb-1111-4222-8333-444444444444';
   function routeWorker() {
@@ -4907,243 +3477,6 @@ it('waits for rendering leases only through renderingLeases', () => {
   const source = readFileSync('extension/background.js', 'utf8');
   const raw = source.split('\n').filter(line => /await\s+activeTabs/.test(line) && !line.includes('renderingLeases'));
   expect(raw).toEqual([]);
-});
-
-describe('activity push wakes over /wake', () => {
-  const convA = '11111111-1111-4111-8111-111111111111';
-  const convB = '22222222-2222-4222-8222-222222222222';
-
-  it('forwards targeted activity wakes only to matching bound tabs and global wakes to all known tabs', async () => {
-    const sockets: any[] = [];
-    class FakeWebSocket {
-      url: string;
-      readyState = 0;
-      onopen: (() => void) | null = null;
-      onmessage: ((event: { data: unknown }) => void) | null = null;
-      onerror: (() => void) | null = null;
-      onclose: (() => void) | null = null;
-      sent: unknown[] = [];
-      constructor(url: string) {
-        this.url = url;
-        sockets.push(this);
-        queueMicrotask(() => {
-          this.readyState = 1;
-          this.onopen?.();
-        });
-      }
-      send(data: unknown) { this.sent.push(data); }
-      close() { this.readyState = 3; this.onclose?.(); }
-    }
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
-      session: new FakeStorageArea(),
-      WebSocket: FakeWebSocket,
-      fetch: async (input) => {
-        const pathName = new URL(input).pathname;
-        if (pathName === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (pathName === '/status') return response(200, { inputs: [], commands: [] });
-        if (pathName === '/bind') return response(200, { ok: true, sessionId: 'sess-1' });
-        return response(200, { ok: true });
-      }
-    });
-    await worker.registerTab(10, 'doc-10', `https://chatgpt.com/c/${convA}`);
-    await worker.send({ type: 'bind', conversationId: convA }, 10, 'doc-10');
-    await worker.registerTab(20, 'doc-20', `https://chatgpt.com/c/${convB}`);
-    await worker.send({ type: 'bind', conversationId: convB }, 20, 'doc-20');
-    await worker.startup();
-    await vi.waitFor(() => expect(sockets.length).toBeGreaterThan(0), { timeout: 5_000 });
-    const socket = sockets.at(-1)!;
-    expect(socket.sent).toContain('paired-token');
-
-    worker.tabsSendMessage.mockClear();
-    socket.onmessage?.({ data: `activity:${convA}` });
-    await vi.waitFor(() => expect(worker.tabsSendMessage).toHaveBeenCalledTimes(1), { timeout: 5_000 });
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(10, { type: 'clf-activity-wake', conversationId: convA });
-    expect(worker.tabsSendMessage).not.toHaveBeenCalledWith(20, expect.anything());
-
-    worker.tabsSendMessage.mockClear();
-    socket.onmessage?.({ data: 'activity' });
-    await vi.waitFor(() => expect(worker.tabsSendMessage).toHaveBeenCalledTimes(2), { timeout: 5_000 });
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(10, { type: 'clf-activity-wake' });
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(20, { type: 'clf-activity-wake' });
-
-    // Malformed non-empty activity:<id> payloads must not wake any tab.
-    worker.tabsSendMessage.mockClear();
-    socket.onmessage?.({ data: 'activity:not valid!' });
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    expect(worker.tabsSendMessage).not.toHaveBeenCalled();
-  });
-
-  it('unions unregistered queried tabs with bound tabs and paces sustained cross-tab wakes', async () => {
-    const sockets: any[] = [];
-    class FakeWebSocket {
-      url: string;
-      readyState = 0;
-      onopen: (() => void) | null = null;
-      onmessage: ((event: { data: unknown }) => void) | null = null;
-      onerror: (() => void) | null = null;
-      onclose: (() => void) | null = null;
-      constructor(url: string) {
-        this.url = url;
-        sockets.push(this);
-        queueMicrotask(() => {
-          this.readyState = 1;
-          this.onopen?.();
-        });
-      }
-      send() {}
-      close() { this.readyState = 3; this.onclose?.(); }
-    }
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
-      session: new FakeStorageArea(),
-      WebSocket: FakeWebSocket,
-      tabsQuery: async () => [
-        { id: 10, url: `https://chatgpt.com/c/${convA}` },
-        { id: 30, url: `https://chatgpt.com/c/${convA}` },
-        { id: 20, url: `https://chatgpt.com/c/${convB}` }
-      ],
-      fetch: async (input) => {
-        const pathName = new URL(input).pathname;
-        if (pathName === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (pathName === '/status') return response(200, { inputs: [], commands: [] });
-        if (pathName === '/bind') return response(200, { ok: true, sessionId: 'sess-1' });
-        return response(200, { ok: true });
-      }
-    });
-    await worker.registerTab(10, 'doc-10', `https://chatgpt.com/c/${convA}`);
-    await worker.send({ type: 'bind', conversationId: convA }, 10, 'doc-10');
-    await worker.startup();
-    await vi.waitFor(() => expect(sockets.length).toBeGreaterThan(0), { timeout: 5_000 });
-    const socket = sockets.at(-1)!;
-
-    // Tab 10 is registered while tab 30 is only discovered via tabs.query: both receive the wake once.
-    worker.tabsSendMessage.mockClear();
-    socket.onmessage?.({ data: `activity:${convA}` });
-    await vi.waitFor(() => expect(worker.tabsSendMessage).toHaveBeenCalledTimes(2), { timeout: 5_000 });
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(10, { type: 'clf-activity-wake', conversationId: convA });
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(30, { type: 'clf-activity-wake', conversationId: convA });
-
-    // A burst of 20 cross-tab wakes coalesces and stays bounded within the shared token bucket budget.
-    worker.tabsSendMessage.mockClear();
-    for (let i = 0; i < 10; i += 1) {
-      socket.onmessage?.({ data: `activity:${convA}` });
-      socket.onmessage?.({ data: `activity:${convB}` });
-    }
-    await new Promise((resolve) => setTimeout(resolve, 260));
-    expect(worker.tabsSendMessage.mock.calls.length).toBeLessThanOrEqual(8);
-    await vi.waitFor(() => {
-      const sentTabIds = worker.tabsSendMessage.mock.calls.map((call) => call[0]);
-      expect(sentTabIds).toContain(10);
-      expect(sentTabIds).toContain(30);
-      expect(sentTabIds).toContain(20);
-    }, { timeout: 5_000 });
-    socket.close();
-  });
-
-  it('merges queued wakes with differing conversation targets for the same tab into an unfiltered wake', async () => {
-    const sockets: any[] = [];
-    class FakeWebSocket {
-      url: string;
-      readyState = 0;
-      onopen: (() => void) | null = null;
-      onmessage: ((event: { data: unknown }) => void) | null = null;
-      onerror: (() => void) | null = null;
-      onclose: (() => void) | null = null;
-      constructor(url: string) {
-        this.url = url;
-        sockets.push(this);
-        queueMicrotask(() => {
-          this.readyState = 1;
-          this.onopen?.();
-        });
-      }
-      send() {}
-      close() { this.readyState = 3; this.onclose?.(); }
-    }
-    let navigated = false;
-    let fakeNow = 1_000_000;
-    let nextTimerId = 1;
-    const timers = new Map<number, { due: number; fn: () => void }>();
-    const FakeDate = class extends Date {
-      constructor(...args: unknown[]) {
-        if (args.length === 0) super(fakeNow);
-        else super(...(args as [number]));
-      }
-      static override now() { return fakeNow; }
-    } as unknown as DateConstructor;
-    const fakeSetTimeout = ((fn: () => void, ms = 0) => {
-      const id = nextTimerId++;
-      timers.set(id, { due: fakeNow + Math.max(0, ms), fn });
-      return id as unknown as ReturnType<typeof setTimeout>;
-    }) as typeof setTimeout;
-    const fakeClearTimeout = ((id: ReturnType<typeof setTimeout>) => {
-      timers.delete(id as unknown as number);
-    }) as typeof clearTimeout;
-    const advanceClock = async (ms: number) => {
-      fakeNow += ms;
-      for (const [id, entry] of [...timers.entries()].sort((a, b) => a[1].due - b[1].due)) {
-        if (entry.due <= fakeNow && timers.delete(id)) entry.fn();
-      }
-      for (let i = 0; i < 8; i += 1) await Promise.resolve();
-    };
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
-      session: new FakeStorageArea(),
-      WebSocket: FakeWebSocket,
-      clock: { Date: FakeDate, setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout },
-      tabsQuery: async () => [{ id: 10, url: `https://chatgpt.com/c/${navigated ? convB : convA}` }],
-      fetch: async (input) => {
-        const pathName = new URL(input).pathname;
-        if (pathName === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (pathName === '/status') return response(200, { inputs: [], commands: [] });
-        if (pathName === '/bind') return response(200, { ok: true, sessionId: 'sess-1' });
-        return response(200, { ok: true });
-      }
-    });
-    await worker.registerTab(10, 'doc-10', `https://chatgpt.com/c/${convA}`);
-    await worker.send({ type: 'bind', conversationId: convA }, 10, 'doc-10');
-    await worker.startup();
-    await vi.waitFor(() => expect(sockets.length).toBeGreaterThan(0), { timeout: 5_000 });
-    const socket = sockets.at(-1)!;
-
-    // Drain initial token bucket with the VM clock pinned below refill so subsequent wakes queue.
-    for (let i = 0; i < 6; i += 1) socket.onmessage?.({ data: `activity:${convA}` });
-    await advanceClock(10);
-    worker.tabsSendMessage.mockClear();
-
-    // Tab navigated to convB while still bound to convA; queueing convB then convA must merge to unfiltered.
-    navigated = true;
-    socket.onmessage?.({ data: `activity:${convB}` });
-    socket.onmessage?.({ data: `activity:${convA}` });
-    for (let i = 0; i < 8; i += 1) await Promise.resolve();
-    expect(worker.tabsSendMessage).not.toHaveBeenCalled();
-
-    await advanceClock(250);
-    expect(worker.tabsSendMessage).toHaveBeenCalledTimes(1);
-    expect(worker.tabsSendMessage).toHaveBeenCalledWith(10, { type: 'clf-activity-wake' });
-
-    // Peer socket close clears queued wakes and discards in-flight tab discovery from the closed epoch.
-    for (let i = 0; i < 6; i += 1) socket.onmessage?.({ data: `activity:${convA}` });
-    await advanceClock(10);
-    worker.tabsSendMessage.mockClear();
-
-    let resolveDelayedQuery: ((tabs: Array<{ id: number; url: string }>) => void) | null = null;
-    worker.tabsQuery.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveDelayedQuery = resolve; })
-    );
-    socket.onmessage?.({ data: `activity:${convB}` });
-    await vi.waitFor(() => expect(resolveDelayedQuery).not.toBeNull(), { timeout: 5_000 });
-
-    // Also queue a wake before the peer closes the socket: onclose must cancel the drain timer and clear the queue.
-    socket.onmessage?.({ data: `activity:${convA}` });
-    for (let i = 0; i < 8; i += 1) await Promise.resolve();
-    socket.close();
-
-    resolveDelayedQuery!([{ id: 99, url: `https://chatgpt.com/c/${convB}` }]);
-    await advanceClock(400);
-    expect(worker.tabsSendMessage).not.toHaveBeenCalled();
-  });
 });
 
 it.each(['goal_open', 'goal_objective', 'goal_ack'])('does not forward the retired %s RPC even under a legacy test manifest', async type => {
@@ -5256,4 +3589,66 @@ it('does not wake a disconnected worker solely for inert saved revival markers',
   expect(local.data.disconnected).toBe(true);
   expect(local.data.token).toBe(null);
   expect(local.data.deferredRevivals).toEqual(deferredRevivals);
+});
+
+it.each(['load_failure', 'conversation_deleted', 'usage_observation', 'focus_tab', 'page_note', 'overwriteNow', 'tabStatus', 'cos_sign_in_transfer'])('rejects retired page observation/presentation RPC %s without side effects', async type => {
+  const id = '11111111-2222-4333-8444-555555555555';
+  const local = new FakeStorageArea({port: 8765, token: 'paired-token'});
+  const session = new FakeStorageArea({keepAwakeTabs: {'73': 'old-document'}, cosSignInFlowTabs: {'73': {at: 1}}, errorPageReloads: {'73': {at: 1, count: 2}}});
+  const prior = structuredClone(session.data);
+  const fetch = vi.fn(async (url: string) => response(200, new URL(url).pathname === '/hello'
+    ? {app: 'chat-on-steroids', paired: true} : {ok: true}));
+  const worker = loadWorker({local, session, fetch, tabsGet: async tab => ({id: tab, url: `https://chatgpt.com/c/${id}`})});
+  await worker.registerTab(73);
+  expect(await worker.send({type, id, conversationId: id, note: 'announcement-closed', rows: []}, 73))
+    .toEqual({ok: false, error: 'unknown_message'});
+  expect(fetch.mock.calls.some(([url]) => ['/page-note', '/usage', '/conversation-deleted', '/cos-browser/sign-in'].includes(new URL(url).pathname))).toBe(false);
+  expect(worker.tabsUpdate).not.toHaveBeenCalled();
+  expect(worker.tabsRemove).not.toHaveBeenCalled();
+  for (const key of ['keepAwakeTabs', 'cosSignInFlowTabs', 'errorPageReloads']) expect(session.data[key]).toEqual(prior[key]);
+});
+
+it('ignores retired page jobs and keeps connection diagnostics without DOM or login probes', async () => {
+  const conversationId = '11111111-2222-4333-8444-555555555555', nonce = '22222222-3333-4444-8555-666666666666';
+  const requests: string[] = [];
+  const worker = loadWorker({local: new FakeStorageArea({port: 8765, token: 'paired-token'}), session: new FakeStorageArea(),
+    tabsQuery: async () => [{id: 73, windowId: 7, status: 'complete', url: `https://chatgpt.com/c/${conversationId}`}],
+    tabsGet: async tab => ({id: tab, status: 'complete', url: `https://chatgpt.com/c/${conversationId}`}),
+    fetch: async url => {
+      const route = new URL(url).pathname; requests.push(route);
+      if (route === '/hello') return response(200, {app: 'chat-on-steroids', paired: true});
+      return response(200, {ok: true, reveals: [conversationId], follow: conversationId,
+        imageExports: [{nonce, conversationId, messageId: 'synthetic-message', assetId: 'synthetic-asset'}],
+        webChatTitleCheck: {id: nonce, conversationId}, repairs: [{conversationId, token: nonce}]});
+    }});
+  await worker.registerTab(73);
+  await worker.fireAlarm();
+  expect(worker.tabsCreate).not.toHaveBeenCalled();
+  expect(worker.tabsReload).not.toHaveBeenCalled();
+  expect(worker.windowsUpdate).not.toHaveBeenCalled();
+  expect(worker.tabsUpdate.mock.calls.some(([, patch]) => 'active' in patch || 'url' in patch)).toBe(false);
+  expect(worker.tabsSendMessage.mock.calls.some(([, message]) => /clf-(?:page-(?:status|checks)|image-export|archive-chat|keep-awake|repair-check|resume-compaction|check-web-chat-title|overwrite-now|activity-wake)/.test(String(message.type)))).toBe(false);
+  expect(worker.scriptingExecuteScript.mock.calls.some(([options]) => String(options.func).includes('/api/auth/session'))).toBe(false);
+  expect(requests.some(route => ['/image-export', '/browser/web-chat-title', '/repairs/claim', '/worker-archive/next', '/browser/presence', '/cos-browser/sign-in'].includes(route))).toBe(false);
+  expect(requests).toContain('/diagnostics');
+});
+
+it('confirms saved browser preferences without invoking retired page presentation', async () => {
+  const nonce = '11223344-5566-4788-8999-aabbccddeeff';
+  const local = new FakeStorageArea({port: 8765, token: 'paired-token', renderStreamEnabled: false, showStreamTimes: true});
+  const receipts: unknown[] = [];
+  const worker = loadWorker({local, session: new FakeStorageArea(), fetch: async (url, init = {}) => {
+    const route = new URL(url).pathname;
+    if (route === '/hello') return response(200, {app: 'chat-on-steroids', paired: true});
+    if (route === '/browser/preferences') receipts.push(JSON.parse(String(init.body)));
+    return response(200, {ok: true, browserPreferenceRequest: {
+      nonce, expiresAt: Date.now() + 60_000, patch: {overwrite: true, durations: false}
+    }});
+  }});
+  await worker.fireAlarm();
+  expect(local.data.renderStreamEnabled).toBe(true);
+  expect(local.data.showStreamTimes).toBe(false);
+  expect(receipts.length).toBeGreaterThan(0);
+  for (const receipt of receipts) expect(receipt).toEqual({nonce, values: {overwrite: true, durations: false}});
+  expect(worker.tabsSendMessage.mock.calls.some(([, message]) => message.type === 'clf-overwrite-now')).toBe(false);
 });

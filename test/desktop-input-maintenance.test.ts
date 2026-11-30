@@ -50,37 +50,6 @@ it.each(['helper', 'unmarked', 'other-command'])('terminal Project-entry failure
   if (mode === 'helper') expect(h.sendMessage).toHaveBeenCalledWith(8, { type: 'clf-tab-close-check', conversationId: secondId,
     failedCommand: { id: firstId, client: 'resume-client' } }, { documentId: source.documentId });
 });
-it('executes a due refresh without probing retired input readiness', async () => {
-  const h = await worker([{ id: firstId, conversationId: null }]);
-  h.tabs.push({ id: 8, url: `https://chatgpt.com/c/${secondId}` }, { id: 9, url: 'https://chatgpt.com/' });
-  const originalFetch = h.fetch.getMockImplementation()!;
-  h.fetch.mockImplementation(async (url, init) => {
-    const reply = await originalFetch(url, init);
-    if (new URL(url).pathname === '/status') return { ...reply, json: async () => ({ ok: true,
-      inputs: [{ id: firstId, conversationId: null }], repairs: [{ conversationId: secondId, token: 'due-repair' }] }) };
-    return reply;
-  });
-  await h.maintain();
-  expect(h.reload).toHaveBeenCalledExactlyOnceWith(8);
-  expect(h.fetch.mock.calls.some(([url]) => new URL(url).searchParams.get('repaired') === 'due-repair')).toBe(true);
-  expect(h.sendMessage.mock.calls.some(([, message]) => ['clf-input-reuse-state', 'clf-desktop-input'].includes(message.type))).toBe(false);
-});
-
-it('withholds queued input from a document being refreshed in the same pass', async () => {
-  const h = await worker([{ id: firstId, conversationId: secondId }]);
-  h.tabs.push({ id: 8, url: `https://chatgpt.com/c/${secondId}` });
-  const originalFetch = h.fetch.getMockImplementation()!;
-  h.fetch.mockImplementation(async (url, init) => {
-    const reply = await originalFetch(url, init);
-    if (new URL(url).pathname === '/status') return { ...reply, json: async () => ({ ok: true,
-      inputs: [{ id: firstId, conversationId: secondId }], repairs: [{ conversationId: secondId, token: 'due-repair' }] }) };
-    return reply;
-  });
-  await h.maintain();
-  expect(h.reload).toHaveBeenCalledExactlyOnceWith(8);
-  expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-desktop-input')).toBe(false);
-  expect(h.create).not.toHaveBeenCalled();
-});
 
 type Tab = { id: number; url?: string; pendingUrl?: string; windowId?: number; active?: boolean; pinned?: boolean };
 async function worker(inputs: Array<{ id: string; conversationId: string | null; directTurn?: { id: string; startedAt: number }; supersededConversationId?: string; project?: string; branch?: { conversationId: string; messageId: string } }>, modelCatalogRequest?: { nonce: string; expiresAt: number; allowOpen?: boolean }, priorLocal: Record<string, unknown> = {}, priorSession: Record<string, unknown> = {}, rendered?: Set<number>, hooks: { revoke?: () => Promise<void> } = {}) {
@@ -150,12 +119,12 @@ async function worker(inputs: Array<{ id: string; conversationId: string | null;
     fetch, URL, URLSearchParams, AbortController, setTimeout, clearTimeout, TextEncoder, console
   });
   vm.runInContext(activeTabsSource, context);
-  vm.runInContext(`${source}\nglobalThis.testMaintenance = { load, maintain, releaseTab, serializeTab, noteTabConversation, createChatTab, authorizeDocument, drainCommandAcks, reloadForExtensionUpdate, setWorkerStamp: (value) => { workerStampValue = value; }, events: HANDLERS.events, bind: HANDLERS.bind, closed: HANDLERS.closed, loadFailure: HANDLERS.load_failure, correlate: HANDLERS.correlate, unpair: HANDLERS.unpair, pair: HANDLERS.pair, applyRequestedBrowserPreferences };`, context);
+  vm.runInContext(`${source}\nglobalThis.testMaintenance = { load, maintain, releaseTab, serializeTab, noteTabConversation, createChatTab, authorizeDocument, drainCommandAcks, reloadForExtensionUpdate, setWorkerStamp: (value) => { workerStampValue = value; }, events: HANDLERS.events, bind: HANDLERS.bind, closed: HANDLERS.closed, correlate: HANDLERS.correlate, unpair: HANDLERS.unpair, pair: HANDLERS.pair, applyRequestedBrowserPreferences };`, context);
   const api = context.testMaintenance as { releaseTab(...args: any[]): Promise<any>; serializeTab(tab: number, operation: () => Promise<any>): Promise<any>; noteTabConversation(source: any, conversationId: string): Promise<any>; applyRequestedBrowserPreferences(request: object): Promise<void>; authorizeDocument(sender: unknown, message: unknown): Promise<any>; load(): Promise<void>; maintain(): Promise<void>; createChatTab(url: string, background: boolean): Promise<Tab> };
   await api.load();
   Object.assign(api, { query });
   const updated = (id: number, change: object) => tabUpdated.addListener.mock.calls[0]![0](id, change, tabs.find(tab => tab.id === id));
-  return { ...api, scripting, updated, update, advance, navigator: browserNavigator, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, bind: (context.testMaintenance as any).bind as (message: any, sender: any, source: any) => Promise<any>, correlate: (context.testMaintenance as any).correlate as (message: any, sender: any, source: any) => Promise<any>, closed: (context.testMaintenance as any).closed as (message: any, sender: any, source: any) => Promise<any>, loadFailure: (context.testMaintenance as any).loadFailure as (message: any, sender: any, source: any) => Promise<any>, unpair: (context.testMaintenance as any).unpair as () => Promise<any>, pair: (context.testMaintenance as any).pair as () => Promise<any>, reloadForExtensionUpdate: (context.testMaintenance as any).reloadForExtensionUpdate as (...args: any[]) => Promise<void>, setWorkerStamp: (context.testMaintenance as any).setWorkerStamp as (value: string) => void, query, create, sendMessage, tabs, fetch, windows, remove, reload, runtimeReload, local, localSaved, saved };
+  return { ...api, scripting, updated, update, advance, navigator: browserNavigator, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, bind: (context.testMaintenance as any).bind as (message: any, sender: any, source: any) => Promise<any>, correlate: (context.testMaintenance as any).correlate as (message: any, sender: any, source: any) => Promise<any>, closed: (context.testMaintenance as any).closed as (message: any, sender: any, source: any) => Promise<any>, unpair: (context.testMaintenance as any).unpair as () => Promise<any>, pair: (context.testMaintenance as any).pair as () => Promise<any>, reloadForExtensionUpdate: (context.testMaintenance as any).reloadForExtensionUpdate as (...args: any[]) => Promise<void>, setWorkerStamp: (context.testMaintenance as any).setWorkerStamp as (value: string) => void, query, create, sendMessage, tabs, fetch, windows, remove, reload, runtimeReload, local, localSaved, saved };
 }
 
 describe('one browser maintenance flight per desktop outbox publication', () => {
@@ -219,13 +188,12 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
   it.each([true, false])('does not take a chat leaving ChatGPT\'s "could not be loaded" page for the user closing it (reported: %s)', async reported => {
     // #1086: Retry on ChatGPT's load-failure surface (pressed by the page's own recovery or by the
     // user) took the tab to the home page, and the app paused the chat's recovery as if closed.
-    const h = await worker([]);
+    const h = await worker([], undefined, {}, reported ? {tabReuses: {'7': {documentId: 'failed-document', conversationId: secondId, at: Date.now()}}} : {});
     const tab: Tab = { id: 7, url: `https://chatgpt.com/c/${secondId}`, active: false };
     h.tabs.push(tab);
     const sender = { tab, documentId: 'failed-document', frameId: 0, url: tab.url };
     const source = await h.authorizeDocument(sender, { navigationEpoch: 1 });
     await h.noteTabConversation(source, secondId);
-    if (reported) expect(await h.loadFailure({ conversationId: secondId }, sender, source)).toEqual({ ok: true });
     // The page reported departure while Chrome is navigating to home; its
     // committed tab.url still names the now-left conversation.
     tab.pendingUrl = 'https://chatgpt.com/';
@@ -233,17 +201,6 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     const closes = h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/closed')
       .map(([, init]) => JSON.parse(String(init!.body)));
     expect(closes).toEqual([{ conversationId: secondId, manual: !reported }]);
-  });
-
-  it('accepts a load-failure report only for the chat its own document shows', async () => {
-    const h = await worker([]);
-    const tab = { id: 7, url: `https://chatgpt.com/c/${secondId}`, active: false };
-    h.tabs.push(tab);
-    const sender = { tab, documentId: 'failed-document', frameId: 0, url: tab.url };
-    const source = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    await h.noteTabConversation(source, secondId);
-    expect(await h.loadFailure({ conversationId: firstId }, sender, source)).toEqual({ ok: false });
-    expect(await h.loadFailure({ conversationId: 'not-a-chat' }, sender, source)).toEqual({ ok: false });
   });
 
   it.each(['left-over', 'recent', 'active', 'listed', 'typed-into', 'no-list'])('closes a start page the app opened for a message it no longer lists (%s)', async mode => {

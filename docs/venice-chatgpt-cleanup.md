@@ -265,8 +265,16 @@ mainのmodel / Project API・plugin台帳・外部MCP managerはそのまま。�
 旧revival markerによる専用wakeだけを外し、保存値の削除で代用しない。
 専用52ケースの廃止・新規11ケース、混在検査の継続先は`venice-command-retirement.md`。
 
+## 第十段階: 旧renderer翻訳とページ観測・表示補助を整理する
+
+旧8 RPCとlogin / presence / repair / export / title / archive / keep-awake・activity page wakeを所有者ごと削除する。
+rendererは未参照の専用説明36キーだけを13カタログから削除し、参照中の専用UI文言・動的文言・共通権限と履歴の翻訳は残す。
+診断のpage / tab / signInOfferはnull。ブラウザー名・tab状態、共通browser設定receipt、記録と安全guardを維持する。
+専用136ケースの廃止・新規23ケース、混在検査の継続先と再実行は`venice-page-ui-retirement.md`。
+Venice UIは英語／日本語と狭幅の実Electronで確認し、現行の見た目を変更しない。
+
 ## 次のまとまり
 
-rendererの旧ChatGPT専用翻訳と残るページ観測・表示補助を、現在のVenice UI・共通記録から分離する。
-保存済み設定・互換receiptと履歴、承認・ツール・通知は維持し、未使用の所有者を確認したまとまりごとに整理する。
+残るrendererの旧ChatGPT Settings / onboarding・専用設定の参照所有者を、共通設定と表示から分離する。
+現在参照されている翻訳だけを先に削除しない。ローカルProject・承認・ツール・履歴・通知とCore Stop、保存済み設定・互換receiptを維持する。
 Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。

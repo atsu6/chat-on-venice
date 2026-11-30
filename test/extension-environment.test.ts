@@ -3,8 +3,8 @@ import vm from 'node:vm';
 import { expect, it, vi } from 'vitest';
 
 /**
- * 2026-10-15: the diagnostics report names the browser, counts ChatGPT tabs by state and says which
- * of ChatGPT's controls the extension still finds. Names, versions, counts and booleans only.
+ * Keep browser identity and tab counts after retiring provider DOM checks.
+ * No page text or controls are requested; the nullable page slot remains on the wire.
  */
 const source = readFileSync('extension/background.js', 'utf8');
 const start = source.indexOf('async function browserIdentity()');
@@ -44,10 +44,9 @@ it('names Chrome-family browsers by their brand and counts ChatGPT tabs by state
   expect(await run()).toEqual({
     browser: { name: 'Google Chrome', version: '154.0.7400.12' },
     tabs: { open: 5, discarded: 1, frozen: 1, loading: 1, grouped: 2, inBackgroundWindow: 2 },
-    page: { composer: true, sendArea: true, modelMenu: true, plusMenu: true, language: 'de-DE' }
+    page: null
   });
-  // The most recently used tab that is awake and loaded answers, not a discarded or frozen one.
-  expect(tabReply).toHaveBeenCalledExactlyOnceWith(6, { type: 'clf-page-checks' });
+  expect(tabReply).not.toHaveBeenCalled();
 });
 
 it('names Firefox from its own browser info', async () => {
@@ -56,16 +55,18 @@ it('names Firefox from its own browser info', async () => {
     tabs: { open: 0, discarded: 0, frozen: 0, loading: 0, grouped: 0, inBackgroundWindow: 0 }, page: null });
 });
 
-it('keeps only names, versions and booleans, whatever a page or the browser answers', async () => {
+it('sanitizes browser identity without reading private provider page data', async () => {
   const navigator = { userAgentData: { brands: [{ brand: 'Evil <b>Brand</b> with a very long name that goes on', version: '1' }] } };
-  const { run } = environment({ tabs: [tabs[0]!], navigator,
+  const { run, tabReply } = environment({ tabs: [tabs[0]!], navigator,
     reply: () => ({ composer: 'yes', sendArea: true, modelMenu: 1, plusMenu: false, language: 'en', text: 'private chat text' }) });
   expect(await run()).toEqual({ browser: { name: 'unknown', version: null },
     tabs: { open: 1, discarded: 0, frozen: 0, loading: 0, grouped: 0, inBackgroundWindow: 0 },
-    page: { composer: false, sendArea: true, modelMenu: false, plusMenu: false, language: 'en' } });
+    page: null });
+  expect(tabReply).not.toHaveBeenCalled();
 });
 
-it('reports no page when no tab can answer', async () => {
-  const { run } = environment({ tabs: [tabs[0]!], reply: () => new Error('no receiver') });
+it('never probes a provider page even when its old receiver would fail', async () => {
+  const { run, tabReply } = environment({ tabs: [tabs[0]!], reply: () => new Error('no receiver') });
   expect((await run() as { page: unknown }).page).toBeNull();
+  expect(tabReply).not.toHaveBeenCalled();
 });

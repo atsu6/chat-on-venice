@@ -1966,11 +1966,7 @@ async function adoptBackgroundGroup(owns) {
   }
   return false;
 }
-/** Whether this tab sits in the app's own tab group, where Chrome pauses it once collapsed (#128). */
-async function inAppGroup(tab) {
-  if (!groupsAvailable() || !Number.isInteger(tab?.groupId) || tab.groupId < 0) return false;
-  return (await storedBackgroundGroup())?.id === tab.groupId;
-}
+
 /** Only app-owned windows are sized; no tab placement changes window focus/state. */
 async function createChatTab(url, background = false, active = !background) {
   if (!background) return createUserWindowTab(url, active);
@@ -1994,7 +1990,7 @@ async function createChatTab(url, background = false, active = !background) {
   });
 }
 
-/** How long a status pass waits for the rendering leases before it goes on to its repairs. */
+/** Bound rendering leases so common maintenance can continue. */
 const RENDERING_LEASE_WAIT_MS = 3000;
 /** A rendering lease change, waited for a bounded time and never failing its caller; it goes on by itself. */
 function renderingLeases(change) {
@@ -2041,134 +2037,12 @@ globalThis.chrome?.debugger?.onDetach.addListener(source => {
   void activeTabs?.detached(source).catch(() => undefined);
   void getBrowserController().then(controller => controller?.detached(source)).catch(() => undefined);
 });
-const ACTIVITY_WAKE_BURST = 6;
-const ACTIVITY_WAKE_INTERVAL_MS = 200;
-const ACTIVITY_WAKE_QUEUE_CAP = 64;
-let activityWakeTokens = ACTIVITY_WAKE_BURST;
-let activityWakeLastRefillAt = 0;
-let activityWakeDrainTimer = null;
-let activityWakeEpoch = 0;
-const pendingActivityWakeTabs = new Map();
-
-function resetActivityWakeLimiter() {
-  activityWakeEpoch += 1;
-  if (activityWakeDrainTimer !== null) {
-    clearTimeout(activityWakeDrainTimer);
-    activityWakeDrainTimer = null;
-  }
-  pendingActivityWakeTabs.clear();
-  activityWakeTokens = ACTIVITY_WAKE_BURST;
-  activityWakeLastRefillAt = 0;
-}
 
 function closeWakeSocket() {
-  resetActivityWakeLimiter();
   const previous = wakeSocket; wakeSocket = null;
   if (previous) previous.close();
 }
 
-function takeActivityWakeToken(now = Date.now()) {
-  if (activityWakeLastRefillAt === 0) activityWakeLastRefillAt = now;
-  else if (now > activityWakeLastRefillAt) {
-    const gained = Math.floor((now - activityWakeLastRefillAt) / ACTIVITY_WAKE_INTERVAL_MS);
-    if (gained > 0) {
-      activityWakeTokens = Math.min(ACTIVITY_WAKE_BURST, activityWakeTokens + gained);
-      activityWakeLastRefillAt += gained * ACTIVITY_WAKE_INTERVAL_MS;
-    }
-  }
-  if (activityWakeTokens <= 0) return false;
-  activityWakeTokens -= 1;
-  return true;
-}
-
-function dispatchActivityWakeToTab(id, target) {
-  if (disconnected || typeof chrome.tabs?.sendMessage !== 'function') return;
-  const message = target ? { type: 'clf-activity-wake', conversationId: target } : { type: 'clf-activity-wake' };
-  try {
-    void chrome.tabs.sendMessage(id, message).catch(() => undefined);
-  } catch {
-    // Tab may be navigating/unloading; ordinary fallback polling still delivers.
-  }
-}
-
-function drainActivityWakeTabs() {
-  activityWakeDrainTimer = null;
-  if (disconnected || typeof chrome.tabs?.sendMessage !== 'function') {
-    resetActivityWakeLimiter();
-    return;
-  }
-  while (pendingActivityWakeTabs.size > 0 && takeActivityWakeToken()) {
-    const next = pendingActivityWakeTabs.entries().next().value;
-    if (!next) break;
-    const [tabId, target] = next;
-    pendingActivityWakeTabs.delete(tabId);
-    dispatchActivityWakeToTab(tabId, target);
-  }
-  if (pendingActivityWakeTabs.size > 0) {
-    const now = Date.now();
-    const waitMs = activityWakeLastRefillAt === 0
-      ? ACTIVITY_WAKE_INTERVAL_MS
-      : Math.max(1, ACTIVITY_WAKE_INTERVAL_MS - (now - activityWakeLastRefillAt));
-    activityWakeDrainTimer = setTimeout(drainActivityWakeTabs, waitMs);
-  }
-}
-
-function queueActivityWakeTab(id, target) {
-  if (pendingActivityWakeTabs.size === 0 && takeActivityWakeToken()) {
-    dispatchActivityWakeToTab(id, target);
-    return;
-  }
-  if (pendingActivityWakeTabs.has(id)) {
-    const prev = pendingActivityWakeTabs.get(id);
-    pendingActivityWakeTabs.set(id, prev === target ? target : null);
-  } else {
-    if (pendingActivityWakeTabs.size >= ACTIVITY_WAKE_QUEUE_CAP) {
-      const oldest = pendingActivityWakeTabs.keys().next().value;
-      if (oldest !== undefined) pendingActivityWakeTabs.delete(oldest);
-    }
-    pendingActivityWakeTabs.set(id, target);
-  }
-  if (activityWakeDrainTimer === null) {
-    const now = Date.now();
-    const waitMs = activityWakeLastRefillAt === 0
-      ? ACTIVITY_WAKE_INTERVAL_MS
-      : Math.max(1, ACTIVITY_WAKE_INTERVAL_MS - (now - activityWakeLastRefillAt));
-    activityWakeDrainTimer = setTimeout(drainActivityWakeTabs, waitMs);
-  }
-}
-
-/** Unions registry-known tab IDs with matching open ChatGPT tabs (discovering unregistered tabs). */
-async function unionQueriedChatGptTabs(knownIds, target = null) {
-  let queried = [];
-  if (typeof chrome.tabs?.query === 'function') {
-    try {
-      const discovered = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
-      queried = discovered
-        .filter((tab) => tab && typeof tab.id === 'number' && Number.isInteger(tab.id) &&
-          (!target || conversationFromUrl(tab.url) === target))
-        .map((tab) => tab.id);
-    } catch {
-      queried = [];
-    }
-  }
-  return [...new Set([...knownIds, ...queried])];
-}
-
-/** Wakes matching open ChatGPT tab(s) so `/activity` reacts without waiting for the poll timer. */
-async function notifyActivityTabs(conversationId) {
-  const epoch = activityWakeEpoch;
-  await load();
-  if (disconnected || epoch !== activityWakeEpoch || typeof chrome.tabs?.sendMessage !== 'function') return;
-  const target = conversationId ? cleanConversationId(conversationId) : null;
-  if (conversationId && !target) return;
-  const known = Object.entries(tabConversations)
-    .filter(([, value]) => !target || cleanConversationId(value) === target)
-    .map(([key]) => Number(key))
-    .filter((id) => Number.isInteger(id));
-  const tabIds = await unionQueriedChatGptTabs(known, target);
-  if (disconnected || epoch !== activityWakeEpoch || typeof chrome.tabs?.sendMessage !== 'function') return;
-  for (const id of tabIds) queueActivityWakeTab(id, target);
-}
 function connectWakeSocket() {
   if (!token || disconnected || !port || typeof WebSocket === 'undefined') return;
   // Which copy this is, never a credential: the token goes in the first message, below.
@@ -2189,17 +2063,12 @@ function connectWakeSocket() {
     else if (event.data === 'wake') {
       void pumpBrowserControl().catch(() => undefined);
       void maintain(true).catch(() => undefined);
-    } else if (event.data === 'activity') {
-      void notifyActivityTabs(null).catch(() => undefined);
-    } else if (typeof event.data === 'string' && event.data.startsWith('activity:')) {
-      void notifyActivityTabs(event.data.slice('activity:'.length)).catch(() => undefined);
     }
   };
   connection.onerror = () => connection.close();
   connection.onclose = () => {
     if (wakeSocket === connection) {
       wakeSocket = null;
-      resetActivityWakeLimiter();
       void activeTabs?.revoke().catch(() => undefined);
     }
   };
@@ -2225,7 +2094,6 @@ async function applyRequestedBrowserPreferences(request) {
       const actual = await chrome.storage.local.get(['renderStreamEnabled', 'showStreamTimes']);
       receipt = { nonce: request.nonce, values: { overwrite: actual.renderStreamEnabled !== false, durations: actual.showStreamTimes === true } };
       await chrome.storage.session.set({ [key]: receipt });
-      if (request.patch.overwrite === true) await HANDLERS.overwriteNow();
     } catch {
       receipt = { nonce: request.nonce, values: null, error: 'The extension could not confirm its saved preferences. Refresh before retrying.' };
       await chrome.storage.session.set({ [key]: receipt });
@@ -2526,149 +2394,6 @@ function writeAppearance(json) {
     });
 }
 
-/**
- * "Open in ChatGPT" from the app, shown in this browser: the chat's tab if it has one, else a new
- * one. The app asks here rather than the OS, which can pick another browser or account (#882).
- */
-/** Exports this worker has already handed to a page, so the next /status does not hand them out twice. */
-const imageExportsInFlight = new Set();
-/** How long a page may take to fetch and encode one original image. */
-const IMAGE_EXPORT_PAGE_MS = 45_000;
-
-/**
- * A generated image's original for the app's image export (#889): the tab showing the chat fetches
- * the image its own page shows, and this worker posts the bytes, or the page's refusal, to the app.
- */
-async function runImageExports(jobs) {
-  if (!Array.isArray(jobs)) return;
-  for (const job of jobs.slice(0, 4)) {
-    const nonce = typeof job?.nonce === 'string' && /^[0-9a-f-]{36}$/i.test(job.nonce) ? job.nonce : null;
-    const conversationId = cleanConversationId(job?.conversationId);
-    const messageId = typeof job?.messageId === 'string' ? job.messageId.slice(0, 200) : '';
-    const assetId = typeof job?.assetId === 'string' ? job.assetId.slice(0, 200) : '';
-    if (!nonce || !conversationId || !messageId || !assetId || imageExportsInFlight.has(nonce)) continue;
-    imageExportsInFlight.add(nonce);
-    void (async () => {
-      let answer = null;
-      try {
-        const tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
-        const [tab] = tabs.filter(candidate => conversationForTab(candidate) === conversationId).sort((a, b) => a.id - b.id);
-        answer = tab
-          ? await tabReply(tab.id, { type: 'clf-image-export', conversationId, messageId, assetId }, undefined, IMAGE_EXPORT_PAGE_MS)
-          : { error: 'not_open' };
-      } catch { answer = null; }
-      const body = answer && typeof answer.data === 'string'
-        ? { nonce, data: answer.data }
-        : { nonce, error: typeof answer?.error === 'string' ? answer.error.slice(0, 40) : 'not_rendered' };
-      await call('/image-export', { method: 'POST', body: JSON.stringify(body) });
-    })().catch(() => undefined).finally(() => setTimeout(() => imageExportsInFlight.delete(nonce), 120_000));
-  }
-}
-
-/**
- * Keeps the app's grouped pages from being paused (#128).
- *
- * Chrome freezes the tabs of a collapsed tab group within seconds, and a frozen page neither
- * sends nor records. A page told to keep awake holds a Web Lock, which Chrome's freezing rules
- * exempt. This pass tells each ChatGPT page in the app's group to hold it and each page that
- * left the group (or a placement switched back to the window) to let go, once per document.
- * A page Chrome froze before it could take the lock cannot hear anything, so the group is opened
- * for it (which unfreezes it); once every grouped page holds its lock, a group opened that way
- * is collapsed again unless the user is reading one of its tabs.
- */
-let keepAwakeTabs = null;
-let groupOpenedForWake = null;
-async function keepAwakeState() {
-  if (!keepAwakeTabs) {
-    const stored = (await chrome.storage.session.get('keepAwakeTabs')).keepAwakeTabs;
-    keepAwakeTabs = stored && typeof stored === 'object' ? stored : {};
-  }
-  return keepAwakeTabs;
-}
-async function noteKeepAwake(tabId, documentId, on) {
-  const told = await keepAwakeState();
-  if (on) told[String(tabId)] = documentId;
-  else delete told[String(tabId)];
-  await chrome.storage.session.set({ keepAwakeTabs: told });
-}
-async function syncKeepAwake(tabs, everyTab = true) {
-  const told = await keepAwakeState();
-  const group = groupsAvailable() ? await storedBackgroundGroup() : null;
-  let waiting = false;
-  for (const tab of tabs) {
-    if (!Number.isInteger(tab?.id)) continue;
-    const key = String(tab.id);
-    const documentId = tabDocuments[key];
-    const want = Boolean(group) && tab.groupId === group.id;
-    if (want && (!documentId || told[key] !== documentId)) {
-      if (tab.frozen === true || !documentId) {
-        waiting = true;
-        if (tab.frozen === true && group.collapsed === true && groupOpenedForWake === null) {
-          await chrome.tabGroups.update(group.id, { collapsed: false }).then(() => { groupOpenedForWake = group.id; }, () => undefined);
-        }
-        continue;
-      }
-      const reply = await tabReply(tab.id, { type: 'clf-keep-awake', on: true }, { documentId });
-      if (reply?.ok === true) await noteKeepAwake(tab.id, documentId, true);
-      else waiting = true;
-    } else if (!want && told[key] !== undefined) {
-      if (documentId && told[key] === documentId) await tabReply(tab.id, { type: 'clf-keep-awake', on: false }, { documentId });
-      await noteKeepAwake(tab.id, null, false);
-    }
-  }
-  if (everyTab) {
-    for (const key of Object.keys(told)) if (!tabs.some(tab => String(tab.id) === key)) await noteKeepAwake(key, null, false);
-  }
-  if (everyTab && groupOpenedForWake !== null && !waiting) {
-    const id = groupOpenedForWake;
-    groupOpenedForWake = null;
-    if (group?.id === id && !tabs.some(tab => tab.groupId === id && tab.active === true)) {
-      await chrome.tabGroups.update(id, { collapsed: true }).catch(() => undefined);
-    }
-  }
-}
-
-async function revealChats(ids) {
-  if (!Array.isArray(ids)) return;
-  for (const raw of ids.slice(0, 5)) {
-    const conversationId = cleanConversationId(raw);
-    if (!conversationId) continue;
-    try {
-      const tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
-      const [tab] = tabs.filter(candidate => conversationForTab(candidate) === conversationId).sort((a, b) => a.id - b.id);
-      const shown = tab
-        ? await chrome.tabs.update(tab.id, { active: true })
-        : await createUserWindowTab(`https://chatgpt.com/c/${conversationId}`, true);
-      const windowId = shown?.windowId ?? tab?.windowId;
-      if (!Number.isInteger(windowId)) throw new Error('no window');
-      // A worker tab can sit in the app's minimized background window; the user asked to see it.
-      const window = await chrome.windows.get(windowId).catch(() => null);
-      await chrome.windows.update(windowId, window?.state === 'minimized' ? { state: 'normal', focused: true } : { focused: true });
-    } catch {
-      // Taking the chat is not showing it: say so, so the app does not count it as shown (CodeRabbit on #2027).
-      await call('/reveal/failed', { method: 'POST', body: JSON.stringify({ conversationId }) }).catch(() => undefined);
-    }
-  }
-}
-
-/**
- * The chat selected in the app becomes the selected tab of the app's Background chats window
- * (#1249). Selecting a tab never focuses its window, and nothing is opened or moved: a chat
- * without a tab there, or a tab in the user's own windows, is left as it is.
- */
-async function followChat(raw) {
-  // #128: in tab-group mode a selection in the app never changes the user's window.
-  if (backgroundPlacement === 'group') return;
-  const conversationId = cleanConversationId(raw);
-  if (!conversationId) return;
-  const window = await storedBackgroundWindow();
-  if (!Number.isInteger(window?.id)) return;
-  const tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS, windowId: window.id });
-  const [tab] = tabs.filter(candidate => candidate.windowId === window.id && conversationForTab(candidate) === conversationId)
-    .sort((a, b) => a.id - b.id);
-  if (tab && !tab.active) await chrome.tabs.update(tab.id, { active: true });
-}
-
 let extensionReloadPending = false;
 /**
  * Why an offered extension update has not happened yet, reported with the next `/status` so the
@@ -2755,44 +2480,6 @@ async function reloadForExtensionUpdate(offer, liveOpenings, liveCommands, liveS
   }
 }
 
-async function checkWebChatTitle(request) {
-  const id = request?.id;
-  const conversationId = cleanConversationId(request?.conversationId);
-  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id) || !conversationId) return;
-  const intent = connectionEpoch;
-  let title = null;
-  let reason = 'no-matching-tab';
-  try {
-    const matchingTabs = async () => (await chrome.tabs.query({ url: CHATGPT_TAB_URLS })).filter(tab =>
-      Number.isInteger(tab.id) && !tab.incognito && conversationFromUrl(tab.url) === conversationId);
-    const ready = tab => tab && !tab.pendingUrl && !tab.discarded && !tab.frozen && tab.status === 'complete';
-    const tabs = await matchingTabs();
-    const [tab] = tabs;
-    if (tabs.length > 1) {
-      reason = 'multiple-matching-tabs';
-    } else if (tab && !ready(tab)) {
-      reason = 'tab-unavailable';
-    } else if (tab) {
-      const documentId = tabDocuments[String(tab.id)];
-      const source = { tab: tab.id, documentId, navigationEpoch: tabEpochs[String(tab.id)] };
-      reason = 'document-unregistered';
-      if (ownsDocument(source)) {
-        const answer = await tabReply(tab.id, { type: 'clf-check-web-chat-title', conversationId }, { documentId }, 3000);
-        const currentTabs = await matchingTabs();
-        const [current] = currentTabs;
-        reason = 'document-changed';
-        if (currentTabs.length === 1 && ready(current) && current.id === tab.id && current.url === tab.url &&
-            ownsDocument(source)) {
-          reason = answer ? 'title-unconfirmed' : 'page-unresponsive';
-          if (typeof answer?.title === 'string' && answer.title.length <= 200) title = answer.title.trim() || null;
-        }
-      }
-    }
-  } catch { reason = 'browser-error'; }
-  if (intent !== connectionEpoch || !token || disconnected) return;
-  await call('/browser/web-chat-title', { method: 'POST', body: JSON.stringify({ id, conversationId, title, ...(title === null ? { reason } : {}) }) });
-}
-
 async function maintainOnce() {
   // The app decides whether there is recovery work; a worker holding no tabs is not a worker
   // with nothing to do, it is the one that has to open the chat the app is owed.
@@ -2804,15 +2491,6 @@ async function maintainOnce() {
   let observedTabs = [];
   try { observedTabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS }); } catch { /* Status/recovery still runs; no unobserved tab is pruned. */ }
   const openConversations = [...new Set(observedTabs.map(conversationForTab).filter(Boolean))];
-  // Observe login in an existing regular-profile page; extension pairing alone is not login.
-  const loginTab = observedTabs.find(tab => !tab.incognito && !tab.discarded && !tab.frozen && tab.status !== 'loading' &&
-    typeof tab.id === 'number' && typeof tabDocuments[String(tab.id)] === 'string' && signInStage(tab.url) === 'done');
-  const loginEpoch = loginTab ? tabEpochs[String(loginTab.id)] : undefined;
-  const loginDocument = loginTab ? tabDocuments[String(loginTab.id)] : undefined;
-  const loginResult = !globalThis.__cosBrowserWorker && loginTab
-    ? await chatGptSignedIn(loginTab.id).catch(() => null) : null;
-  const chatGptSignedInState = loginTab && loginDocument && tabDocuments[String(loginTab.id)] === loginDocument &&
-    tabEpochs[String(loginTab.id)] === loginEpoch ? loginResult : null;
   if (intent !== connectionEpoch || !token || disconnected) return;
   // A discarded or frozen tab still answers the query with its URL, but its page is gone or
   // suspended: nothing the app owes that chat — recording, input, a wake — can arrive until
@@ -2823,13 +2501,8 @@ async function maintainOnce() {
     .filter((tab) => tab && (tab.discarded === true || tab.frozen === true))
     .map(conversationForTab)
     .filter(Boolean))];
-  // Without access to chatgpt.com no content script runs, so nothing on a page could ever answer:
-  // a revoked Firefox permission, or Chrome's site access "On click". The app says so in Setup.
-  const chatgptAccess = typeof chrome.permissions?.contains === 'function'
-    ? await chrome.permissions.contains({ origins: ['https://chatgpt.com/*'] }).catch(() => undefined) : undefined;
   if (intent !== connectionEpoch || !token || disconnected) return;
-  const reply = await call('/status', { method: 'POST', body: JSON.stringify({ openConversations, stalledConversations, canReveal: true, canExportImages: true,
-    chatGptSignedIn: chatGptSignedInState, ...(typeof chatgptAccess === 'boolean' ? { chatgptAccess } : {}),
+  const reply = await call('/status', { method: 'POST', body: JSON.stringify({ openConversations, stalledConversations,
     ...(extensionUpdateHold ? { updateHold: extensionUpdateHold } : {}) }) });
   if (intent !== connectionEpoch || !token || disconnected) return;
   if (!reply.ok || !reply.data) { await renderingLeases(() => activeTabs?.revoke()); return; }
@@ -2841,10 +2514,6 @@ async function maintainOnce() {
   void reloadForExtensionUpdate(reply.data.extensionUpdate, liveOpenings, liveCommands, liveSending).catch(() => undefined);
   void followApp(reply.data).catch(() => undefined);
   followAppearance(reply.data.appearance);
-  void revealChats(reply.data.reveals).catch(() => undefined);
-  void followChat(reply.data.follow).catch(() => undefined);
-  void runImageExports(reply.data.imageExports).catch(() => undefined);
-  if (reply.data.webChatTitleCheck) void checkWebChatTitle(reply.data.webChatTitleCheck).catch(() => undefined);
   // Only the app's own list of open messages may call a marked page left over; an older app sends none.
   if (Array.isArray(reply.data.inputOpeningIds)) void closeLeftoverOpenings(observedTabs, liveOpenings,
     new Set((Array.isArray(reply.data.inputs) ? reply.data.inputs : []).map(input => input?.id)),
@@ -2895,32 +2564,10 @@ async function maintainOnce() {
   };
   // Reuse the app's current work policy. Old history, pins and tab presence do not qualify.
   await refreshRendering(observedTabs);
-  // Diagnostic page reads share one bounded flight and never delay recovery or input.
+  // Generic connection diagnostics share one bounded flight and never hold common maintenance.
   publishCompanionDiagnostics();
   connectWakeSocket();
   void pumpBrowserControl().catch(() => undefined);
-  // Quoted back exactly as they arrived. A token names the handout being answered, so that a
-  // receipt this pass sends late cannot close a repair the app has since raised for a different
-  // turn. An entry missing either half is not actionable and is dropped rather than guessed at.
-  const repairs = (Array.isArray(reply.data.repairs) ? reply.data.repairs : [])
-    .map((entry) => ({
-      conversationId: cleanConversationId(entry && entry.conversationId),
-      token: entry && typeof entry.token === 'string' ? entry.token : '',
-      reason: typeof entry?.reason === 'string' ? entry.reason : '',
-      requiresClaim: entry?.requiresClaim === true,
-      continueFollows: entry?.continueFollows === true,
-      suspended: entry?.reason === 'stalled',
-      focus: Boolean(entry && entry.focus === true),
-      // The app's own automatic sends in this chat, with their message ids (#2074): bounded, well-formed only.
-      ...(Array.isArray(entry?.ownSent) ? { ownSent: entry.ownSent
-        .filter((sent) => sent && typeof sent.text === 'string' && sent.text.length <= 100_000 &&
-          typeof sent.messageId === 'string' && sent.messageId.length <= 200)
-        .map((sent) => ({ text: sent.text, messageId: sent.messageId })).slice(0, 10) } : {})
-    }))
-    .filter((entry) => entry.conversationId && entry.token);
-  // Fulfilling a due repair must not wait behind window layout, input preparation
-  // or serial idle-tab probes. Keep the same single maintenance owner and receipt.
-  await performBrowserRepairs(repairs, reply.data);
   await applyRequestedBrowserPreferences(reply.data.browserPreferenceRequest);
   const bounds = reply.data.browserWindowBounds;
   if (bounds && Number.isInteger(bounds.width) && bounds.width > 0 && bounds.width <= 800 &&
@@ -2929,7 +2576,6 @@ async function maintainOnce() {
       ...(Number.isInteger(bounds.left) && Number.isInteger(bounds.top) ? { left: bounds.left, top: bounds.top } : {}) };
   }
   const backgroundReady = await reconcileBackgroundWindow(reply.data);
-  await syncKeepAwake(observedTabs).catch(() => undefined);
   await rememberConnectorNames(reply.data.connectorNames);
   await rememberConnectorApps(reply.data.connectorApps);
   if (!backgroundReady) await reconcileBackgroundWindow(reply.data);
@@ -2952,7 +2598,7 @@ async function maintainOnce() {
       .filter((conversationId) => conversationId && !nonDiscardable.has(conversationId))
   );
   const managedWork = Array.isArray(reply.data.managedConversations) && reply.data.managedConversations.length > 0;
-  if (!protectionWork && !managedWork && closable.size === 0 && repairs.length === 0) return clearRetryIfIdle();
+  if (!protectionWork && !managedWork && closable.size === 0) return clearRetryIfIdle();
   let tabs = [];
   try {
     tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
@@ -3010,196 +2656,7 @@ async function maintainOnce() {
     }
     if (changed) await persistLive().catch(() => undefined);
   }
-  if (repairs.length === 0) return clearRetryIfIdle();
-}
-
-/** "changed-progress:app-progress" from a second repair check that saw the page move. */
-function repairChangeDetail(latest) {
-  const part = ['turn', 'question', 'progress'].includes(latest.changed) ? latest.changed : 'unknown';
-  const by = part === 'progress' && typeof latest.progressBy === 'string' && /^[a-z_-]{1,32}$/.test(latest.progressBy)
-    ? `:${latest.progressBy}` : '';
-  return `changed-${part}${by}`;
-}
-
-async function performBrowserRepairs(repairs, policy) {
-  for (const { conversationId, token, reason, focus, requiresClaim, continueFollows, suspended, ownSent } of repairs) {
-    // Re-scanned per repair rather than reused from above. Earlier entries in this same batch
-    // may have created a tab, and the scan has to be the state immediately before the action or
-    // the duplicate rule below is deciding on a tab list that no longer exists.
-    let live = [];
-    try {
-      live = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
-    } catch {
-      return;
-    }
-    const candidates = live.filter((tab) => conversationForTab(tab) === conversationId &&
-      (!suspended || tab.discarded === true || tab.frozen === true));
-    // One chat is one tab. Bailing out on two copies left the chat broken *and* left the
-    // duplicate sitting there, so the ambiguity is resolved instead: reload the copy this
-    // worker's registry already binds to the conversation, falling back to the lowest tab id so
-    // two passes never pick differently. A tab is only ever created when the chat has none.
-    const owned = candidates.filter((tab) => tabConversations[tab.id] === conversationId);
-    const [target] = (owned.length > 0 ? owned : candidates).sort((a, b) => a.id - b.id);
-    const repairAction = target ? 'reloaded' : 'reopened';
-    try {
-      const documentId = target ? tabDocuments[String(target.id)] : null;
-      // Suspension grants a reload of a still-suspended shell, never a new tab.
-      if (suspended) {
-        if (!target) continue;
-        const documentId = tabDocuments[String(target.id)];
-        const current = await chrome.tabs.get(target.id);
-        if (current.pendingUrl || conversationForTab(current) !== conversationId ||
-            (current.discarded !== true && current.frozen !== true) ||
-            tabDocuments[String(target.id)] !== documentId) continue;
-      }
-      if (!target && policy.browserOnly === true) continue;
-      // Select the working tab within Chrome without stealing OS focus from the
-      // desktop app. Tab selection and window activation are separate operations.
-      // In tab-group mode the tab sits in the user's own window, where selecting it would switch
-      // what they are looking at (#128); only the app's background window is ours to select in.
-      if (target && focus && (backgroundPlacement !== 'group' ||
-          target.windowId === (await storedBackgroundWindow().catch(() => null))?.id)) {
-        await chrome.tabs.update(target.id, { active: true });
-      }
-      // The tab scan can yield while attribution recovers or a final/new question
-      // retires an interrupted-response repair. Claim only at the action boundary.
-      if (requiresClaim) {
-        // A responsive document flushes native progress and manual Stop before
-        // main revalidates its original grant. An unresponsive page contributes
-        // no evidence; main still owns its existing bounded repair authority.
-        // A compaction pickup is authorized by its exact WAL token/phase. Its
-        // own busy page is what it may recover, not an ordinary turn to keep idle.
-        const inspectTurn = target && !suspended;
-        const draftOnly = reason === 'compaction';
-        // The exact texts the app sent into this chat by itself: one restored into the box is its own
-        // leftover, not the person's draft (#2074).
-        const own = Array.isArray(ownSent) ? { ownSent } : {};
-        const check = inspectTurn ? await tabReply(target.id,
-          { type: 'clf-repair-check', conversationId, draftOnly, ...own }, documentId ? { documentId } : undefined) : null;
-        if (check?.cleared === 'own-sent') await call(`/status?repairCleared=${encodeURIComponent(token)}`);
-        if (check?.safe === false) {
-          // The repair stays handed for the next pass; the app logs once why the page held it.
-          await call(`/status?repairHeld=${encodeURIComponent(token)}&why=${encodeURIComponent(check.why || 'unknown')}`);
-          continue;
-        }
-        const claim = await call('/repairs/claim', { method: 'POST', body: JSON.stringify({ token }) });
-        if (!claim.ok || claim.data?.allowed !== true) continue;
-        if (target && !suspended) {
-          const latest = inspectTurn ? await tabReply(target.id, { type: 'clf-repair-check', conversationId, draftOnly, ...own,
-            ...(check?.safe === true ? { expected: { revision: check.revision, turnId: check.turnId, questionId: check.questionId } } : {}) },
-            documentId ? { documentId } : undefined) : null;
-          const tab = await chrome.tabs.get(target.id);
-          // What exactly stopped the action, so the app's log can say it (#1086): the second
-          // check's own reason, a first check the page never answered, or the tab itself.
-          const changed = tab.pendingUrl ? 'navigating'
-            : conversationForTab(tab) !== conversationId ? 'other-chat'
-            : tabDocuments[String(target.id)] !== documentId ? 'new-document'
-            : !inspectTurn ? null
-            : latest?.safe === false ? (latest.why === 'changed' ? repairChangeDetail(latest) : latest.why || 'unknown')
-            : !check?.safe && latest?.safe === true ? 'first-unanswered' : null;
-          if (changed) {
-            // No browser action occurred. Release only this exact claim; a
-            // concurrently retired episode cannot be reconstructed by this ACK.
-            await call(`/status?repairFailed=${encodeURIComponent(token)}&repairAction=${repairAction}&why=changed&detail=${encodeURIComponent(changed)}`);
-            continue;
-          }
-        }
-      }
-      if (target && suspended && requiresClaim) {
-        const tab = await chrome.tabs.get(target.id);
-        const changed = tab.pendingUrl ? 'navigating' : conversationForTab(tab) !== conversationId ? 'other-chat'
-          : tab.discarded !== true && tab.frozen !== true ? 'woke-up'
-          : tabDocuments[String(target.id)] !== documentId ? 'new-document' : null;
-        if (changed) {
-          await call(`/status?repairFailed=${encodeURIComponent(token)}&repairAction=${repairAction}&why=changed&detail=${encodeURIComponent(changed)}`);
-          continue;
-        }
-      }
-      if (target && reason === 'compaction' && requiresClaim) {
-        // A responsive source already owns the durable compaction ticket. Reloading that exact
-        // document destroys an in-progress settle/Stop attempt and can create a two-minute loop
-        // where the watchdog keeps interrupting the recovery it is meant to help. Ask the current
-        // document to retry its own ticket first; only an unavailable/stale page falls through to
-        // the reload path below. The content script still has to pass every source Stop/Send fence.
-        const resumed = await tabReply(target.id,
-          { type: 'clf-resume-compaction', conversationId }, documentId ? { documentId } : undefined);
-        if (resumed?.accepted === true) {
-          await call(`/status?repaired=${encodeURIComponent(token)}&repairAction=resumed`);
-          continue;
-        }
-      }
-      if (target && (reason === 'unattributed' || reason === 'blind' || reason === 'assistant-error')) {
-        // An attribution refresh exists to make a live page report again, not to rescue a
-        // broken one, and a reload in the middle of a stream ends that stream: ChatGPT answers
-        // it with "Resume stream unavailable" or "could not be loaded", and the turn is lost.
-        // Reported in #393 and measured on 2026-09-26. Interrupted-response recovery has the
-        // same destructive edge once ChatGPT has already recovered: keep a resumed stream queued
-        // for another pass, and retire the episode without navigation only after its exact
-        // transport error has disappeared. A still-visible error keeps the existing reload path.
-        const status = await tabReply(target.id, { type: 'clf-page-status' },
-          documentId ? { documentId } : undefined);
-        if (status?.ok === true && status.conversationId !== conversationId) {
-          await call(`/status?repairFailed=${encodeURIComponent(token)}&repairAction=${repairAction}&why=changed&detail=other-chat`);
-          continue;
-        }
-        if (status?.ok === true && status.streaming === true &&
-            (reason !== 'assistant-error' || status.assistantError === false)) {
-          // Not a failure: ChatGPT is answering, and the app says so instead of "Reload failed".
-          await call(`/status?repairFailed=${encodeURIComponent(token)}&repairAction=${repairAction}&why=streaming${status.approval === true ? '&approval=1' : ''}`);
-          continue;
-        }
-        if (reason === 'assistant-error' && status?.ok === true && status.assistantError === false) {
-          await call(`/status?repaired=${encodeURIComponent(token)}&repairAction=preserved`);
-          continue;
-        }
-      }
-      if (target && reason === 'silence' && continueFollows) {
-        // A silent chat whose page still shows ChatGPT's own transport error ("Connection
-        // interrupted. Waiting for the complete answer", a delivery timeout) is not helped by a
-        // reload: on 2026-10-12 each such reload left the prime on the same card or ran into
-        // ChatGPT's history limit ("this conversation could not be loaded"), while Stop and a
-        // Continue got it working at once. The app files that Continue when this repair is
-        // confirmed, and its delivery presses Stop first when ChatGPT still shows it, so the
-        // page is left as it is. Only when the app says that Continue will follow: with automatic
-        // recovery off and no Goal nothing is filed, and the reload stays the chat's one chance.
-        const status = await tabReply(target.id, { type: 'clf-page-status' },
-          documentId ? { documentId } : undefined);
-        if (status?.ok === true && status.assistantError === true) {
-          await call(`/status?repaired=${encodeURIComponent(token)}&repairAction=preserved`);
-          continue;
-        }
-      }
-      if (target && reason === 'no-tab') {
-        // A no-tab repair exists to give the chat a tab. When it has one again by now, it is
-        // usually the tab a worker wake or another command just opened for it, and reloading that
-        // tab cut its page off in the middle of the send (#864, #882). A tab that is still loading
-        // or answers is the repair; only a silent one is reloaded.
-        const tab = await chrome.tabs.get(target.id);
-        const loading = tab.status === 'loading' || Boolean(tab.pendingUrl);
-        const status = loading ? null : await tabReply(target.id, { type: 'clf-page-status' },
-          documentId ? { documentId } : undefined);
-        if (loading || status?.ok === true) {
-          await call(`/status?repaired=${encodeURIComponent(token)}&repairAction=present`);
-          continue;
-        }
-      }
-      if (target && [target.pendingUrl, target.url].some(url => /[?&]temporary-chat=true(?:[&#]|$)/.test(url || ''))) {
-        await call(`/status?repaired=${encodeURIComponent(token)}&repairAction=preserved&preservedFor=temporary-chat`);
-        continue;
-      }
-      if (target) await chrome.tabs.reload(target.id);
-      else {
-        await createChatTab(`https://chatgpt.com/c/${encodeURIComponent(conversationId)}`, policy.background === true, focus);
-      }
-    } catch {
-      // A tab changed between the scan and action, or Chrome refused it. Report the exact failed
-      // handout so the app can show the failure while keeping the same repair retryable. The
-      // rest of the batch is unaffected: these are separate chats and separate failures.
-      await call(`/status?repairFailed=${encodeURIComponent(token)}&repairAction=${repairAction}&why=error`);
-      continue;
-    }
-    await call(`/status?repaired=${encodeURIComponent(token)}&repairAction=${repairAction}`);
-  }
+  return clearRetryIfIdle();
 }
 
 function conversationStillOpen(conversationId) {
@@ -3514,34 +2971,6 @@ function approvalQuery(message) {
 }
 
 const HANDLERS = {
-  /**
-   * This page shows ChatGPT's "could not be loaded" surface for its chat. Its Retry (pressed by the
-   * page's own recovery or by the user) can take the tab to ChatGPT's home page; that chat leaving
-   * this document is then not the user deciding to close it (#1086, 2026-10-06). Recorded like a
-   * borrowed tab, so the departure reaches the app as non-manual and recovery is not paused.
-   */
-  async load_failure(message, _sender, source) {
-    await load();
-    const conversationId = cleanConversationId(message.conversationId);
-    const key = String(source.tab);
-    if (!conversationId || !ownsDocument(source) || tabConversations[key] !== conversationId) return { ok: false };
-    tabReuses[key] = { documentId: source.documentId, conversationId, at: Date.now() };
-    tabReuses = Object.fromEntries(Object.entries(tabReuses).slice(-200));
-    void persistLive().catch(() => undefined);
-    return { ok: true };
-  },
-  // A page read ChatGPT's own `conversation_deleted` answer for this chat (usage.js).
-  async conversation_deleted(message, _sender, source) {
-    const conversationId = String(message.conversationId || '').toLowerCase();
-    if (!ownsDocument(source) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(conversationId)) return { ok: false };
-    return call('/conversation-deleted', { method: 'POST', body: JSON.stringify({ conversationId }) });
-  },
-  async usage_observation(message, _sender, source) {
-    if (!ownsDocument(source) || !Array.isArray(message.rows) || message.rows.length > 80) return { ok: false };
-    const body = JSON.stringify({ rows: message.rows, observedAt: message.observedAt });
-    if (body.length > 24000) return { ok: false };
-    return call('/usage', { method: 'POST', body });
-  },
 
   async i18n_catalog(message) {
     // `current`: the language this worker applied from the app's last status (see followApp), so a
@@ -3553,50 +2982,10 @@ const HANDLERS = {
   },
   async register_document(_message, sender) {
     let result = await registerDocument(sender, _message);
-    if (result?.ok === true) {
-      // A page in the app's tab group holds its keep-awake lock from the start (#128).
-      const tab = await chrome.tabs.get(result.tab).catch(() => null);
-      const keepAwake = await inAppGroup(tab).catch(() => false);
-      if (keepAwake) await noteKeepAwake(result.tab, result.documentId, true);
-      result = { ...result, keepAwake };
-    }
     if (result?.ok === true) void maintain(true).catch(() => undefined);
     return result;
   },
-  async cos_sign_in_transfer(message, sender) {
-    // A website's content script cannot request this disclosure. The popup reads no cookies
-    // itself; the worker retains them only across this one authenticated POST.
-    if (sender?.id !== chrome.runtime.id || sender.tab || sender.url !== chrome.runtime.getURL('popup.html') || globalThis.__cosBrowserWorker) {
-      return { ok: false, error: 'forbidden_transfer' };
-    }
-    if (!await chrome.permissions.contains({ permissions: ['cookies'] })) return { ok: false, error: 'permission_denied' };
-    if (typeof message.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(message.id)) return { ok: false, error: 'transfer_expired' };
-    try {
-      const [tab] = await signInTabs();
-      if (!tab || new URL(tab.url).origin !== 'https://chatgpt.com') {
-        return { ok: false, error: 'chatgpt_tab_required' };
-      }
-      const stores = await chrome.cookies.getAllCookieStores();
-      const store = stores.filter(store => store.tabIds.includes(tab.id));
-      if (store.length !== 1) return { ok: false, error: 'chatgpt_tab_required' };
-      const source = await chrome.cookies.getAll({ url: 'https://chatgpt.com/', storeId: store[0].id });
-      const cookies = source.filter(cookie => /^__Secure-next-auth\.session-token(?:\.\d+)?$/.test(cookie.name));
-      if (!cookies.length || cookies.length > 16 || cookies.some(cookie => cookie.partitionKey || cookie.value.length > 4096)) {
-        return { ok: false, error: 'invalid_session' };
-      }
-      const latest = await chrome.tabs.get(tab.id);
-      if (latest.incognito || latest.pendingUrl || new URL(latest.url).origin !== 'https://chatgpt.com') return { ok: false, error: 'chatgpt_tab_required' };
-      const result = await call('/cos-browser/sign-in', { method: 'POST', timeoutMs: 30_000,
-        body: JSON.stringify({ id: message.id, cookies: cookies.map(cookie => ({
-          name: cookie.name, value: cookie.value, domain: cookie.domain, path: cookie.path,
-          secure: cookie.secure, httpOnly: cookie.httpOnly, hostOnly: cookie.hostOnly,
-          sameSite: cookie.sameSite, ...(cookie.expirationDate === undefined ? {} : { expirationDate: cookie.expirationDate })
-        })) }) });
-      if (!result.ok) return { ok: false, error: result.data?.error || 'transfer_failed' };
-      void closeSignInTab(tab.id).catch(() => undefined);
-      return { ok: true, imported: true };
-    } catch { return { ok: false, error: 'transfer_failed' }; }
-  },
+
   async status() {
     await load();
     const found = await discover();
@@ -3611,20 +3000,6 @@ const HANDLERS = {
         .then(() => drainCloses())
         .catch(() => undefined);
     }
-    // This read runs only while a person has the popup open, never in maintenance. The app owns
-    // the expiring offer, so suspension/restart cannot restore an old transfer grant.
-    const signIn = found && token && !disconnected && !globalThis.__cosBrowserWorker
-      ? await call('/cos-browser/sign-in') : null;
-    // The transfer button is for a finished login only: the active tab must be ChatGPT, and
-    // ChatGPT itself must confirm an account there. An offer alone does not show it.
-    const offer = signIn?.ok ? signIn.data?.offer ?? null : null;
-    const ready = offer ? await (async () => {
-      for (const tab of await signInTabs()) {
-        if (signInStage(tab.url || '') !== 'done') continue;
-        if (await chatGptSignedIn(tab.id, { fresh: true }).catch(() => null) === true) return true;
-      }
-      return false;
-    })().catch(() => false) : false;
     return {
       connected: found !== null,
       port: found ? found.port : null,
@@ -3640,7 +3015,7 @@ const HANDLERS = {
       appProtocol: found ? found.bridge : null,
       extensionVersion: chrome.runtime.getManifest().version,
       extensionProtocol: BRIDGE_PROTOCOL,
-      signInOffer: ready ? offer : null,
+      signInOffer: null, // The retired ChatGPT transfer has no active offer.
       ...(pairingError ? { pairError: pairingError } : {})
     };
   },
@@ -3674,99 +3049,7 @@ const HANDLERS = {
     await persist();
     return { ok: true };
   },
-  /** Ask every eligible ChatGPT tab to rebuild its Chat On Steroids activity stream now. */
-  async overwriteNow() {
-    await load();
-    const known = Object.keys(tabConversations)
-      .map((value) => Number(value))
-      .filter((value) => Number.isInteger(value));
-    // The registry is authoritative for session lifetime, but it is populated only after a
-    // page has bound/observed something. A valid ChatGPT tab can therefore be absent at the
-    // exact moment the user turns Overwrite on. Discover the same host allowlist used by
-    // extension-reload recovery and union it with the durable registry. Host permissions in
-    // manifest.json already authorize URL-filtered tabs.query on these origins.
-    const tabs = await unionQueriedChatGptTabs(known);
-    let applied = 0;
-    for (const id of tabs) {
-      try {
-        const result = await chrome.tabs.sendMessage(id, { type: 'clf-overwrite-now' });
-        if (result && result.ok === true) applied += 1;
-      } catch {
-        // A tab may be between navigations/reloads and temporarily have no receiver. The
-        // registry is tab-lifetime state, so do not retire it merely because one send raced.
-      }
-    }
-    return { ok: true, tabs: applied, attempted: tabs.length };
-  },
-  /**
-   * Everything this worker and the visible page know about the chat in front of the user.
-   *
-   * Read-only and popup-only. It exists because the three questions people actually have
-   * — did it pick up this chat, what is the chat called, is anything reaching the app —
-   * were previously unanswerable without opening the app's log next to the browser's.
-   */
-  async tabStatus() {
-    await load();
-    let active = null;
-    try {
-      const found = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-      active = found && found.length > 0 ? found[0] : null;
-    } catch {
-      active = null;
-    }
-    const tab = active && typeof active.id === 'number' ? active.id : null;
-    const key = tab === null ? null : String(tab);
-    const isChat = isChatGptUrl(active && active.url);
-    const bound = key ? cleanConversationId(tabConversations[key]) : null;
-    const documentId = key && typeof tabDocuments[key] === 'string' ? tabDocuments[key] : null;
-    const navigationEpoch = key ? tabEpochs[key] : null;
-    const provisional = tab !== null && documentId ? `tab-${tab}:${documentId}` : null;
-    const terminal = key ? Object.prototype.hasOwnProperty.call(terminalDocuments, key) : false;
 
-    let page = null;
-    if (tab !== null && isChat) {
-      try {
-        page = await tabReply(tab, { type: 'clf-page-status' }, documentId ? { documentId } : undefined);
-        if (key && ((documentId !== null && tabDocuments[key] !== documentId) ||
-            tabEpochs[key] !== navigationEpoch || terminalDocuments[key])) page = null;
-      } catch {
-        // No live recorder in that document: an unreloaded tab from before this extension
-        // was loaded, or a page still starting up. Reported as such rather than as an error.
-        page = null;
-      }
-    }
-
-    let chatTabs = 0;
-    try {
-      chatTabs = (await chrome.tabs.query({ url: CHATGPT_TAB_URLS })).length;
-    } catch {
-      chatTabs = 0;
-    }
-
-    const conversationId = bound || (page && cleanConversationId(page.conversationId)) || conversationFromUrl(active && active.url);
-    return {
-      tab,
-      isChat,
-      url: isChat ? String((active && active.url) || '') : null,
-      conversationId,
-      bound: bound !== null,
-      documentId,
-      epoch: key && Number.isSafeInteger(tabEpochs[key]) ? tabEpochs[key] : null,
-      terminal,
-      recorder: page !== null,
-      page,
-      chatTabs,
-      pending: journal.filter(
-        (entry) =>
-          (conversationId && entry.conversationId === conversationId) ||
-          (provisional && entry.provisional === provisional)
-      ).length,
-      pendingAll: journal.length,
-      pendingCloses: closeOutbox.length,
-      pendingCommandAcks: commandAckOutbox.length,
-      delivery
-    };
-  },
   /**
    * Takes observations off a content script's hands.
    *
@@ -3932,68 +3215,6 @@ const HANDLERS = {
       spendTabReuse(source.tab, message.conversationId, source.documentId));
   },
 
-  /**
-   * Selects the exact tab whose owned document is about to act on its own, such as an
-   * automatic Compact & Resume.
-   *
-   * The sender is the locator. Never search by conversation and never open a fallback: focus is
-   * only presentation after the content script has independently decided to act. That keeps
-   * background visibility out of completion/draft/compaction authority and makes a duplicate
-   * tab impossible on this path.
-   */
-  async focus_tab(message, _sender, source) {
-    await load();
-    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    const conversationId = cleanConversationId(message.conversationId);
-    if (!conversationId) return { ok: false, status: 400, error: 'bad_conversation_id' };
-    const key = String(source.tab);
-    const registeredConversation = cleanConversationId(tabConversations[key]);
-    if (registeredConversation && registeredConversation !== conversationId) {
-      return { ok: false, error: 'stale_conversation' };
-    }
-    if (!registeredConversation) {
-      await noteTabConversation(source, conversationId);
-      if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
-    }
-    // A page in the app's tab group sits in the user's own window (#128): selecting it would
-    // switch what they are looking at, so the courtesy is skipped there.
-    const placed = await chrome.tabs.get(source.tab).catch(() => null);
-    if (await inAppGroup(placed).catch(() => false)) {
-      return ownsDocument(source) ? { ok: true, focused: false } : { ok: false, error: 'stale_document' };
-    }
-    try {
-      await chrome.tabs.update(source.tab, { active: true });
-    } catch {
-      // Focus is a courtesy. The page owns its action, so browser/UI refusal must not turn
-      // a valid hidden completion into a failed continuation.
-      return ownsDocument(source) ? { ok: false, error: 'focus_failed' } : { ok: false, error: 'stale_document' };
-    }
-    return ownsDocument(source) ? { ok: true, focused: true } : { ok: false, error: 'stale_document' };
-  },
-
-  /** A ChatGPT announcement the page closed (CLF_DOM.dismissAnnouncements), for one app log line. */
-  async page_note(message) {
-    const conversationId = cleanConversationId(message?.conversationId);
-    let body = null;
-    if (message?.note === 'announcement-closed') {
-      const heading = typeof message.heading === 'string' ? message.heading.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
-      body = { note: 'announcement-closed', heading, conversationId };
-    } else if (message?.note === 'input-held' && ['page-moved', 'chat-moved-on', 'question-gone', 'still-answering', 'turn-held', 'tool-running', 'no-composer', 'composer-hidden', 'recovery-question-changed',
-        'recovery-question-unreadable', 'recovery-not-ready'].includes(message.reason) &&
-        typeof message.inputId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.inputId)) {
-      // Only the question-changed hold names the question the page read, and when its document loaded (#2184).
-      const named = message.reason === 'recovery-question-changed' && typeof message.newestUser === 'string' &&
-        message.newestUser.length > 0 && message.newestUser.length <= 256 && !/[\u0000-\u001f\u007f]/.test(message.newestUser) &&
-        Number.isFinite(message.documentSince) && message.documentSince > 0;
-      body = { note: 'input-held', reason: message.reason, inputId: message.inputId, conversationId,
-        ...(named ? { newestUser: message.newestUser, documentSince: Math.floor(message.documentSince) } : {}) };
-    }
-    if (!body) return { ok: false };
-    // Best effort, and never in the tab's queue: a claim or receipt behind it must not wait on a log line.
-    void call('/page-note', { method: 'POST', body: JSON.stringify(body) }).catch(() => undefined);
-    return { ok: true };
-  },
-
 };
 
 /** This browser's own name and version, for the diagnostics report; nothing else about it. */
@@ -4032,20 +3253,6 @@ async function environmentDiagnostics() {
   if (!Array.isArray(tabs)) tabs = [];
   const backgroundWindow = await storedBackgroundWindow().catch(() => null);
   const count = test => tabs.filter(test).length;
-  const awake = tabs.filter(tab => Number.isInteger(tab.id) && tab.status === 'complete' && tab.discarded !== true && tab.frozen !== true && tab.incognito !== true)
-    .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
-  let page = null;
-  if (awake.length) {
-    try {
-      const reply = await tabReply(awake[0].id, { type: 'clf-page-checks' });
-      if (reply && typeof reply === 'object') {
-        page = {
-          composer: reply.composer === true, sendArea: reply.sendArea === true, modelMenu: reply.modelMenu === true, plusMenu: reply.plusMenu === true,
-          language: typeof reply.language === 'string' && /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(reply.language) ? reply.language : null
-        };
-      }
-    } catch { page = null; }
-  }
   return {
     browser: await browserIdentity(),
     tabs: {
@@ -4056,11 +3263,11 @@ async function environmentDiagnostics() {
       grouped: count(tab => Number.isInteger(tab.groupId) && tab.groupId >= 0),
       inBackgroundWindow: Number.isInteger(backgroundWindow?.id) ? count(tab => tab.windowId === backgroundWindow.id) : 0
     },
-    page
+    page: null // No retired provider DOM is observed.
   };
 }
 
-/** The snapshot is published on every maintenance pass; a page is asked at most once a minute. */
+/** Cache generic browser metadata for one minute without probing provider DOM. */
 let environmentCache = null;
 async function cachedEnvironmentDiagnostics() {
   if (environmentCache && Date.now() - environmentCache.at < 60_000) return environmentCache.value;
@@ -4101,15 +3308,12 @@ async function companionDiagnosticSnapshot(found) {
     preferences: { overwrite: preferences[RENDER_STREAM_KEY] !== false, durations: preferences[SHOW_TIMES_KEY] === true },
     // Defaults on a fresh install are not choices; the app keeps only values someone stored.
     preferencesStored: RENDER_STREAM_KEY in preferences || SHOW_TIMES_KEY in preferences,
-    tab: await HANDLERS.tabStatus(),
+    tab: null, // Retain the nullable diagnostics slot without the retired popup probe.
     environment: await cachedEnvironmentDiagnostics(),
-    errorPageReloads: await loadErrorPageReloads().then(() => ({ count: errorPageReloadCount, lastAt: lastErrorPageReloadAt,
-      ...(errorPageSkip ? { skipped: errorPageSkip } : {}) }))
   };
 }
 
-// A change that must reach the app (an error-page reload) while a report is already under way:
-// that report may have taken its snapshot before the change, so one more follows it.
+// Coalesce a follow-up snapshot when shared settings or delivery state changed during a report.
 let companionDiagnosticsDirty = false;
 function publishCompanionDiagnostics(changed = false) {
   if (companionDiagnosticsFlight && changed) companionDiagnosticsDirty = true;
@@ -4528,17 +3732,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
   const owned = new Set([
-    'page_note',
-    'load_failure',
-    'conversation_deleted',
-    'usage_observation',
     'events',
     'bind',
     'activity',
     'activity_detail',
     'correlate',
     'closed',
-    'focus_tab',
     'repair_fiber',
   ]);
   const run = async () => {
@@ -4747,30 +3946,6 @@ chrome.tabs.onUpdated.addListener((id, changeInfo, tab) => {
  */
 const CHATGPT_TAB_URLS = ['https://chatgpt.com/*', 'https://chat.openai.com/*'];
 
-// Retained diagnostics can still read historical error-page backoff; no recovery writer remains.
-const ERROR_PAGE_RELOADS_KEY = 'errorPageReloads';
-const errorPageReloads = new Map();
-// For the app's log (via the diagnostics snapshot): how many, and when the last one was.
-let errorPageReloadCount = 0, lastErrorPageReloadAt = 0, errorPageReloadsLoaded = null;
-// There are no new recorder-recovery skips after that feature was retired.
-const errorPageSkip = null;
-/** True once the saved backoff is read. A failed read is retried by the next call, never taken for none. */
-function loadErrorPageReloads() {
-  errorPageReloadsLoaded ??= chrome.storage.session.get(ERROR_PAGE_RELOADS_KEY).then(stored => {
-    const saved = stored?.[ERROR_PAGE_RELOADS_KEY];
-    if (!saved || typeof saved !== 'object') return;
-    for (const entry of Array.isArray(saved.tabs) ? saved.tabs.slice(-64) : []) {
-      const [id, state] = Array.isArray(entry) ? entry : [];
-      if (Number.isInteger(id) && Number.isFinite(state?.tries) && Number.isFinite(state?.nextAt) && !errorPageReloads.has(id))
-        errorPageReloads.set(id, { tries: state.tries, nextAt: state.nextAt });
-    }
-    if (Number.isFinite(saved.count)) errorPageReloadCount = Math.max(errorPageReloadCount, saved.count);
-    if (Number.isFinite(saved.lastAt)) lastErrorPageReloadAt = Math.max(lastErrorPageReloadAt, saved.lastAt);
-  }).then(() => true, () => { errorPageReloadsLoaded = null; return false; });
-  return errorPageReloadsLoaded;
-}
-
-
 /** The manifest owns provider support, including autonomous startup and recovery work. */
 function chatgptBridgeEnabled() {
   const matches = (chrome.runtime.getManifest().content_scripts ?? []).flatMap(entry => entry.matches);
@@ -4804,39 +3979,10 @@ if (chrome.runtime.onStartup && typeof chrome.runtime.onStartup.addListener === 
   });
 }
 
-/**
- * Archives one worker chat the app has queued (#1460), or restores one before its worker is woken
- * (#1701), from any ChatGPT page of this extension: both are account-level requests, so they need
- * no tab of that chat. At most one per pass. Without such a page the app hears `deferred`, which
- * costs no attempt.
- */
-async function drainWorkerArchive() {
-  await load();
-  const next = await call('/worker-archive/next', { method: 'POST', body: '{}' });
-  const unarchive = next.ok ? cleanConversationId(next.data?.unarchive) : null;
-  const conversationId = unarchive || (next.ok ? cleanConversationId(next.data?.conversationId) : null);
-  if (!conversationId) return;
-  const archive = !unarchive;
-  const done = archive ? 'archived' : 'unarchived';
-  let outcome = 'deferred';
-  for (const tab of await chrome.tabs.query({ url: ['https://chatgpt.com/*'] })) {
-    const documentId = tab.id === undefined ? null : tabDocuments[String(tab.id)];
-    if (!documentId) continue;
-    let reply;
-    try { reply = await chrome.tabs.sendMessage(tab.id, { type: 'clf-archive-chat', conversationId, archive }, { documentId }); }
-    catch { continue; } // that document is gone; another page may still do it
-    outcome = reply?.outcome === done ? done : 'failed';
-    break;
-  }
-  await call('/worker-archive/result', { method: 'POST', body: JSON.stringify({ conversationId, outcome }) });
-}
-
 if (chrome.alarms && chrome.alarms.onAlarm && typeof chrome.alarms.onAlarm.addListener === 'function') {
   chrome.alarms.onAlarm.addListener((alarm) => {
     if (!chatgptBridgeEnabled()) return;
     if (!alarm || alarm.name !== RETRY_ALARM) return;
-    // Independent of the command passes below: a failure in either never holds up the other.
-    void drainWorkerArchive().catch(() => undefined);
     void drainCommandAcks()
       .then(() => drain())
       .then(() => drainCloses())
@@ -4852,188 +3998,9 @@ if (chrome.alarms && chrome.alarms.onAlarm && typeof chrome.alarms.onAlarm.addLi
   });
 }
 
-// A Google sign-in the CoS browser handed to this browser runs through ChatGPT's auth pages and
-// lands back on chatgpt.com. When a tab finishes that way and the app still has its transfer
-// offer, the popup opens on the transfer button, so the person does not have to find the
-// extension. Opening it transfers nothing: only the button does. Tabs in flight survive worker
-// suspension in session storage, because 2FA easily outlasts an idle worker.
-const SIGN_IN_FLOWS = 'cosSignInFlowTabs';
-const SIGN_IN_FLOW_MS = 15 * 60_000;
-/** Tabs whose watched login finished while the app waited: the only tabs a transfer may close. */
-const SIGN_IN_FINISHED = 'cosSignInFinishedTabs';
-/** Long enough to see the popup's receipt before its tab, and with it the popup, goes. */
-const SIGN_IN_CLOSE_DELAY_MS = 1500;
-/** One read-modify-write of the flows at a time: a URL change and its completion arrive together. */
-let signInFlowQueue = Promise.resolve();
-
-function signInStage(url) {
-  try {
-    const { protocol, hostname, pathname } = new URL(url);
-    if (protocol !== 'https:') return null;
-    if (hostname === 'auth.openai.com' || hostname === 'accounts.google.com') return 'auth';
-    if (hostname === 'chatgpt.com') return /^\/(?:api\/)?auth\//.test(pathname) ? 'auth' : 'done';
-  } catch { /* Not a URL this flow passes through. */ }
-  return null;
-}
-
-/**
- * Whether ChatGPT in this tab has an account signed in, asked of ChatGPT itself with that tab's
- * own cookies. Landing on chatgpt.com proves nothing: a logout also ends there. null: unknown.
- *
- * One page load asks this from several places (the login watcher, Setup's presence report,
- * maintenance), and a sign-in passes through several loads in a row. They share one answer for
- * that load, for a few seconds at most; the popup passes fresh, because a person is looking.
- */
-const SESSION_ANSWER_MS = 5000;
-const sessionAnswers = new Map();
-function chatGptSignedIn(tabId, { fresh = false } = {}) {
-  const held = sessionAnswers.get(tabId);
-  if (!fresh && held && Date.now() - held.at < SESSION_ANSWER_MS) return held.answer;
-  const answer = askChatGptSignedIn(tabId);
-  const entry = { at: Date.now(), answer };
-  sessionAnswers.set(tabId, entry);
-  // Unknown is not an answer to share: the next caller asks again.
-  answer.then(result => { if (result === null && sessionAnswers.get(tabId) === entry) sessionAnswers.delete(tabId); },
-    () => { if (sessionAnswers.get(tabId) === entry) sessionAnswers.delete(tabId); });
-  return answer;
-}
-
-if (chatgptBridgeEnabled() && chrome.tabs?.onUpdated && typeof chrome.tabs.onUpdated.addListener === 'function') {
-  // A navigation is a new page: whatever the last one said no longer holds.
-  chrome.tabs.onUpdated.addListener((id, changeInfo) => {
-    if (changeInfo.url || changeInfo.status === 'loading') sessionAnswers.delete(id);
-  });
-}
-if (chatgptBridgeEnabled() && chrome.tabs?.onRemoved && typeof chrome.tabs.onRemoved.addListener === 'function') {
-  chrome.tabs.onRemoved.addListener(id => sessionAnswers.delete(id));
-}
-
-async function askChatGptSignedIn(tabId) {
-  const [frame] = await chrome.scripting.executeScript({ target: { tabId }, func: async () => {
-    try {
-      const response = await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(4000) });
-      if (!response.ok) return null;
-      const session = await response.json();
-      return Boolean(session && typeof session === 'object' && (session.accessToken || session.user));
-    } catch { return null; }
-  } });
-  return typeof frame?.result === 'boolean' ? frame.result : null;
-}
-
-/**
- * The tabs a transfer may read from, best first: a login tab the watcher saw finish, then the
- * active tab of the last focused window. The CoS browser opens its login in a window of its own
- * that need not have focus, so the active tab alone can be some other page.
- */
-async function signInTabs() {
-  const finished = (await chrome.storage.session.get(SIGN_IN_FINISHED))[SIGN_IN_FINISHED] || {};
-  const ids = Object.entries(finished).filter(([, at]) => Date.now() - at < SIGN_IN_FLOW_MS).map(([id]) => Number(id));
-  const tabs = (await Promise.all(ids.map(id => chrome.tabs.get(id).catch(() => null)))).filter(Boolean);
-  const active = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (active.length === 1 && !tabs.some(tab => tab.id === active[0].id)) tabs.push(active[0]);
-  return tabs.filter(tab => Number.isInteger(tab.id) && !tab.incognito && !tab.pendingUrl &&
-    /^https:\/\/chatgpt\.com\//.test(tab.url || ''));
-}
-
-async function signInFinished(tab) {
-  const finished = (await chrome.storage.session.get(SIGN_IN_FINISHED))[SIGN_IN_FINISHED] || {};
-  await chrome.storage.session.set({ [SIGN_IN_FINISHED]: { ...finished, [String(tab.id)]: Date.now() } });
-  try { await chrome.action.openPopup({ windowId: tab.windowId }); }
-  catch {
-    // Browsers before Chrome 127 cannot open it: mark the button on this tab instead.
-    await chrome.action.setBadgeBackgroundColor({ color: '#1fbf75', tabId: tab.id }).catch(() => undefined);
-    await chrome.action.setBadgeText({ text: '1', tabId: tab.id }).catch(() => undefined);
-  }
-}
-
-/**
- * After a transfer, the login tab this worker watched has done its job: it was opened in a window
- * of its own by the CoS browser, so closing it closes that window. A tab the person signed in
- * from by hand was never recorded and stays open.
- */
-async function closeSignInTab(tabId) {
-  const finished = (await chrome.storage.session.get(SIGN_IN_FINISHED))[SIGN_IN_FINISHED] || {};
-  const at = finished[String(tabId)];
-  if (!at) return;
-  delete finished[String(tabId)];
-  await chrome.storage.session.set({ [SIGN_IN_FINISHED]: finished });
-  if (Date.now() - at > SIGN_IN_FLOW_MS) return;
-  await new Promise(resolve => setTimeout(resolve, SIGN_IN_CLOSE_DELAY_MS));
-  await chrome.tabs.remove(tabId);
-}
-
-if (chatgptBridgeEnabled() && !globalThis.__cosBrowserWorker) {
-  chrome.tabs.onUpdated.addListener((id, changeInfo, tab) => {
-    const url = changeInfo.url || (changeInfo.status === 'complete' ? tab?.url : null);
-    if (!url || tab?.incognito) return;
-    const stage = signInStage(url);
-    signInFlowQueue = signInFlowQueue.then(async () => {
-      const flows = (await chrome.storage.session.get(SIGN_IN_FLOWS))[SIGN_IN_FLOWS] || {};
-      const key = String(id);
-      const flow = flows[key];
-      const save = () => chrome.storage.session.set({ [SIGN_IN_FLOWS]: flows });
-      if (stage === 'auth') {
-        if (!flow) { flows[key] = { at: Date.now(), retried: false }; await save(); }
-        return;
-      }
-      if (!flow || (stage === 'done' && changeInfo.status !== 'complete')) return;
-      const drop = () => { delete flows[key]; return save(); };
-      if (stage !== 'done' || Date.now() - flow.at >= SIGN_IN_FLOW_MS) return drop();
-      const reply = await call('/cos-browser/sign-in');
-      if (!reply.ok || !reply.data?.offer) return drop();
-      const signedIn = await chatGptSignedIn(id).catch(() => null);
-      if (signedIn === true) {
-        await drop();
-        void signInFinished(tab).catch(() => undefined);
-      } else if (signedIn === false && !flow.retried) {
-        // A stale session sends auth/login through auth/logout to ChatGPT's signed-out home.
-        // The CoS browser asked for the login form, so go back to it, once.
-        flows[key] = { ...flow, retried: true };
-        await save();
-        await chrome.tabs.update(id, { url: 'https://chatgpt.com/auth/login' });
-      }
-      // Otherwise keep watching: signing in from here passes through auth again.
-    }).catch(() => undefined);
-  });
-}
-
-/**
- * Tells the app this browser has the extension, and whether ChatGPT is signed in here, without
- * asking for work. Setup waits for exactly this, and a browser that was just set up has no chat
- * for the bridge to hear about. The CoS browser's own copy never reports: it is not the person's
- * browser. Only a yes/no about the session leaves the page, never the session itself.
- */
-let presenceFlight = null;
-function reportPresence() {
-  if (!chatgptBridgeEnabled() || globalThis.__cosBrowserWorker) return Promise.resolve();
-  presenceFlight ??= (async () => {
-    let tabs = [];
-    try { tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS }); } catch { /* Report presence without a login answer. */ }
-    const tab = tabs.find(candidate => !candidate.incognito && !candidate.discarded && candidate.status === 'complete' &&
-      typeof candidate.id === 'number' && signInStage(candidate.url || '') === 'done');
-    const signedIn = tab ? await chatGptSignedIn(tab.id).catch(() => null) : null;
-    await call('/browser/presence', { method: 'POST', body: JSON.stringify({ chatGptSignedIn: signedIn }) });
-  })().catch(() => undefined).finally(() => { presenceFlight = null; });
-  return presenceFlight;
-}
-
-if (chatgptBridgeEnabled() && !globalThis.__cosBrowserWorker) {
-  chrome.tabs.onUpdated.addListener((_id, changeInfo, tab) => {
-    if (changeInfo.status === 'complete' && signInStage(tab?.url || '') === 'done') void reportPresence();
-  });
-}
-// A tab moved into or out of the app's tab group is told at once: Chrome pauses a collapsed
-// group's tabs within seconds, long before the next maintenance pass (#128).
-chrome.tabs.onUpdated.addListener((_id, changeInfo, tab) => {
-  if (!chatgptBridgeEnabled()) return;
-  if (changeInfo.groupId === undefined || !tab || !isChatGptUrl(tab.pendingUrl || tab.url || '')) return;
-  void load().then(() => syncKeepAwake([tab], false)).catch(() => undefined);
-});
-
 if (chatgptBridgeEnabled()) void load()
   .then(() => ensurePaired())
   .catch(() => undefined)
-  .then(() => reportPresence())
   .then(() => scheduleRetry());
 else void Promise.resolve(chrome.alarms?.clear?.(RETRY_ALARM)).catch(() => undefined);
 

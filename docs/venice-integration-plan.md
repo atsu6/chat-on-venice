@@ -911,6 +911,11 @@ inputOpenings / projectCreateOwnerは消去せず、共通描画lease・更新�
 status / activityは旧publicationから新しい配送を開始しない。保存済みACKの再送、通常journal、Project provenance、共通表示・描画保護は残す。
 保存済みmarkerは消去しないが、旧revival markerだけを理由に専用retryを維持しない。CoreのプロセスStopとは別の削除である。範囲は`venice-command-retirement.md`。
 
+旧ページ観測・表示補助の8 RPCと、login / presence / repair / export / title / archive / keep-awake・activity page wakeの所有者も削除した。
+共通接続・browser-control・設定保存とreceipt・記録・安全な更新guardは残す。診断のpage / tabとsignInOfferはnullで形を維持する。
+rendererの未参照専用説明36キーを全13カタログから削除する。参照中・動的・共通文言、言語選択と英語fallbackは維持する。
+範囲・混在検査・全廃止ケースと再実行は`venice-page-ui-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。
