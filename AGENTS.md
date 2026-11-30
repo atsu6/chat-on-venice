@@ -7338,6 +7338,10 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
   Core update_planの表示・human userRequests・保存済みstages / objectiveのretryと履歴・プロセス表示 / Core Stopは保持する。
   実Skillのplan / image、共通画像添付・記録 / 保存・CSPとbackendの既存API・ui.planBackendは別の責務として維持する。
   廃止台帳と件数収支は`docs/venice-composer-plan-retirement.md` / `docs/venice-composer-image-retirement.md`。
+- 非表示composerのGoal / Loop editor・generation / cancel・lifecycleと専用app commandのrenderer所有者は削除済み。
+  普通の新規入力にobjective / automation / loopAfterTurnを作らず、保存済みInputEntry / receipt・設定をOFF化しない。
+  本文draft・保存済みretry・Core plan / human requests・process Stopと既存backend / IPCは維持する。
+  queueAtFinishは既存sendOptionsへ移設。共通エラーの動的3テンプレートも保持する。台帳は`docs/venice-goal-ui-retirement.md`。
 - 拡張actionの正本はmanifestのdefault_popup。`venice-popup.html`が`i18n.js`→`popup-shell.js`→`venice-popup.js`を読む。
   共有配色・サイズ調整は`popup-shell.js`、接続先識別は既存Venice transportが所有する。旧popup.html / popup.jsを復活させない。
 - renderer-state / renderer-timelineの共有fixtureはWindow例外をafterEachで失敗へ反映する。

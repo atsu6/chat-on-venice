@@ -963,6 +963,14 @@ Skillとしてのplan / imageと共通画像添付・記録 / 保存・CSP、mai
 Electronのcomposer・Goal / worker / compact再開UIは非表示にし、ページ内パネルから指示する「Veniceを開く」に置き換える。
 履歴・Tools & access・承認・背景プロセス停止・通知は維持する。詳細と再実行は`venice-chatgpt-cleanup.md`第二段階。
 
+### 2026-12-01: rendererのGoal / Loop UIを保存状態から分離
+
+旧editor・生成 / cancel・専用進捗とapp commandはrendererから削除した。main / preload / shared・拡張の既存APIとprovider拒否は変更しない。
+新規の普通のcomposer入力はobjective / automation / loopAfterTurnを付加せず、保存済み設定・InputEntry / receiptをOFF化・削除・再送しない。
+Core plan / human requests・本文draft・保存済みretry・履歴・Core process Stopと、共通エラーの動的翻訳3キーを保持する。
+独立したqueueAtFinishは既存sendOptionsへ移した。旧Goal専用のgenerationだけを残す空のmode menuは作らない。
+範囲・廃止27ケースと共通assertの継続先は`venice-goal-ui-retirement.md`。
+
 ## 19. 推論応答の通信失敗を早期に終了する
 
 - reconは元fetchのPromiseをそのまま返し、cloneだけを読む。新しいチャットrecordの`fetch-rejected` / `response-not-readable`、

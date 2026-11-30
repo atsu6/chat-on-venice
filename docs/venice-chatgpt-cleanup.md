@@ -340,13 +340,13 @@ CJS142件・typecheck / buildと実Electron5検査が成功した。廃止台帳
 
 ## 次のまとまり
 
-非表示composerの旧ChatGPT専用の送信・Goal / Loop操作の所有者を、共通の履歴・ツール・プロセス表示から分離する。
-共有Core instruction生成器と保存済み値を、旧送信側と一緒に消さない。参照中の翻訳だけを先に削除しない。
-ローカルProject・資格情報・権限・承認・ツール・履歴・通知・Core Stopと互換receiptを維持する。
-Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。
+Goal / Loop renderer所有者の整理は第十九段階で完了した。
+次は残る非表示composerのモデル・compact / resume制御を、共通の履歴・token表記・Core plan / requests・process Stopから区別する。
+main / preload / shared・保存済み値とprovider拒否、本文draft・receiptの互換性を残す。既存のdataを消す移行は行わない。
+Desktop AX / visionより先に行う。通常版の操作・追加実Venice送信・push / PRは含めない。
 
 
-### Goal / Loop整理の開始点 — 調査済み、実装は未着手
+### Goal / Loop整理の開始点 — 2026-11-30の調査記録
 
 調査元はc9ed9935。次はrendererのGoal / Loop生成・操作を一つの所有単位として整理する。
 単に生成APIの呼出しだけを消してSave taskを別用途に残す変更はしない。旧UI・draft・caller・専用検査を同じ範囲で扱う。
@@ -384,7 +384,7 @@ tasks:cancelの既存台帳・TaskProgress型までrendererの旧UIと一緒に�
 - venice-electron-ipcのprovider拒否と、共有settings / 履歴の既存検査。
 
 ここに列挙したのは削除リストではなく所有境界。テストの専用 / 混在の全数台帳は実装時に作り、共通assertを保つ。
-今回の終了時点ではGoal / Loopの製品コードやテストは追加で変更していない。
+この調査段階ではGoal / Loopの製品コードやテストを変更していない。実装後の結果は第十九段階を参照。
 
 
 #### 旧Goalの参照ケースを先に分類した（製品・テストは未変更）
@@ -399,3 +399,20 @@ compact / cancel、draftのchat往復、無関係なcomposer draftの保持、sh
 特にshared recoveryの4variantをGoal表示とまとめて削除しない。Goal状態の設定を除き、残る共通assertを実際の共有control / 入力経路で継続する。
 Astraのdelivery検査は、モデルをfixture条件として使っているがassertは旧Goal / finish行に限られるため専用UI候補とした。
 通常のモデル選択・共通outbox・Core Stopと既存backendのテストは、この参照一覧の外でも維持する。
+
+
+## 第十九段階: 旧Goal / Loopのrenderer所有者を削除
+
+実装`9e5f4b84`。旧Goal / Loop editor・生成 / cancel・進捗・app commandとwindow-localのmode draftをrendererから削除した。
+普通の新規入力はGoal専用フラグを作らず、既存の設定・InputEntry / receiptは書き換えない。
+Core plan・human requests、本文draft・保存済みretry / 履歴・Core process Stopとmain / preload / shared / 拡張の既存APIは維持する。
+独立したqueueAtFinishは既存sendOptionsへ移し、実メニューのopacityとfinish送信まで確認した。
+
+標準verifyは**10,750 passed / 0 failed / 222 skipped、539 passed / 0 failed / 20 skippedファイル（559ファイル）**。
+親10,771 − 専用25 − 旧modeのparameter lane2 ＋ 新規6 = 10,750。全ファイル照合で説明不能な増減0、既存skip不変。
+CJS142件・typecheck / buildと実Electron8検証も成功。共通の混在11宣言は14caseを維持し、shared recoveryの4variantも残した。
+
+実画面で既存delivery popupのCSS詳細度の不具合を発見し、IDで表示側を合わせて修復した。
+全体初回の失敗は共有goal-errorsの動的翻訳3キーの取りこぼし。値を復元し、共有テストを変えず解消した。
+専用49キーを13catalogから削除し、残存訳変更0。通常版・個人Chromeの操作、実Venice送信・push / PRは0。
+範囲・全廃止名・混在assert継続先・再実行・失敗記録は`venice-goal-ui-retirement.md`と`outputs/venice-goal-ui-checks/`。

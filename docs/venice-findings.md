@@ -4727,3 +4727,37 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
   i18n・recording / bridge・first-messageの復元・local session / exact ACK・compact / cancel・本文draft・shared recovery / timer・modifier配送の11宣言を、共通assertが残る混在として扱う。
 - 全名・本文・理由はoutputs/venice-composer-plan-checks/goal-case-classification.json。再生成用のsource inventoryも同じ場所へ保存した。
   これは次の所有者へ渡す調査で、既存test削除・assert変更・collection件数変更は0。実装時の専用ケース廃止台帳と最終件数照合は、実装の差分に対して確定する。
+
+
+## 2026-12-01 — Goal / Loopのrenderer所有者を保存状態から分離（GOAL-UI-20261201）
+
+### 分かったこと
+
+実装`9e5f4b84`。旧Goal / Loop editor・生成 / cancel・進捗・app commandとwindow-localのmode draftをrendererから削除した。
+普通の新規入力はGoal専用フラグを作らず、既存の設定・InputEntry / receiptは書き換えない。
+Core plan・human requests、本文draft・保存済みretry / 履歴・Core process Stopとmain / preload / shared / 拡張の既存APIは維持する。
+独立したqueueAtFinishは既存sendOptionsへ移し、実メニューのopacityとfinish送信まで確認した。
+
+標準verifyは**10,750 passed / 0 failed / 222 skipped、539 passed / 0 failed / 20 skippedファイル（559ファイル）**。
+親10,771 − 専用25 − 旧modeのparameter lane2 ＋ 新規6 = 10,750。全ファイル照合で説明不能な増減0、既存skip不変。
+CJS142件・typecheck / buildと実Electron8検証も成功。共通の混在11宣言は14caseを維持し、shared recoveryの4variantも残した。
+
+実画面で既存delivery popupのCSS詳細度の不具合を発見し、IDで表示側を合わせて修復した。
+全体初回の失敗は共有goal-errorsの動的翻訳3キーの取りこぼし。値を復元し、共有テストを変えず解消した。
+専用49キーを13catalogから削除し、残存訳変更0。通常版・個人Chromeの操作、実Venice送信・push / PRは0。
+範囲・全廃止名・混在assert継続先・再実行・失敗記録は`venice-goal-ui-retirement.md`と`outputs/venice-goal-ui-checks/`。
+
+- newChatTasksはwindow-localで、永続化する本文draftとは別。廃止したMap参照だけをadoptAcceptedOpeningから除き、ACKと本文・添付の移動を維持した。
+- 単なるcheckVisibilityや非0サイズではopacity=0のmenuを通してしまう。今回のnative回帰は実hover・opacity=1・opacity込み可視性・本文・finish送信を確認し、PNGも実際に開いた。
+- native試験に追加したキュー行が次のEdit試験へ残る競合は、消去後のrenderer反映を待って修復した。既存assert / timeoutを変えていない。
+- 実画面と測定値はisolated Electron / synthetic IPCでの結果。通常版・個人Chrome・実モデルには接続していない。
+
+### 不明なこと
+
+- 整理後の実Veniceモデルの連続成功率とDesktop AX / visionは未測定。以前の文字MVP成功1試行を新しい実測に数え直さない。
+- 既存のmain側Goal / compact等はproviderで拒否する互換APIとして保持した。今回のrenderer削除でbackend削除まで完了した扱いにはしない。
+
+### 次に確認したいこと
+
+- 非表示composerのモデル選択・compact / resumeの残存ownerを、共通token表記・履歴・本文draft・Core plan / requests・Core Stopから分離する。
+  保存値やmain契約の削除を先行させず、一つの所有単位と実画面・全体収支で進める。
