@@ -930,6 +930,11 @@ renderer/mainのimport / initだけを外し、共通処理・保存値とIPCは
 旧ChatGPTへの追加ステップを除く共有6ステップの設定完了と、実Veniceタスク成功は別の状態。
 範囲・廃止ケースと継続検査は`venice-connection-ui-retirement.md`。
 
+旧BrowserページのChatGPT向け動作設定とrendererのpreference / refresh presentersを削除した。
+共通のport / Disconnect・記録容量は同じrouteの「接続と履歴」へ残す。設定検索からも到達できる。
+共有保存は旧ui値と未設定、sessionsの閾値・compaction設定を再計算しない。record=true / retainDays=0の不変条件と既存APIは維持する。
+境界・専用11ケース廃止と新規7ケースは`venice-browser-settings-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。

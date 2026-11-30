@@ -30,8 +30,9 @@ it('excludes retired settings from search without removing common access/appeara
   await waitFor(()=>expect(window.document.documentElement.dataset.chatProvider).toBe('venice'));
   const {collectSettings}=await import('../src/renderer/settings-search.js');
   const entries=collectSettings(window.document);
-  expect(entries.some(e=>['agents-goal','agents-workers','agents-models','agents-browser','setup'].includes(e.tab))).toBe(false);
+  expect(entries.some(e=>['agents-goal','agents-workers','agents-models','setup'].includes(e.tab))).toBe(false);
   expect(entries.some(e=>e.tab==='agents-tools')).toBe(true);
+  expect(entries.some(e=>e.tab==='agents-browser')).toBe(true);
   expect(entries.some(e=>e.tab==='appearance')).toBe(true);
 });
 

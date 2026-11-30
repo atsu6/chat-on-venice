@@ -12,11 +12,9 @@ import { workerName } from './agent-panel.js';
 import { desktopAccessProblem, paintDesktopAccessNotice } from './desktop-access-notice.js';
 import { CONNECTOR_SUFFIX_MAX, CONNECTOR_SUFFIX_PATTERN } from '../shared/connector-names.js';
 import { displayLocalServer } from './local-url.js';
-import { paintPluginRefreshReminder } from './plugin-refresh-reminder.js';
 import { initRecordingStorageSetting, paintRecordingStorageNotice, paintRecordingStorageUsage } from './image-storage.js';
 import { paintAutomaticPause } from './automatic-pause.js';
 import { paintCredentialsNotice } from './credentials-notice.js';
-import { paintPluginRefreshOffer } from './plugin-refresh-offer.js';
 import { initUpdateReadiness, paintUpdateReadiness } from './update-readiness.js';
 import { updateErrorText } from './update-error.js';
 import { initUsage, refreshOtherApps, refreshUsage } from './usage.js';
@@ -25,7 +23,6 @@ import { initAppShortcuts } from './app-shortcuts.js';
 import { initViewMenu } from './view-menu.js';
 import { initShortcutsDialog, shortcutGroups } from './shortcuts-dialog.js';
 import { initPlugins, applyPluginsState } from './plugins.js';
-import { initBrowserPreferences } from './browser-preferences.js';
 import { initAppearance } from './appearance.js';
 import { initKeychainNotice } from './keychain-notice.js';
 import { initDesktopAskNotice } from './desktop-ask-notice.js';
@@ -104,30 +101,6 @@ initKeychainNotice(api);
 initDesktopAskNotice(api);
 initLanguage();
 initLayoutPreviews();
-let pluginRefreshResetBusy = false;
-let pluginRefreshResetFailed = false;
-function paintPluginRefreshRecovery(next: AppState): void {
-  if (next.pluginRefreshUnreadable !== true) pluginRefreshResetFailed = false;
-  $('pluginRefreshRecovery').hidden = next.pluginRefreshUnreadable !== true;
-  $<HTMLButtonElement>('pluginRefreshReset').disabled = pluginRefreshResetBusy;
-  ui($('pluginRefreshRecoveryError'), 'textContent', () => t(pluginRefreshResetFailed
-    ? 'Could not reset plugin-refresh state' : 'Could not read plugin-refresh state'));
-}
-$('pluginRefreshReset').addEventListener('click', async () => {
-  if (pluginRefreshResetBusy || state?.pluginRefreshUnreadable !== true) return;
-  pluginRefreshResetBusy = true;
-  paintPluginRefreshRecovery(state);
-  try {
-    const reply = await api.resetPluginRefresh();
-    if (!reply.ok) throw new Error('Could not reset plugin-refresh state');
-    pluginRefreshResetFailed = false;
-    apply(reply.data);
-  } catch { pluginRefreshResetFailed = true; }
-  finally {
-    pluginRefreshResetBusy = false;
-    if (state) paintPluginRefreshRecovery(state);
-  }
-});
 initRecordingStorageSetting();
 publishStopNoticeTexts(texts => api.setStopNoticeTexts(texts));
 // The tray menu and desktop notices come from the main process, which has no catalogs.
@@ -916,12 +889,8 @@ function save(over: { readOnly?: boolean; theme?: ThemeChoice; appearance?: Appe
       finishLeadMinutes: Number($<HTMLSelectElement>('finishLeadMinutes').value),
       rotateTurnMinutes: Number($<HTMLSelectElement>('rotateTurnMinutes').value),
       rotateStopFallback: $<HTMLInputElement>('rotateStopFallback').checked,
-      backgroundChats: $<HTMLInputElement>('backgroundChats').checked,
-      backgroundPlacement: $<HTMLSelectElement>('backgroundPlacement').value === 'group' ? 'group' : 'window',
       browserBridgePort: (selectedBridgePort === 'auto' ? 'auto' : Number(selectedBridgePort)) as BrowserBridgePort,
       autoContinue: $<HTMLInputElement>('autoContinue').checked,
-      browserOnly: $<HTMLInputElement>('browserOnly').checked,
-      autoRefreshPlugins: $<HTMLInputElement>('autoRefreshPlugins').checked,
       autoSelectSkills: $<HTMLInputElement>('autoSelectSkills').checked,
       autoConnect: $<HTMLInputElement>('autoConnect').checked,
       startAtLogin: $<HTMLInputElement>('startAtLogin').checked,
@@ -1805,14 +1774,11 @@ function apply(next: AppState): void {
   // ---- out of date, app or extension
   paintUpdate(next);
   paintUpdateReadiness(next, updateAllError);
-  paintPluginRefreshRecovery(next);
-  paintPluginRefreshReminder(next.connectorSchemas ?? {}, next.confirmedConnectorSchemas ?? {});
   paintRecordingStorageNotice(next.recordingStorageFull === true);
   paintAutomaticPause(next.bridge.automaticPauseUntil ?? null);
   // A new size changes the "used of" line at once, not only when Settings opens again.
   if (previousState && previousState.config.sessions.storageLimitGiB !== next.config.sessions.storageLimitGiB) void paintRecordingStorageUsage();
   paintCredentialsNotice(next, api, apply);
-  paintPluginRefreshOffer(next, api, apply);
 
   // ---- health numbers and facts
   paintClock();
@@ -1907,8 +1873,6 @@ function apply(next: AppState): void {
   applyValue(rotate, rotateMinutes, previousState ? String(previousState.config.ui.rotateTurnMinutes ?? 30) : undefined);
   applyChecked($<HTMLInputElement>('rotateStopFallback'), config.ui.rotateStopFallback !== false, previousState?.config.ui.rotateStopFallback);
   $<HTMLInputElement>('rotateStopFallback').disabled = (config.ui.rotateTurnMinutes ?? 30) === 0;
-  applyChecked($<HTMLInputElement>('backgroundChats'), config.ui.backgroundChats === true, previousState?.config.ui.backgroundChats);
-  applyValue($<HTMLSelectElement>('backgroundPlacement'), config.ui.backgroundPlacement ?? 'window', previousState?.config.ui.backgroundPlacement ?? 'window');
   const bridgePortControl = $<HTMLSelectElement>('browserBridgePort');
   applyValue(bridgePortControl, String(config.ui.browserBridgePort ?? 'auto'), String(previousState?.config.ui.browserBridgePort ?? 'auto'));
   bridgePortControl.disabled = next.bridge.portOverridden === true;
@@ -1916,8 +1880,6 @@ function apply(next: AppState): void {
     ? t('Controlled by CLF_BRIDGE_PORTS. Change the environment override to choose a port here.')
     : t('Auto uses the first available port. A fixed port must be available.'));
   applyChecked($<HTMLInputElement>('autoContinue'), config.ui.autoContinue !== false, previousState?.config.ui.autoContinue);
-  applyChecked($<HTMLInputElement>('browserOnly'), config.ui.browserOnly === true, previousState?.config.ui.browserOnly);
-  applyChecked($<HTMLInputElement>('autoRefreshPlugins'), config.ui.autoRefreshPlugins === true, previousState?.config.ui.autoRefreshPlugins);
   applyChecked($<HTMLInputElement>('autoSelectSkills'), config.ui.autoSelectSkills === true, previousState?.config.ui.autoSelectSkills);
   $('startAtLoginRow').hidden = next.loginStartupAvailable !== true;
   $<HTMLInputElement>('startAtLogin').disabled = next.loginStartupAvailable !== true;
@@ -3063,7 +3025,6 @@ initUsage();
 initPlugins(apply);
 initPets(api, pet);
 openSkillsLibrary = initSkillsLibrary(api);
-initBrowserPreferences();
 initChat({ save: () => save(), state: () => state, palette: {
   showChat: () => showTab('chat'),
   actions: () => [

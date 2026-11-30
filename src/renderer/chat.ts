@@ -116,7 +116,7 @@ import {
   DEFAULT_GOAL_SYSTEM_PROMPT,
   MAX_GOAL_SYSTEM_PROMPT_CHARS
 } from '../shared/goal.js';
-import { DEFAULT_HANDOFF_LENGTH, DEFAULT_HANDOFF_PROMPT, HANDOFF_LENGTHS, MAX_HANDOFF_PROMPT_CHARS, type HandoffLength } from '../shared/handoff.js';
+import { DEFAULT_HANDOFF_PROMPT, MAX_HANDOFF_PROMPT_CHARS } from '../shared/handoff.js';
 import { browserExtensionRequired, type AppState, type Config } from '../shared/types.js';
 import { $, ago, clockTime, compactAgeText, compactNumber, disclosureChevron, el, elapsedDurationText, icon, rowTime, run, setIcon, toast } from './dom.js';
 import { APPROVAL_ANSWERED_TEXT, APPROVAL_PROGRESS_PREFIX, APPROVAL_REPAIR_DEFERRED_TEXT, APPROVAL_WAITING_TEXT, type ApprovalCardView } from '../shared/approval-wait.js';
@@ -8643,21 +8643,6 @@ async function showWorktreeCleanupOffers(): Promise<void> {
   }
 }
 
-/**
- * The meter's red line, derived from the one threshold the user actually sets.
- *
- * There used to be three numbers for one quantity — "suggest at", "urgent at" and
- * "compact at" — all measured in the same local estimate and all editable apart. That is
- * three ways to describe one line, and they drifted: a meter could sit red for an hour on
- * a chat whose automatic trigger was set far higher, or fill only halfway on the turn that
- * compaction actually fired. The threshold is now the amber line by definition, and the red
- * line sits a third further on, which is the relation the app's own defaults have always
- * carried (300k → 400k when the threshold was 300k; 400k → 533k now).
- */
-function urgentFrom(threshold: number): number {
-  return Math.min(4_000_000, Math.max(10_000, Math.round((threshold * 4) / 3)));
-}
-
 /** Reads the three config sections this panel owns, for the renderer's save path. */
 export function chatSettingsPatch(current: Config): {
   sessions: Config['sessions'];
@@ -8675,28 +8660,20 @@ export function chatSettingsPatch(current: Config): {
     if (!Number.isFinite(raw)) return fallback;
     return Math.min(max, Math.max(min, Math.round(raw)));
   };
-  const threshold = number('autoCompactTokens', current.compaction.autoTokens, 10_000, 4_000_000);
   return {
     sessions: {
+      ...current.sessions,
       // Main enforces these invariants too. Keeping the canonical values in the complete
       // renderer snapshot prevents an old/foreign control value from being proposed at all.
       record: true,
       retainDays: 0,
-      // Both follow the single threshold above rather than being typed separately.
-      advisoryTokens: threshold,
-      limitTokens: urgentFrom(threshold),
-      checkWebChatTitles: $<HTMLInputElement>('checkWebChatTitles').checked,
       storageLimitGiB: (RECORDING_STORAGE_LIMITS_GIB as readonly number[]).includes(Number($<HTMLSelectElement>('recordingStorageLimit').value))
         ? Number($<HTMLSelectElement>('recordingStorageLimit').value) as RecordingStorageLimitGiB
         : current.sessions.storageLimitGiB ?? DEFAULT_RECORDING_STORAGE_GIB
     },
     compaction: {
-      auto: $<HTMLInputElement>('autoCompact').checked,
-      autoTokens: threshold,
-      handoffPrompt: $<HTMLTextAreaElement>('handoffPrompt').value.trim() || DEFAULT_HANDOFF_PROMPT,
-      handoffLength: (HANDOFF_LENGTHS as readonly string[]).includes($<HTMLSelectElement>('handoffLength').value)
-        ? $<HTMLSelectElement>('handoffLength').value as HandoffLength
-        : DEFAULT_HANDOFF_LENGTH
+      ...current.compaction,
+      handoffPrompt: $<HTMLTextAreaElement>('handoffPrompt').value.trim() || DEFAULT_HANDOFF_PROMPT
     },
     multiAgent: {
       defaultModel: $<HTMLSelectElement>('workerModel').value,
@@ -9128,21 +9105,10 @@ function wireGoal(save: () => Promise<boolean>): void {
 }
 
 /**
- * One clause under the row, not a paragraph: what the switch will do, and the fact that
- * the number it fires on is this app's own estimate rather than ChatGPT's accounting.
- */
-function applyAutoCompactHint(config: Config): void {
-  ui($('autoCompactHint'), 'textContent', () => config.compaction.auto
-    ? t("Interrupts an active answer at this many tokens, writes a handoff, and opens a fresh chat.")
-    : t("Off — only the Compact & resume button in the ChatGPT tab compacts."));
-}
-
-/**
  * Every control on the settings sheet, and the whole of it.
  *
  * A field that is not here does not save: it keeps what was typed until the next repaint
- * and then quietly reverts. `autoCompactTokens` was missing, which made the one number the
- * automatic trigger fires on the one control in the app that never kept what you typed.
+ * and then quietly reverts. Retired browser and compaction controls leave their saved values alone.
  * Recording and age retention are absent because history is always recorded and does not
  * expire by age.
  */
@@ -9150,13 +9116,11 @@ const CHAT_INPUTS = [
   'browserBridgePort',
   'goalIncludeToolCalls',
   'planBackend',
-  'finishTool', 'finishHoldOnStop', 'finishLeadMinutes', 'rotateTurnMinutes', 'rotateStopFallback', 'localAppUsage', 'defaultChatModel', 'defaultChatReasoning', 'workerModel', 'workerReasoning', 'autoSelectSkills', 'backgroundChats', 'backgroundPlacement', 'browserOnly', 'autoRefreshPlugins',
+  'finishTool', 'finishHoldOnStop', 'finishLeadMinutes', 'rotateTurnMinutes', 'rotateStopFallback', 'localAppUsage', 'defaultChatModel', 'defaultChatReasoning', 'workerModel', 'workerReasoning', 'autoSelectSkills',
   'goalBackend',
   'loopBackend',
   'helperModel', 'helperReasoning',
   'goalReviewer',
-  'autoCompact',
-  'autoCompactTokens',
   'maWorkers', 'globalMaWorkers', 'chatsAtOnce',
   'allowUnattributedCalls',
   'strictChatAllowlist',
@@ -9172,9 +9136,7 @@ const CHAT_INPUTS = [
   'goalCustomModel',
   'goalReasoning',
   'handoffPrompt',
-  'handoffLength',
   'recordingStorageLimit',
-  'checkWebChatTitles',
   'goalPrompt',
   'goalObjectivePrompt',
   'goalLoopPrompt',
@@ -9249,35 +9211,21 @@ export function chatApply(state: AppState, previous?: Config): void {
   // still describe the previous model and fill a Pro chat toward a compaction point it never uses.
   paintContextMeter(sessions.find(session => session.id === selectedId) ?? null, config, confirmedComposerModel());
 
-  applyChatChecked($<HTMLInputElement>('autoCompact'), config.compaction.auto, previous?.compaction.auto);
-  applyChatValue(
-    $<HTMLInputElement>('autoCompactTokens'),
-    String(config.compaction.autoTokens),
-    previous?.compaction.autoTokens
-  );
   applyChatValue(
     $<HTMLTextAreaElement>('handoffPrompt'),
     config.compaction.handoffPrompt ?? DEFAULT_HANDOFF_PROMPT,
     previous?.compaction.handoffPrompt
   );
   applyChatValue(
-    $<HTMLSelectElement>('handoffLength'),
-    config.compaction.handoffLength ?? DEFAULT_HANDOFF_LENGTH,
-    previous?.compaction.handoffLength
-  );
-  applyChatValue(
     $<HTMLSelectElement>('recordingStorageLimit'),
     String(config.sessions.storageLimitGiB ?? DEFAULT_RECORDING_STORAGE_GIB),
     previous === undefined ? undefined : String(previous.sessions.storageLimitGiB ?? DEFAULT_RECORDING_STORAGE_GIB)
   );
-  applyChatChecked($<HTMLInputElement>('checkWebChatTitles'), config.sessions.checkWebChatTitles === true, previous?.sessions.checkWebChatTitles);
   if (previous && (previous.ui.chatBrowser !== config.ui.chatBrowser ||
       previous.sessions.checkWebChatTitles !== config.sessions.checkWebChatTitles)) {
     webTitleSettingsRevision++;
     refreshRowMenu();
   }
-  applyAutoCompactHint(config);
-  $<HTMLInputElement>('autoCompactTokens').disabled = !config.compaction.auto;
 
   applyChatValue($<HTMLInputElement>('maWorkers'), String(config.multiAgent.maxWorkers), previous?.multiAgent.maxWorkers);
   applyChatValue(

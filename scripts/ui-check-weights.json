@@ -41,7 +41,6 @@
  "verify-pet-toggle.cjs": 7,
  "verify-phone-push.cjs": 13,
  "verify-plan-collapse.cjs": 11,
- "verify-plugin-refresh-recovery.cjs": 14,
  "verify-pr-workspace.cjs": 19,
  "verify-recovery-layout.cjs": 9,
  "verify-renderer-label-memory.cjs": 4,

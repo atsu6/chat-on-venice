@@ -172,33 +172,20 @@ it('does not overwrite a focused dirty settings field on an unsolicited state pu
 
   // The settings sheet used to bypass the dirty-field guard used by Home. An unrelated
   // status push therefore erased this value while the user was still typing it.
-  const compactionThreshold = w.document.getElementById('autoCompactTokens') as HTMLInputElement;
-  compactionThreshold.focus();
-  compactionThreshold.value = '355000';
+  const workerLimit = w.document.getElementById('maWorkers') as HTMLInputElement;
+  workerLimit.focus(); workerLimit.value = '5';
   stateListener(structuredClone(state));
-  expect(w.document.activeElement).toBe(compactionThreshold);
-  expect(compactionThreshold.value).toBe('355000');
-
-  compactionThreshold.blur();
+  expect(w.document.activeElement).toBe(workerLimit); expect(workerLimit.value).toBe('5');
+  workerLimit.blur();
   const updatedThreshold = structuredClone(state) as any;
-  updatedThreshold.config.compaction.autoTokens = 320000;
-  stateListener(updatedThreshold);
-  expect(compactionThreshold.value).toBe('320000');
-
-  // A value whose switch is off does nothing, so it must not look editable: the threshold
-  // follows automatic compaction, and the notice lead follows Session finish.
+  updatedThreshold.config.multiAgent.maxWorkers = 3;
+  stateListener(updatedThreshold); expect(workerLimit.value).toBe('3');
   const finishLead = w.document.getElementById('finishLeadMinutes') as HTMLSelectElement;
-  expect(compactionThreshold.disabled).toBe(false);
   expect(finishLead.disabled).toBe(true);
   const switchedOver = structuredClone(updatedThreshold) as any;
-  switchedOver.config.compaction.auto = false;
   switchedOver.config.ui.finishTool = true;
-  stateListener(switchedOver);
-  expect(compactionThreshold.disabled).toBe(true);
-  expect(finishLead.disabled).toBe(false);
-  stateListener(structuredClone(updatedThreshold));
-  expect(compactionThreshold.disabled).toBe(false);
-  expect(finishLead.disabled).toBe(true);
+  stateListener(switchedOver); expect(finishLead.disabled).toBe(false);
+  stateListener(structuredClone(updatedThreshold)); expect(finishLead.disabled).toBe(true);
 
   const goalPrompt = w.document.getElementById('goalPrompt') as HTMLTextAreaElement;
   goalPrompt.focus();
@@ -1218,7 +1205,7 @@ it('keeps a number setting as it was when its field is left empty', async () => 
   await settle();
   const doc = mounted.window.document;
   const before = structuredClone(mounted.state.config);
-  for (const id of ['autoCompactTokens', 'maWorkers', 'globalMaWorkers']) {
+  for (const id of ['maWorkers', 'globalMaWorkers']) {
     const field = doc.getElementById(id) as HTMLInputElement;
     field.value = '   ';
     field.dispatchEvent(new mounted.window.Event('change'));
@@ -1230,7 +1217,7 @@ it('keeps a number setting as it was when its field is left empty', async () => 
   expect(last.multiAgent.maxWorkers).toBe(before.multiAgent.maxWorkers);
   expect(last.multiAgent.globalMaxWorkers ?? 0).toBe(before.multiAgent.globalMaxWorkers ?? 0);
   // The field shows the kept value again, not an empty box.
-  expect((doc.getElementById('autoCompactTokens') as HTMLInputElement).value).toBe(String(before.compaction.autoTokens));
+  expect((doc.getElementById('maWorkers') as HTMLInputElement).value).toBe(String(before.multiAgent.maxWorkers));
 });
 
 it('draws the inbox when the layout changes before any chat is loaded, and the tree again when it changes back', async () => {
@@ -2323,7 +2310,7 @@ it('keeps a switch the person changed while its save is pending, even after focu
   } });
   const w = mounted.window;
   const developer = w.document.getElementById('developerMode') as HTMLInputElement;
-  const background = w.document.getElementById('backgroundChats') as HTMLInputElement;
+  const background = w.document.getElementById('showMessageTimes') as HTMLInputElement;
   // As the app's own config always does, the stored state names the switch's value.
   mounted.push({ ...mounted.state, config: { ...mounted.state.config, ui: { ...mounted.state.config.ui, developerMode: false } } });
   expect(developer.checked).toBe(false);
@@ -2353,7 +2340,7 @@ it('restores a rejected focused port and prevents an unrelated queued save from 
   const w = mounted.window; const select = w.document.getElementById('browserBridgePort') as HTMLSelectElement;
   select.focus(); select.value = '8767'; select.dispatchEvent(new w.Event('change', { bubbles: true }));
   await settle();
-  const background = w.document.getElementById('backgroundChats') as HTMLInputElement;
+  const background = w.document.getElementById('showMessageTimes') as HTMLInputElement;
   background.checked = true; background.dispatchEvent(new w.Event('change', { bubbles: true }));
   release({ ok: false, error: 'Port 8767: EADDRINUSE' });
   await waitFor(() => expect(calls).toHaveLength(2)); await settle();
@@ -2387,20 +2374,6 @@ it('restores Show message times after its save fails, though the box kept the fo
   await settle(); await settle();
   expect(box.checked).toBe(false);
   expect(w.document.documentElement.classList.contains('show-message-times')).toBe(false);
-});
-
-it('saves the background placement from its settings control and restores it on state push', async () => {
-  const mounted = await mountChat();
-  const w = mounted.window;
-  const placement = w.document.getElementById('backgroundPlacement') as HTMLSelectElement;
-  expect(placement.value).toBe('window'); // older config has no field
-  expect([...placement.options].map(option => option.value)).toEqual(['window', 'group']);
-  placement.value = 'group';
-  placement.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(1));
-  expect(mounted.calls[0].ui.backgroundPlacement).toBe('group');
-  mounted.push({ ...mounted.state, config: { ...mounted.state.config, ui: { ...mounted.state.config.ui, backgroundPlacement: 'window' } } });
-  expect(placement.value).toBe('window');
 });
 
 it('moves a chat to a project from its menu and undoes it from the toast (#1919)', async () => {

@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
       window.addEventListener('error',e=>{if(!${JSON.stringify(BENIGN_RENDERER_ERRORS)}.includes(e.message))window.fixtureErrors.push(e.message)});
       window.addEventListener('unhandledrejection',e=>window.fixtureErrors.push(String(e.reason)));
       ${fixtureConfigSource()}
-      const config=fixtureConfig({ui:{autoConnect:true,theme:'dark',followUp:'queue',enterSends:false,playfulContinue:true,mentionCore:false,mentionPlugins:true,tourDone:true},goal:{enabled:true},multiAgent:{enabled:true}});
+      const config=fixtureConfig({ui:{autoConnect:true,theme:'dark',followUp:'queue',enterSends:false,playfulContinue:true,mentionCore:false,mentionPlugins:true,tourDone:true,backgroundChats:false,backgroundPlacement:'group',browserOnly:true,autoRefreshPlugins:false,autoRefreshPluginsAsked:false},sessions:{checkWebChatTitles:true,advisoryTokens:12345,limitTokens:77777},compaction:{auto:false,autoTokens:45678,handoffLength:'short'},goal:{enabled:true},multiAgent:{enabled:true}});
       const state={chatProvider:'venice',displayName:'Chat On Venice (dev)',config,hasApiKey:false,hasGoalKey:false,resolvedBinary:null,bundledTunnelVersion:null,
         status:{state:'disconnected',detail:'',publicUrl:null,localUrl:null,handshakeAt:null,lastRequestAt:null,lastToolCallAt:null,health:null,surfaces:[]},
         bridge:{running:true,port:8766,paired:true,present:true,lastSeenAt:Date.now(),extensionVersion:'2.1.55'},
@@ -41,6 +41,7 @@ app.whenReady().then(async () => {
         listInputs:()=>ok([]),getSessionPlan:()=>ok(null),browserPreferences:()=>ok({overwrite:true,durations:false}),
         saveSettings:patch=>{window.fixtureCalls.push({method:'saveSettings',args:[patch]});state.config={...state.config,...patch};return ok(state)},
         openLink:(...args)=>{window.fixtureCalls.push({method:'openLink',args});return ok(true)},
+        getImageStorage:()=>ok({usedBytes:268435456,limitBytes:2147483648}),
         extensionPath:()=>ok('/synthetic/extension'),
         openSetupBrowser:(...args)=>{window.fixtureCalls.push({method:'openSetupBrowser',args});return ok(true)},
         skillLibrary:()=>ok({skills:[],roots:[],errors:[],includeInstructions:true}),listSkills:()=>ok([])
@@ -108,6 +109,21 @@ app.whenReady().then(async () => {
     assert.equal(await visible('#chatPersonalityEdit'),false);
     assert.equal(await visible('#chatWritingStyleEdit'),false);
     await capture('access-en-dark');
+    const checkConnection=async locale=>{
+      assert.ok(await visible('[data-tab="agents-browser"]'));
+      await js(`document.querySelector('[data-tab="agents-browser"]').click()`);
+      await until(`document.querySelector('.automation-content').dataset.agentsCurrent==='browser'`);
+      for(const id of ['bridgeUnpair','browserBridgePort','recordingStorageLimit','settingsFreeImageStorage'])assert.ok(await visible('#'+id),id);
+      for(const id of ['backgroundChats','backgroundPlacement','browserOnly','autoRefreshPlugins','browserOverwrite','browserDurations','checkWebChatTitles','autoCompact','autoCompactTokens','handoffLength','pluginRefreshOffer','pluginRefreshReminder','pluginRefreshRecovery'])assert.equal(await js(`document.getElementById('${id}')===null`),true,id);
+      await capture('connection-'+locale);
+      await js(`document.getElementById('settingsFreeImageStorage').click()`);
+      await until(`document.querySelector('.image-storage-dialog')?.open&&document.querySelector('.image-storage-global-status').textContent.includes('0.25')`);
+      await capture('recording-storage-'+locale);
+      await js(`document.querySelector('.image-storage-close').click()`);
+      await until(`!document.querySelector('.image-storage-dialog')`);
+      assert.deepEqual(await js(`window.fixtureCalls.filter(c=>c.method==='clearImageStorage')`),[]);
+    };
+    await checkConnection('en-desktop');
     await js(`document.querySelector('[data-tab="general"]').click()`);
     await until(`document.querySelector('[data-panel="general"]').classList.contains('is-active')`);
     for (const id of ['followUp','enterSends','playfulContinue','mentionCore','mentionPlugins','takeTour','tourOffer','tourCard','tourRing']) {
@@ -119,7 +135,7 @@ app.whenReady().then(async () => {
     await until(`window.fixtureCalls.filter(c=>c.method==='saveSettings').length===1 && document.documentElement.classList.contains('show-message-times')`);
     const saved=await js(`window.fixtureCalls.find(c=>c.method==='saveSettings').args[0].ui`);
     assert.equal(saved.showMessageTimes,true);
-    for (const [key,value] of Object.entries({followUp:'queue',enterSends:false,playfulContinue:true,mentionCore:false,mentionPlugins:true,tourDone:true})) assert.equal(saved[key],value,key);
+    for (const [key,value] of Object.entries({followUp:'queue',enterSends:false,playfulContinue:true,mentionCore:false,mentionPlugins:true,tourDone:true,backgroundChats:false,backgroundPlacement:'group',browserOnly:true,autoRefreshPlugins:false,autoRefreshPluginsAsked:false})) assert.equal(saved[key],value,key);
     await js(`document.getElementById('backToChat').click();window.fixture.setLanguage('ja')`);
     await until('document.getElementById("openVenice").textContent === "Veniceを開く"');
     win.setSize(800,900);await capture('history-ja-narrow');await checkInstallation('ja-narrow');
@@ -128,6 +144,7 @@ app.whenReady().then(async () => {
     await js(`document.getElementById('workspaceSettings').click();document.querySelector('[data-tab="general"]').click()`);
     await until(`document.querySelector('[data-panel="general"]').classList.contains('is-active') && document.getElementById('followOutput').closest('.setting').textContent.includes('ローカルのタイムライン')`);
     await capture('general-ja-narrow');
+    await checkConnection('ja-narrow');
     await js(`document.getElementById('backToChat').click()`);
     assert.ok(await visible('#sidebarPlugins'));
     await js(`document.getElementById('sidebarPlugins').click()`);
@@ -142,13 +159,16 @@ app.whenReady().then(async () => {
     await capture('plugin-connection-ja-narrow');
     await js(`document.querySelector('#pluginDialog .plugin-dialog-head button').click()`);
     await until(`!document.getElementById('pluginDialog')`);
+    const savedSettings=await js(`window.fixtureCalls.find(c=>c.method==='saveSettings').args[0]`);
+    assert.deepEqual([savedSettings.sessions.advisoryTokens,savedSettings.sessions.limitTokens,savedSettings.sessions.checkWebChatTitles],[12345,77777,true]);
+    assert.deepEqual([savedSettings.compaction.auto,savedSettings.compaction.autoTokens,savedSettings.compaction.handoffLength],[false,45678,'short']);
     const calls=await js('window.fixtureCalls');
-    const forbidden=['sendInput','planTask','goalOpening','requestChatModels','resetSwarm','runScheduleNow','chatgptProjectChoices','markTourDone','openChatGpt','signOutChatGpt','showCosBrowser'];
+    const forbidden=['sendInput','planTask','goalOpening','requestChatModels','resetSwarm','runScheduleNow','chatgptProjectChoices','markTourDone','openChatGpt','signOutChatGpt','showCosBrowser','browserPreferences','resetPluginRefresh','answerPluginRefreshOffer','clearImageStorage'];
     assert.deepEqual(calls.filter(c=>forbidden.includes(c.method)),[]);
     const errors=await js('window.fixtureErrors');assert.deepEqual(errors,[]);
-    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,locales:['en','ja'],widths:[1280,800],errors};
+    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,locales:['en','ja'],widths:[1280,800],errors};
     fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(result,null,2));
-    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
+    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','connection-en-desktop.png','connection-ja-narrow.png','recording-storage-en-desktop.png','recording-storage-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
     console.log('PASS: Venice workspace, General preferences, retained history and shared access. '+output);
   } finally {win?.destroy();await server?.close()}
   app.exit(0);

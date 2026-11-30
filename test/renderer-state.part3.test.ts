@@ -353,20 +353,6 @@ it('closes a chat style editor when its text was stored although a later step of
   expect(mounted.state.config.ui.chatPersonality).toBe('Answer like a calm colleague.');
 });
 
-it('offers the handoff length, starting at the thorough default, and saves a shorter choice', async () => {
-  const mounted = await mountChat({ hasGoalKey: true });
-  const length = mounted.window.document.getElementById('handoffLength') as HTMLSelectElement;
-  expect(length.value).toBe('thorough');
-  expect([...length.options].map(option => option.value)).toEqual(['thorough', 'standard', 'short']);
-  length.value = 'short';
-  length.dispatchEvent(new mounted.window.Event('change'));
-  await settle();
-  await settle();
-  expect(mounted.calls.at(-1)?.compaction.handoffLength).toBe('short');
-  expect(mounted.calls.at(-1)?.compaction.handoffPrompt).toBe(DEFAULT_HANDOFF_PROMPT);
-});
-
-// #1406: the recording store's size used to be fixed at 2 GB.
 it('offers the recording storage sizes, starting at 2 GB, and saves a larger choice', async () => {
   const mounted = await mountChat({ hasGoalKey: true });
   const size = mounted.window.document.getElementById('recordingStorageLimit') as HTMLSelectElement;
@@ -803,35 +789,6 @@ it('shows a computer name set elsewhere and opens its section, so the suffixed c
   expect((doc.getElementById('connectorSuffixField') as HTMLDetailsElement).open).toBe(true);
 });
 
-it('shows unreadable refresh state and allows one explicit reset, including failure and retry', async () => {
-  let finish!: (value: any) => void;
-  const reset = vi.fn(() => new Promise(resolve => { finish = resolve; }));
-  const mounted = await mountChat({ pluginRefreshUnreadable: true }, [], { resetPluginRefresh: reset });
-  const doc = mounted.window.document;
-  const recovery = doc.getElementById('pluginRefreshRecovery')!;
-  const button = doc.getElementById('pluginRefreshReset') as HTMLButtonElement;
-  expect(recovery.hidden).toBe(false);
-  expect(recovery.textContent).toContain('Could not read plugin-refresh state');
-  expect(reset).not.toHaveBeenCalled();
-  button.click(); button.click();
-  expect(button.disabled).toBe(true); expect(reset).toHaveBeenCalledTimes(1);
-  mounted.push({ ...mounted.state, pluginRefreshUnreadable: true });
-  expect(button.disabled).toBe(true);
-  finish({ ok: false, error: 'private filesystem diagnostics' }); await settle();
-  expect(recovery.hidden).toBe(false); expect(button.disabled).toBe(false);
-  expect(recovery.textContent).toContain('Could not reset plugin-refresh state');
-  expect(recovery.textContent).not.toContain('private filesystem');
-  mounted.push({ ...mounted.state, pluginRefreshUnreadable: false });
-  expect(recovery.hidden).toBe(true);
-  mounted.push({ ...mounted.state, pluginRefreshUnreadable: true });
-  expect(recovery.textContent).toContain('Could not read plugin-refresh state');
-  button.click(); expect(reset).toHaveBeenCalledTimes(2);
-  finish({ ok: true, data: { ...mounted.state, pluginRefreshUnreadable: false } }); await settle();
-  expect(recovery.hidden).toBe(true);
-  button.click(); expect(reset).toHaveBeenCalledTimes(2);
-});
-
-// Codex's turn-completion notifications: on unless switched off in General.
 it('notifies when a chat finishes unless switched off', async () => {
   const mounted = await mountChat({});
   const w = mounted.window;

@@ -26,10 +26,8 @@ let document: Document;
 let css = '';
 let chatSource = '';
 let menuSource = '';
-let browserPreferencesSource = '';
 
 beforeAll(async () => {
-  browserPreferencesSource = await fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'browser-preferences.ts'), 'utf8');
   const [html, styles, chat] = await Promise.all([
     fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'index.html'), 'utf8'),
     fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'styles.css'), 'utf8'),
@@ -152,9 +150,9 @@ it('splits Agents into five pages, each block on exactly one, each page with one
   for (const entry of entries) expect(entry.target.closest<HTMLElement>('[data-agents-page]')!.dataset.agentsPage, entry.title).toBe(entry.tab.slice('agents-'.length));
   const targets = entries.map(entry => entry.target);
   expect(new Set(targets).size).toBe(targets.length);
-  // The 65-odd settings are all still there.
-  for (const id of ['autoContinue', 'goalReviewer', 'helperModel', 'planBackend', 'finishHoldOnStop', 'handoffLength', 'customContinueEdit',
-    'workerModelTitle', 'chatsAtOnceTitle', 'swarmReset', 'autoRefreshPlugins', 'autoSelectSkills', 'strictChatAllowlist', 'chatPersonalityEdit']) {
+  // Controls of the remaining pages retain their entry points.
+  for (const id of ['autoContinue', 'goalReviewer', 'helperModel', 'planBackend', 'finishHoldOnStop', 'customContinueEdit',
+    'workerModelTitle', 'chatsAtOnceTitle', 'swarmReset', 'autoSelectSkills', 'strictChatAllowlist', 'chatPersonalityEdit']) {
     expect(document.getElementById(id), id).not.toBeNull();
   }
 });
@@ -734,11 +732,11 @@ describe('the settings sheet', () => {
     expect(document.getElementById('goalPrompt')?.tagName).toBe('TEXTAREA');
   });
 
-  /** One threshold. Three inputs for the same number is three ways to disagree. */
-  it('asks for a single compaction threshold', () => {
+  /** Retained numeric controls and recording invariants. */
+  it('keeps worker limits and invariant recording without retired compaction inputs', () => {
     const pane = document.querySelector('.view[data-view="settings"]')!;
     const numbers = [...pane.querySelectorAll('input[type="number"]')].map((input) => input.id);
-    expect(numbers).toEqual(['maWorkers', 'globalMaWorkers', 'autoCompactTokens']);
+    expect(numbers).toEqual(['maWorkers', 'globalMaWorkers']);
     const globalWorkers = document.getElementById('globalMaWorkers') as HTMLInputElement;
     expect([globalWorkers.min, globalWorkers.max, globalWorkers.step]).toEqual(['0', '64', '1']);
     const globalSetting = globalWorkers.closest('.setting')!;
@@ -755,20 +753,13 @@ describe('the settings sheet', () => {
 
   /**
    * Every input on the sheet has to be in the change-listener list or it silently does not
-   * save. `autoCompactTokens` was missing from it, so the one number the automatic trigger
-   * fires on kept whatever was typed until the pane was repainted, and then dropped it.
+   * save. Retired controls are absent rather than keeping a dangling exception.
    */
   it('saves every field it shows', () => {
     const pane = document.querySelector('.view[data-view="settings"]')!;
     const listened = /const CHAT_INPUTS[^=]*=\s*\[([^\]]*)\]/.exec(chatSource);
     expect(listened, 'CHAT_INPUTS is gone or renamed').not.toBeNull();
     for (const input of pane.querySelectorAll<HTMLInputElement>('.pane input')) {
-      if (input.id === 'browserOverwrite' || input.id === 'browserDurations') {
-        const variable = input.id === 'browserOverwrite' ? 'overwrite' : 'durations';
-        expect(browserPreferencesSource).toContain(`('${input.id}')`);
-        expect(browserPreferencesSource).toContain(`${variable}.addEventListener('change'`);
-        continue;
-      }
       // Search narrows a transient provider listing; it is not an app setting and must never
       // enter config. Keep the exception explicit and prove the local input listener exists.
       if (input.id === 'goalModelSearch') {
