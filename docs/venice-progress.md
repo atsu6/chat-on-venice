@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-30
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧配送・ページ観測に続き、Generalの旧送信5設定とcomposer起点の初回ツアーを削除した。次は非表示のSetup wizard / guideの専用参照を、共通の資格情報・権限管理から分離する。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。Generalの旧設定・ツアーに続き、非表示Setupの画像ガイドと専用承認説明を削除した。共通フォーム・資格情報・権限は維持。次は残る旧接続案内・ブラウザー選択を共有管理から分離する。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -174,11 +174,20 @@ Core exec / stdin / poll / プロセスStopは変更せず、合成実プロセ�
 実Electronのja/en・1280 / 800pxでGeneral、履歴、Tools & accessを確認し、共有設定の実保存と旧6値保持、旧送信0を検査・目視した。
 通常版の操作・実Venice送信・pushは0。範囲・全ケース・再実行は`venice-general-tour-retirement.md`、証拠は`outputs/venice-general-tour-checks/`。
 
+### ChatGPT整理 — 非表示の旧Setup画像ガイドを整理
+
+実装`7de3e0a3`。setup-guide / tool-approvalと専用DOM / CSS、画像・manifest35件と専用capture scriptを削除した。
+共有フォーム156個・renderer mainの92関数・拡張導入79資産は変更せず、資格情報・profile・権限とVenice grant承認を維持した。
+未参照19キーを13カタログから削除。最終標準verifyは**10,779 passed / 0 failed / 218 skipped、533 passed / 0 failed / 20 skippedファイル**（553ファイル）。
+専用4件廃止・新規4件で総数不変。全553ファイル照合で説明不能な増減0、skip不変。対象12ファイル合計372件・CJS142件・typecheck / buildも成功した。
+共有Setup・拡張導入・現行Veniceの3実Electron検査が成功し、PNG37件と結果JSON3件を保持した。通常版の操作・実Venice送信・pushは0。
+境界・共有検査の継続先は`venice-setup-guide-retirement.md`、証拠は`outputs/venice-setup-guide-checks/`。旧互換browserの狭幅header重なりは別残件として記録した。
+
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-文字作業の通し基準と通信失敗時の停止は確認済み。ChatGPT専用UI・配送の整理を進めており、Generalの旧送信設定と初回ツアーまで完了した。
-次は非表示のSetup wizard / guideを、共通の資格情報・権限管理から分離する。共通Project・承認・ツール・履歴・通知・Core Stopと既存記録は維持する。
+文字作業の通し基準と通信失敗時の停止は確認済み。ChatGPT専用UI・配送の整理は、旧Setupの画像ガイドと承認説明まで完了した。
+次は残る旧接続案内・ブラウザー選択を、共通の資格情報・権限管理と拡張導入から分離する。共通Project・承認・ツール・履歴・通知・Core Stopと既存記録は維持する。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |

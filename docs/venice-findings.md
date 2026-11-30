@@ -4352,3 +4352,48 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - 非表示のSetup wizard / setup-guide / setup-browserの専用参照を、API key・tunnel profileと共通権限・外部MCP管理から分離する。
   翻訳だけを先に削除せず、保存値と共通のローカルProject・承認・ツール・履歴・通知・Core Stopを維持する。
+
+
+## 2026-11-30 — 非表示の旧ChatGPT用Setup画像ガイドを整理
+
+### 分かったこと
+
+- 実装は`7de3e0a3`、比較元は`a179e9da`。setup-guide.ts / tool-approval.tsと画像ホスト・拡大dialog・専用CSSを削除した。
+  signin / external-browser / tunnel / key / pluginの画像34個とmanifest1個、計35ファイル・1,365,242 bytesを除去し、専用capture-setup-pages.mjsも削除した。
+  空になったpluginMoves / step-sideを除き、他のIDは維持する。旧ChatGPTの承認説明はVenice grant承認とは別の所有者だった。
+- renderer/main.tsの変更はimport / initの2行削除だけで、92関数の本文は親と一致した。HTMLの全156 input / select / textareaのouterHTMLも一致する。
+  profile・APIキー・tunnel ID・共通権限フォーム、connector cardと保存entryは残す。旧localStorage acknowledgementや資格情報を消す移行は追加していない。
+  拡張導入の78画像＋manifest1個、計79ファイルも親とbyte一致した。phase-numberと導入手順の共通CSS宣言も残した。
+  Electronのsrc/main / preload、grant / kernel・Core exec / stdin / poll / Stop、ローカルProject・承認・履歴・通知、拡張・依存・workflowは変更していない。
+- 専用19キーを全13カタログから削除（247エントリー）。残る製品参照をASTとrawで確認し、Review extension等の共有ラベルは維持した。
+  各辞書を親−対象19キーで照合し、他のキー・値と既存の言語選択・英語fallbackは不変。所有境界・資産と専用検査の台帳は`venice-setup-guide-retirement.md`。
+- provider画面・画像ラベル専用2ケースと、ChatGPT承認案内専用ファイル2ケースの計4件を廃止し、ガイド不在ja/en・APIキー保存・導入資産保持の4件を追加した。
+  製品変更前の新規実行は3 failed / 1 passed。APIキー保存は既に成功していたが、旧ガイドDOMと専用資産の残存を再現した。
+  optional Desktopの混在検査は開閉・connector表示・state push後の開状態・無保存を維持し、旧画像だけを外してcredential inputのnode / 値保持を検査する形へ移した。
+  他のrenderer-state.part2の53定義は本文同一。共通assert / timeoutの緩和、新規skipはない。
+- 初回対象は11ファイル370件が成功した。指定したapproval-uiというファイル名は存在せず収集されなかったため、実在するvenice-grant-uiを別に実行して2件成功を確認した。
+  合計12ファイル372件、通常npm test入口のCJS142件、typecheck / buildと変更CJSのNode構文検査が成功した。最終標準verifyも初回から終了コード0。
+  **10,779 passed / 0 failed / 218 skipped、533 passed / 0 failed / 20 skippedファイル**（553ファイル）。
+  親の全553ファイルと照合し、10,779 − 4 ＋ 4 = 10,779、説明不能な増減0・skip不変を確認した。
+  差はrenderer-state.part2の2件減、tool-approval-notice 2件の廃止、新規Setup4件だけ。共通資格情報・権限・Venice承認とCore実合成プロセスStopの検査も成功した。
+- verify-setup-guideは既存入口を残し、headerの25 layout・必須fieldのempty tint・native keyboard言語切替と保存・optional Desktop開閉を継続する。
+  旧carouselと専用画像のpin / 拡大modalだけを外した。verify-browser-setupも旧guide初期化だけを除き、拡張導入・二段階・各browserの図・明示openと狭幅を継続する。
+  両方ともPNGと結果JSONを実在・非0サイズ検査してからPASSを出す。verify-venice-workspaceは変更せず、現行履歴・Tools & access・Generalの旧値保持を検査した。
+  3実Electron検査が成功し、Setup PNG25枚 / JSON6,975 bytes、browser PNG7枚 / JSON359 bytes、Venice PNG5枚 / JSON342 bytesを保持した。
+  日本語640px header、browser狭幅の導入図、現行VeniceのTools & accessを実ファイルで開いて目視した。
+- build済みrendererには旧ガイド画像・markerが無いことを検査した。最初の画像名監査は同名のcos-browser-sign-in JS / CSSも拾ったため、画像と共通の別entryを区別して確認した。
+  後者のブラウザー資格情報ページは維持する。削除した画像とは別であり、コード削除やfallbackの追加で監査を通していない。
+- 旧互換Setupをfixtureで表示すると、browser headerの狭幅では文字の重なりが残る。現行Veniceではこの経路は非表示。ガイドの削除と別の残件として次の参照所有者整理へ引き継ぐ。
+  通常版の起動/終了・接続・設定と個人用Chromeは未操作。常用開発アプリの再起動、実Venice送信、push・PR操作も0。
+  証拠はGit除外の`outputs/venice-setup-guide-checks/`。retirement-ledger / preservation-audit / build-content-audit / count-accounting、fail-first / target-first / grant-ui / typecheck / build / verify、
+  ui-setup / ui-browser / ui-browser-final / ui-veniceと、uiのPNG37件・結果JSON3件・inventoryを保持した。
+
+### 不明なこと
+
+- 常用開発アプリに今回のソースを反映した実機受け入れは未実施。今回は隔離userData・UI-only / 合成backendの実Electronで確認した。
+- 残るSetup本体とブラウザー選択には、旧接続案内と共通のprofile / APIキー・権限・拡張導入が混在するため、フォームと制御は据え置いた。
+
+### 次に確認したいこと
+
+- 旧接続案内とブラウザー選択の専用参照を、残す資格情報・権限・拡張導入から切り分ける。
+  現行Venice UI、ローカルProject・承認・ツール・履歴・通知・Core Stopと既存記録を維持する。
