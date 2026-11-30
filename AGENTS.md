@@ -7334,8 +7334,14 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
   保存値はCore MCPのinstruction生成でも使うので、旧ui値の欠落・undefined・空文字・カスタム文と共有生成器・config / IPCを維持する。
   共有設定保存で既定文を書き戻したり、値を再trimしない。共通dirty-field / 検索の検査は残存コントロールへ移す。
   範囲・専用4ケース廃止と継続検査は`docs/venice-chat-style-retirement.md`。Coreの文章生成器まで旧UIと一緒に消さない。
+- 非表示composerのPlan生成・stage編集・専用送り出しと旧/image画像生成コマンドのrenderer所有者は削除済み。
+  Core update_planの表示・human userRequests・保存済みstages / objectiveのretryと履歴・プロセス表示 / Core Stopは保持する。
+  実Skillのplan / image、共通画像添付・記録 / 保存・CSPとbackendの既存API・ui.planBackendは別の責務として維持する。
+  廃止台帳と件数収支は`docs/venice-composer-plan-retirement.md` / `docs/venice-composer-image-retirement.md`。
 - 拡張actionの正本はmanifestのdefault_popup。`venice-popup.html`が`i18n.js`→`popup-shell.js`→`venice-popup.js`を読む。
   共有配色・サイズ調整は`popup-shell.js`、接続先識別は既存Venice transportが所有する。旧popup.html / popup.jsを復活させない。
+- renderer-state / renderer-timelineの共有fixtureはWindow例外をafterEachで失敗へ反映する。
+  jsdomの実CSS / NodeFilter注入と既存assertを維持し、console抑制や例外の握り潰しでgreenにしない。根拠は`docs/venice-dom-test-globals.md`。
 - 回帰は`venice-electron-provider` / `venice-electron-ipc` / `venice-provider-workspace`、実Electronは`npm run verify:ui -- venice-workspace`。
 
 ## Venice: 言語

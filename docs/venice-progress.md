@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-30
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧Goal / Models / Workersに続き、非表示の会話スタイル編集UIも削除した。APIキー・権限・checkout管理と、共通Coreのinstruction用保存値・生成器は維持。次は非表示composerの専用所有者を共通の履歴・ツール・Core Stopから分離する。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。非表示composerのPlan生成を共通の進捗表示・保存キュー・Core Stopから分離し、Health整列も修復した。旧画像生成コマンドの整理も完了した。共通の画像添付・履歴 / 保存は維持し、次はGoal / Loopの専用生成・送信所有者。Desktopは残る専用所有者の整理後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -497,3 +497,35 @@ CJS142件、typecheck / build、実Electronの現行Venice・accessibility・設
 
 専用14キーを13カタログから削除し、残存訳変更と新規キーは0。src/main / preload / shared・拡張・依存・CIは変更していない。
 通常版・個人Chromeは未操作、実Venice送信・push / PRなし。範囲・全廃止名・継続検査は`venice-chat-style-retirement.md`。
+
+
+### ChatGPT整理 — 非表示composerのPlan生成を共通進捗表示から分離
+
+実装0951398b。Plan生成・stage編集・新規送り出しと/planをrendererから削除した。
+Core agentPlan・human userRequests、保存済みstages / objectiveのretry・履歴とプロセスStop、既存APIとui.planBackendは維持する。
+専用31キーを13カタログから削除し、残存訳変更0。専用23ケース廃止・新規5ケースの全体は10,769 passed / 0 failed / 222 skipped。
+537 passed / 20 skippedファイル（557）、説明不能な増減0・既存skip不変。CJS142件・typecheck / buildと実Electron5本も成功。
+既存Healthの上下差2.61pxは0c550e67で0.61pxへ修復した。既存2px判定を変えず、padding合計とcard高さを維持する。
+通常版・個人Chromeは未操作、実送信・push / PRなし。廃止台帳と保持検査はvenice-composer-plan-retirement.md、整列はvenice-health-alignment.md。
+
+
+### ChatGPT整理 — 旧画像生成コマンドを共通画像機能から分離
+
+実装f2c8a206。旧/imageの特別解釈・draft書換え・imageRequest生成とmenu登録をrendererから削除した。
+実Skillのimage、共通の画像添付・履歴 / 保存・CSP、Core image結果とmain / preload / sharedの互換APIは維持する。
+chat343関数中340本文不変。専用1キーを13カタログから削除し、新規キー・残存訳変更0。
+
+標準verifyは10,771 passed / 0 failed / 222 skipped、538 passed / 0 failed / 20 skippedファイル（558ファイル）。
+親10,769 − 専用1 ＋ 新規3 = 10,771。全ファイル照合で説明不能な増減0、テストファイル削除0・既存skip不変。
+関連625件・typecheck / buildと実Electron2本も成功した。CJS142件は変更対象外のため前段の有効な検証を再利用。
+state fixtureのCSS / NodeFilter不足は0293c7abで修復し、pin 5回のfocus assertも追加した。全体のReferenceError出力0。
+
+通常版・個人Chromeは未操作、実送信・push / PRなし。台帳と共通検査の継続先はvenice-composer-image-retirement.md。
+残るGoal / Loopの専用生成・送信と他の非表示composer所有者を整理してからDesktop AX / visionへ進む。
+
+
+### renderer検証の見逃しを防ぐ
+
+28df6767で2共有fixtureのWindow例外をafterEachの失敗にした。
+実際のNodeFilter欠落の負例が赤になることを示し、復元後に全consumer22ファイル・826 passed / 0 failed / 0 skippedを確認した。
+case追加・削除は0。製品コードは変更せず、未変更部分の全体・native証拠を再利用する。再現はvenice-dom-test-globals.md。

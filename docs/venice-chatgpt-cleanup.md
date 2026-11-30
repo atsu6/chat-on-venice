@@ -321,9 +321,26 @@ Health整列のnative checkは比較元でも同値で失敗する既存課題�
 専用4ケース廃止・新規6ケース。標準verifyは10,787 passed / 0 failed / 222 skipped、CJS142件・typecheck / buildと実Electron3検査も成功した。
 範囲・全廃止名・継続検査と再実行は`venice-chat-style-retirement.md`。
 
+## 第十七段階: 非表示composerのPlan生成と共通進捗表示を分離する
+
+実装0951398b。旧Plan生成・stage編集・専用送り出しと/planのrenderer所有者を削除した。
+Core agentPlan・human userRequests、保存済みstages / objectiveのretry・履歴・process表示 / Stopは本文と既存検査を残す。
+main / preload / shared・拡張のAPIとui.planBackend・Core instruction用保存値は変更しない。
+専用23ケース廃止・新規5ケースの標準verifyは10,769 passed / 0 failed / 222 skipped。ファイル単位で説明不能な増減0。
+CJS142件・typecheck / buildと実Electron5検査が成功した。廃止台帳と継続先はvenice-composer-plan-retirement.md。
+既存Health整列は別の0c550e67で上下差2.61→0.61pxへ修復した。判定条件とcard高さは維持する。
+
+## 第十八段階: ChatGPTの画像生成コマンドを共通画像機能から分離する
+
+実装f2c8a206。/imageの専用解釈・draft書換え・imageRequest生成とmenu登録をrendererから削除した。
+実Skillのimage、共通の添付・画像履歴 / 保存・CSPとCore image結果、main / preload / sharedの旧APIは維持する。
+専用1ケース廃止・新規3ケース、10,771 passed / 0 failed / 222 skipped（538 passed / 20 skippedファイル）。
+全558ファイルの件数収支に説明不能な差分0。関連625件・typecheck / buildと実Electron2検査も成功した。
+台帳と継続先はvenice-composer-image-retirement.md。state fixtureの実DOM API不足とfocus強化は0293c7abで別に修復した。
+
 ## 次のまとまり
 
-非表示composerの旧ChatGPT専用の送信・Goal / plan操作の所有者を、共通の履歴・ツール・プロセス表示から分離する。
+非表示composerの旧ChatGPT専用の送信・Goal / Loop操作の所有者を、共通の履歴・ツール・プロセス表示から分離する。
 共有Core instruction生成器と保存済み値を、旧送信側と一緒に消さない。参照中の翻訳だけを先に削除しない。
 ローカルProject・資格情報・権限・承認・ツール・履歴・通知・Core Stopと互換receiptを維持する。
 Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。

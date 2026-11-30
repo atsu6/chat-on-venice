@@ -4603,3 +4603,97 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - 非表示composerの旧送信・Goal / plan操作を、共有の履歴・ツール・プロセス表示から分離する。
   Core instruction生成器、ローカルProject・資格情報・権限・承認・履歴・通知・Core Stopと保存済み値・互換receiptを維持する。
+
+
+## 2026-11-30 — 旧Plan生成のrenderer所有者と共通の進捗表示を分離
+
+### 分かったこと
+
+- 実装0951398b、比較元2ece4ad6。Plan生成の9関数・draft Map・stage editor・新規送り出しとDOM / /plan / CSSを削除した。
+  chatの352→343関数、335本文不変。retryPlannedInput・共通controls / process表示とCore Stopは本文不変。
+  Core update_planのagentPlan、人への依頼userRequests、保存済みstages / objective・receiptのretryは別の所有者として残す。
+- main / preload / shared・拡張・依存・CIは変更0。ui.planBackend・Core instructionの保存値を消す移行はない。
+  引用のprepared-plan gateも唯一のcallerと一緒に除き、共通引用の本文・input 1回・focus / caretのassertを残した。
+- 旧生成UIだけの19宣言・21展開ケースと、混在する添付 / StopのPlan専用variant各1件を廃止した（合計23件）。
+  混在の共通Stop・保存キュー・添付・Skills・Goal保存のassertを維持。新規5ケースと全廃止名はvenice-composer-plan-retirement.md。
+  専用31キーを13カタログから削除し、新規キー・残存訳変更0。新規skip・assert / timeout緩和・テストファイル削除はない。
+- 修正前の新規5件は2 failed / 3 passedで旧DOMを検出。対象9ファイル574件と通常入口のCJS142件は成功した。
+  ただしtimeline fixtureがNodeFilter / CSSをglobalへ渡しておらず、quote / pinのイベント例外をstderrへ出していた。
+  jsdom自身の実APIを渡し、pin後focusのassertを追加して修復した。製品側で例外を握り潰す変更はしていない。
+- 標準verify全体1回は10,769 passed / 0 failed / 222 skipped、537 passed / 0 failed / 20 skippedファイル（557ファイル）。
+  通常群10,763 / 198とnative直列群6 / 24の合計。10,787 − 23 ＋ 5 = 10,769、全556→557ファイルの照合で説明不能な増減0。
+  CJS142件は別集計、typecheck / build・privacy / notices / native source metadata / ripgrepも成功した。
+- 実Electronのcomposer-ui / venice-workspace / settings-layout / accessibility / settings-searchの5本が成功した。
+  PNG / JSON94件の存在・非0サイズを確認し、dark / lightのHealth・狭いcomposer・現行Veniceの共有管理を目視した。
+  証拠はGit除外のoutputs/venice-composer-plan-checks/。通常版・個人Chrome・常用開発版の再起動・実Venice送信・push / PR操作は0。
+- Healthは独立した0c550e67で修復。先行比較元でも上17.1015625px / 下14.4921875pxで失敗していた数値のまとまりを、padding合計27pxを保って1px上へ移した。
+  修正後はdark / lightとも上16.1015625px / 下15.4921875px、上下差2.609375→0.609375px。
+  既存の2px判定とglyph / 2width / 2zoomの検査は緩めていない。測定JSON・実PNGを保存し、venice-health-alignment.mdへ原因と再実行を記録した。
+
+### 不明なこと
+
+- 常用アプリへの反映後の実機受け入れ、Windows / Linux、パッケージ生成は未実施。実Veniceの追加試行や成功率の新規測定は行っていない。
+- この全体実行でもstate fixtureの別のpinケースにCSS未注入のstderrが5件あった。製品の失敗やテスト赤ではないが、画像生成整理と並行して実API注入とfocus assertを同じfixtureへ追加し、次の検証で確認する。
+
+### 次に確認したいこと
+
+- 同じ非表示composerに残るChatGPTの/image生成要求を、実Skill・共通画像添付 / 履歴 / 保存から分離する。
+  Goal / Loopの専用生成・送信所有者はその後のまとまり。共通のProject・承認・資格情報・ツール・履歴・通知・Core Stopは維持する。
+
+
+## 2026-11-30 — 画像生成コマンドを共通の画像機能から分離
+
+### 分かったこと
+
+- 実装f2c8a206、比較元0c550e67。/imageはChatGPTの画像生成を使うため、その1入力からCore mentionを外す旧専用経路だった。
+  rendererのpictureRequestFor・typed commandの特別解釈・menuのdraft書換え・sendInputのimageRequest生成とAPP_COMMANDSのimageを削除した。
+  未登録/imageのprefixを勝手に取り去らず、既存のSkill / 入力経路へそのまま渡す。mainのSkill存在確認・拒否は変えない。
+- 実Skillのimageは/imageと/prompt imageの両方で維持。汎用の画像添付・履歴 / 保存・CSP、Core image結果とmain / preload / sharedのimageRequest互換契約は残す。
+  chat343関数中3関数だけを変更し、340本文不変。retryPlannedInput・共通controls / process表示とStopは本文不変。
+  main / preload / shared・拡張・依存・CIの差分0。専用説明1キーだけを13カタログから削除し、新規キー・残存訳変更0。
+- 旧menu / bare-image専用1ケースを廃止した。typed imageの混在ケースはprefix不変・余計なflagなしと次の普通の入力の検査として継続した。
+  新規3ケースのfail-firstは1 failed / 2 passed。対象9ファイル625 passed / 0 failed。
+  台帳はvenice-composer-image-retirement.md。テストファイル削除・新規skip・共通assert / timeout緩和はない。
+- 別の0293c7abではstate fixtureにもjsdomのw.CSS / w.NodeFilterを渡し、pin 5回すべてのfocus assertを追加した。
+  前段全体で見つかったCSS is not definedは本体を変えずに解消した。今回全体のReferenceError出力は0。
+- 標準verify全体1回は10,771 passed / 0 failed / 222 skipped、538 passed / 0 failed / 20 skippedファイル（558ファイル）。
+  通常群10,765 / 198とnative直列群6 / 24の合計。10,769 − 1 ＋ 3 = 10,771、全557→558ファイルを照合し説明不能な増減0・既存skip不変。
+  typecheck / build・privacy / notices / native source metadata / ripgrepも成功。CJS6ファイルは変更対象外で、前段142 passed / 0 failed / 0 skippedを再利用する。
+- 実Electronのcomposer-ui / venice-workspaceも成功。実際にロードされた/一覧でReviewがあり、旧Plan / imageが無いことを確認した。
+  共通添付・モデル・Goal / queue / Core plan・Stop等の既存検査を継続。PNG / JSON44件は存在・非0サイズ。
+  狭幅composerと日本語の保存履歴を目視し、通常版や個人Chromeは操作していない。証拠はoutputs/venice-composer-image-checks/。
+
+### 不明なこと
+
+- 常用アプリでの受け入れ、Windows / Linuxとパッケージ生成は未実施。実Venice送信・push / PR操作は0。
+- 旧Goal / Loop生成・送信とモデル / compact等の非表示composer所有者は残る。これらを整理し終えたとは扱わない。
+
+### 次に確認したいこと
+
+- Goal / Loopの専用request・新規opening・操作UIを、保存済み状態と共通の履歴 / controls / Core Stopから分離する。
+  goalProgressは新規生成だけでなく保存中・保存済みの表示にも使われ、refreshSessionControlsはCore plan・human requests・プロセスStopを同時に扱うため、関数ごとの一括削除をしない。
+- 2つのrenderer fixtureは、Window例外をstderrに出しただけでもテストが通っていた。実例を検出する失敗guardを加え、全consumerで確認する。
+
+
+## 2026-11-30 — rendererのWindow例外をテスト失敗にする
+
+### 分かったこと
+
+- 実装28df6767。2つの既存renderer fixtureでWindow ErrorEventを保持し、afterEachで例外0件をassertする。
+  stateの独自setDom windowにも適用し、console出力を抑制せずpreventDefaultも呼ばない。製品側の例外fallbackは追加していない。
+- 元のNodeFilter欠落だけを一時的に再現した負例で、既存test本文のassertはそのまま成功する状態からafterEachが失敗した。
+  「No unhandled renderer window exceptions」と元のReferenceErrorを検出し、非0終了を確認した。finallyでAPIを復元し、現物の復元も再確認した。
+  -tによる診断対象外121件は恒久的なskipではない。テスト定義・timeoutの緩和や既存assertの削除はない。
+- 依存グラフで2 fixtureの推移的consumerを全22ファイル特定し、復元後は826 passed / 0 failed / 0 skipped。typecheckも成功。
+  最終全体verifyと各ファイルのcase数が一致し、新規 / 廃止caseは0。
+  製品・依存・CIは変更0のため、未変更部分の全体10,771 passed / 0 failed / 222 skippedとnative証拠を再利用した。
+- 標準npm test / verifyでも同じafterEachが走る。別コマンドだけの検査にはしていない。
+  再現と根拠はvenice-dom-test-globals.md、証拠はoutputs/venice-dom-error-guard-checks/。通常版・個人Chrome・実Venice・push / PRは操作していない。
+
+### 不明なこと
+
+- このguardはjsdomのWindow例外を検出する。OS / native / ネットワークや実モデルの成功率の証明には置き換えない。
+
+### 次に確認したいこと
+
+- 旧Goal / Loopの専用生成・送信所有者を、共通controls / history / process Stopから分離する。保存データと共通APIは保持する。

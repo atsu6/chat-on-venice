@@ -946,6 +946,11 @@ renderer/mainのimport / initだけを外し、共通処理・保存値とIPCは
 共有設定保存で旧style値を新たに追加・trim・既定文へ戻さない。Coreから返すinstructionとモデルの全文受領は別の事実。
 共通dirty-field / 検索 / paletteのassertは残存コントロールで継続する。境界と廃止4ケース・新規6ケースは`venice-chat-style-retirement.md`。
 
+非表示composerのPlan生成・stage編集・専用送り出し、/planとChatGPTの/image画像生成コマンドをrendererから削除した。
+Core update_planのagentPlan表示・human userRequests・保存済みstages / objectiveのretry、履歴・process表示 / Core Stopは保持する。
+Skillとしてのplan / imageと共通画像添付・記録 / 保存・CSP、main / preload / sharedの既存API・ui.planBackendは変更しない。
+旧生成状態を消すデータ移行は行わない。境界と全廃止ケースは`venice-composer-plan-retirement.md` / `venice-composer-image-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。
