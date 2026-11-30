@@ -273,8 +273,15 @@ rendererは未参照の専用説明36キーだけを13カタログから削除�
 専用136ケースの廃止・新規23ケース、混在検査の継続先と再実行は`venice-page-ui-retirement.md`。
 Venice UIは英語／日本語と狭幅の実Electronで確認し、現行の見た目を変更しない。
 
+## 第十一段階: Generalの旧送信設定とcomposerツアーを削除する
+
+GeneralのfollowUp / enterSends / playfulContinue / mentionCore / mentionPluginsと、composer起点の初回ツアーを削除する。
+共有設定を保存しても旧ui値・未設定の区別を維持し、tourDone / IPCは残す。新規既定値やリセットを保存しない。
+共通shortcut・表示・通知・省電力・privacyとcontrol APIは維持する。未参照23キーを13カタログから削除し、Generalの説明3個をja/enへ登録した。
+専用15ケースの廃止・新規4ケース、保存境界と実Electronの再実行は`venice-general-tour-retirement.md`。
+
 ## 次のまとまり
 
-残るrendererの旧ChatGPT Settings / onboarding・専用設定の参照所有者を、共通設定と表示から分離する。
-現在参照されている翻訳だけを先に削除しない。ローカルProject・承認・ツール・履歴・通知とCore Stop、保存済み設定・互換receiptを維持する。
+非表示のSetup wizard / guide / browserの専用参照所有者を、API key・tunnel profileと共通権限・外部MCP管理から分離する。
+翻訳だけを先に削除しない。ローカルProject・承認・ツール・履歴・通知とCore Stop、保存済み設定・互換receiptを維持する。
 Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。

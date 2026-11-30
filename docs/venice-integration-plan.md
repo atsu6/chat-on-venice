@@ -916,6 +916,10 @@ status / activityは旧publicationから新しい配送を開始しない。保�
 rendererの未参照専用説明36キーを全13カタログから削除する。参照中・動的・共通文言、言語選択と英語fallbackは維持する。
 範囲・混在検査・全廃止ケースと再実行は`venice-page-ui-retirement.md`。
 
+Generalの旧送信5設定とcomposerツアーも、DOM・初期化・保存時の再計算・専用CSSから削除した。
+保存済みui値と未設定の区別、tourDone / IPC、共通設定・shortcut・Project・権限・履歴・通知・Core Stopは残す。
+未参照になった23キーを13カタログから削除し、現行Generalの説明3キーはja/enへ登録する。範囲は`venice-general-tour-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。

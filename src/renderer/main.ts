@@ -9,7 +9,6 @@ import { initSettingsBackup } from './settings-backup-dialog.js';
 import { initLayoutPreviews } from './layout-previews.js';
 import { applyAppBrand } from './app-brand.js';
 import { workerName } from './agent-panel.js';
-import { primaryShiftShortcut, primaryShortcut } from './shortcuts.js';
 import { desktopAccessProblem, paintDesktopAccessNotice } from './desktop-access-notice.js';
 import { chatgptNameLine } from './connector-name.js';
 import { CONNECTOR_SUFFIX_MAX, CONNECTOR_SUFFIX_PATTERN } from '../shared/connector-names.js';
@@ -37,7 +36,6 @@ import { initPets } from './pets.js';
 import { initSkillsLibrary } from './skills-library.js';
 import { initScheduled } from './scheduled.js';
 import { initWhatsNew } from './whats-new.js';
-import { initTour } from './tour.js';
 import { playSoundCue } from './sound-cues.js';
 import { inQuietHours } from '../shared/phone-push.js';
 import { collectSettings, initSettingsSearch, searchSettings } from './settings-search.js';
@@ -108,10 +106,6 @@ initKeychainNotice(api);
 initDesktopAskNotice(api);
 initLanguage();
 initLayoutPreviews();
-// Composer key hints name this computer's keys only: a Windows user never reads ⌘ first.
-ui($('followUpHint'), 'textContent', () => t('What a message you send while ChatGPT works does by default. {0} sends it the other way.', [primaryShiftShortcut(t('Enter'))]));
-ui($('enterSendsHint'), 'textContent', () => t('Which key sends what you type. With {0}, Enter starts a new line.', [primaryShortcut(t('Enter'))]));
-ui($('enterSendsModifier'), 'textContent', () => primaryShortcut(t('Enter')));
 let pluginRefreshResetBusy = false;
 let pluginRefreshResetFailed = false;
 function paintPluginRefreshRecovery(next: AppState): void {
@@ -279,11 +273,8 @@ function placePermissions(tab: string): void {
   if (permissionSurface.parentElement !== target) target.append(permissionSurface);
 }
 
-/** Set once the tour exists (below); leaving the chat screen ends a running tour quietly. */
-let stopTour: () => void = () => undefined;
 function showTab(requested: string): void {
   const { tab: name, agentPage } = resolveSettingsTab(requested);
-  if (name !== 'chat') stopTour();
   if (name === 'skills') openSkillsLibrary();
   placePermissions(name);
   const library = name === 'plugins' || name === 'skills' || name === 'pets' || name === 'scheduled';
@@ -934,8 +925,6 @@ function save(over: { readOnly?: boolean; theme?: ThemeChoice; appearance?: Appe
       rotateStopFallback: $<HTMLInputElement>('rotateStopFallback').checked,
       backgroundChats: $<HTMLInputElement>('backgroundChats').checked,
       backgroundPlacement: $<HTMLSelectElement>('backgroundPlacement').value === 'group' ? 'group' : 'window',
-      followUp: $<HTMLSelectElement>('followUp').value === 'queue' ? 'queue' : 'steer',
-      enterSends: $<HTMLSelectElement>('enterSends').value !== 'modifier',
       browserBridgePort: (selectedBridgePort === 'auto' ? 'auto' : Number(selectedBridgePort)) as BrowserBridgePort,
       autoContinue: $<HTMLInputElement>('autoContinue').checked,
       browserOnly: $<HTMLInputElement>('browserOnly').checked,
@@ -951,7 +940,6 @@ function save(over: { readOnly?: boolean; theme?: ThemeChoice; appearance?: Appe
       minimizeToTray: $<HTMLInputElement>('minimizeToTray').checked,
       developerMode: $<HTMLInputElement>('developerMode').checked,
       playfulStatus: $<HTMLInputElement>('playfulStatus').checked,
-      playfulContinue: $<HTMLInputElement>('playfulContinue').checked,
       announceTurns: $<HTMLInputElement>('announceTurns').checked,
       customContinue: $<HTMLTextAreaElement>('customContinue').value.trim() || undefined,
       chatPersonality: chatStyleDraft('chatPersonality', DEFAULT_CHAT_PERSONALITY),
@@ -959,8 +947,6 @@ function save(over: { readOnly?: boolean; theme?: ThemeChoice; appearance?: Appe
       sendCheckUrl: sendCheckDraft(previous),
       followOutput: $<HTMLInputElement>('followOutput').checked,
       showMessageTimes: $<HTMLInputElement>('showMessageTimes').checked,
-      mentionCore: $<HTMLInputElement>('mentionCore').checked,
-      mentionPlugins: $<HTMLInputElement>('mentionPlugins').checked,
       privacyScreenshots: $<HTMLInputElement>('privacyScreenshots').checked,
       phonePush: readPhonePush(previous.ui.phonePush),
       secretsShield: $<HTMLInputElement>('secretsShield').checked,
@@ -1936,8 +1922,6 @@ function apply(next: AppState): void {
   $<HTMLInputElement>('rotateStopFallback').disabled = (config.ui.rotateTurnMinutes ?? 30) === 0;
   applyChecked($<HTMLInputElement>('backgroundChats'), config.ui.backgroundChats === true, previousState?.config.ui.backgroundChats);
   applyValue($<HTMLSelectElement>('backgroundPlacement'), config.ui.backgroundPlacement ?? 'window', previousState?.config.ui.backgroundPlacement ?? 'window');
-  applyValue($<HTMLSelectElement>('followUp'), config.ui.followUp ?? 'steer', previousState?.config.ui.followUp ?? 'steer');
-  applyValue($<HTMLSelectElement>('enterSends'), config.ui.enterSends === false ? 'modifier' : 'enter', previousState ? (previousState.config.ui.enterSends === false ? 'modifier' : 'enter') : undefined);
   const bridgePortControl = $<HTMLSelectElement>('browserBridgePort');
   applyValue(bridgePortControl, String(config.ui.browserBridgePort ?? 'auto'), String(previousState?.config.ui.browserBridgePort ?? 'auto'));
   bridgePortControl.disabled = next.bridge.portOverridden === true;
@@ -1961,7 +1945,6 @@ function apply(next: AppState): void {
   applyChecked($<HTMLInputElement>('autoConnect'), config.ui.autoConnect, previousState?.config.ui.autoConnect);
   applyChecked($<HTMLInputElement>('developerMode'), config.ui.developerMode === true, previousState?.config.ui.developerMode);
   applyChecked($<HTMLInputElement>('playfulStatus'), config.ui.playfulStatus === true, previousState?.config.ui.playfulStatus);
-  applyChecked($<HTMLInputElement>('playfulContinue'), config.ui.playfulContinue === true, previousState?.config.ui.playfulContinue);
   applyChecked($<HTMLInputElement>('announceTurns'), config.ui.announceTurns === true, previousState?.config.ui.announceTurns);
   applyValue($<HTMLTextAreaElement>('customContinue'), config.ui.customContinue ?? '', previousState ? previousState.config.ui.customContinue ?? '' : undefined);
   applyValue($<HTMLTextAreaElement>('chatPersonality'), config.ui.chatPersonality ?? DEFAULT_CHAT_PERSONALITY, previousState ? previousState.config.ui.chatPersonality ?? DEFAULT_CHAT_PERSONALITY : undefined);
@@ -1982,8 +1965,6 @@ function apply(next: AppState): void {
   applyChecked($<HTMLInputElement>('showMessageTimes'), config.ui.showMessageTimes === true, previousState?.config.ui.showMessageTimes === true);
   // Every chat row carries its time; the stylesheet shows it above each message only while this is on.
   document.documentElement.classList.toggle('show-message-times', config.ui.showMessageTimes === true);
-  applyChecked($<HTMLInputElement>('mentionCore'), config.ui.mentionCore !== false, previousState?.config.ui.mentionCore);
-  applyChecked($<HTMLInputElement>('mentionPlugins'), config.ui.mentionPlugins === true, previousState?.config.ui.mentionPlugins);
   applyChecked($<HTMLInputElement>('controlApiEnabled'), config.controlApi?.enabled === true, previousState?.config.controlApi?.enabled);
   applyChecked($<HTMLInputElement>('codeCheckpoints'), config.projects?.codeCheckpoints === true, previousState?.config.projects?.codeCheckpoints);
   applyChecked($<HTMLInputElement>('mcpPersistentUrls'), config.mcp?.persistentUrls === true, previousState?.config.mcp?.persistentUrls);
@@ -2982,29 +2963,7 @@ $('updateInstall').addEventListener('click', installUpdate);
 $('installUpdate').addEventListener('click', installUpdate);
 $('connectionPopoverToggle').addEventListener('click', () => void toggleConnection());
 $('wizConnect').addEventListener('click', () => void toggleConnection());
-// #1833: Setup's last step offers the first-run tour once; Settings replays it.
-// The answer counts in this window at once, before the saved setting comes back in a state push.
-let tourAnswered = false;
-const tour = initTour({ markDone: async () => {
-  tourAnswered = true;
-  const reply = await api.markTourDone().catch(() => null);
-  if (reply?.ok) return true;
-  toast(t("The tour choice couldn't be saved, so it may be offered again."));
-  return false;
-} });
-// A replay from Settings starts on the next frame; leaving chat before it cancels it too (CodeRabbit).
-let tourFrame = 0;
-stopTour = () => { if (tourFrame) cancelAnimationFrame(tourFrame); tourFrame = 0; tour.stop(); };
-$('readyStart').addEventListener('click', () => {
-  showTab('chat');
-  if (state && state.config.ui.tourDone !== true && !tourAnswered) tour.offer();
-});
-$('takeTour').addEventListener('click', () => {
-  showTab('chat');
-  // After the chat view has laid out, so each step finds its control on screen.
-  if (tourFrame) cancelAnimationFrame(tourFrame);
-  tourFrame = requestAnimationFrame(() => { tourFrame = 0; tour.start(); });
-});
+$('readyStart').addEventListener('click', () => showTab('chat'));
 $('showCosBrowser').addEventListener('click', event => void run(
   (event.currentTarget as HTMLElement).dataset.signedIn === 'true' ? api.signOutChatGpt() : api.showCosBrowser()));
 /** Setup's browser choice is the same save as choosing it in Settings, so both share one rule. */
@@ -3110,16 +3069,11 @@ for (const id of [
   'minimizeToTray',
   'developerMode',
   'playfulStatus',
-  'playfulContinue',
   'announceTurns',
   'followOutput',
   'showMessageTimes',
-  'followUp',
-  'enterSends',
   'turnNotifications',
   'soundCues',
-  'mentionCore',
-  'mentionPlugins',
   'controlApiEnabled',
   'controlApiAllowActions',
   'codeCheckpoints',
