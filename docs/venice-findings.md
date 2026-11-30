@@ -4808,3 +4808,11 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 
 - 新しい送信枠・無料vision対応モデル・専用合成画像を具体化して、実Veniceの添付受付→内容判定→Stop / 失効を測る。
   9はmacOS read-only完了、10 / 11はこの実モデル経路と他OS実機を残して進行中。
+
+
+### 正本へのローカル統合
+
+基点d8867752・cleanの正本を確認して、bb3bdbbcまでfast-forward統合した。正本`/Users/atsu/chat-on-venice`でbuildとmacOS arm64 native backendの既存ビルドも成功（`root-build.log` / `root-desktop-helper-build.log`）。pushは行っていない。
+有効な合成証拠はworktree外の`outputs/venice-overnight-checks/artifacts/`に保存し、native windowと画像添付のprovenanceも照合した。
+
+開いている実Veniceページとインストール済み開発拡張への反映は未実施。次の実測前に**Venice開発版だけ**を再起動し、開発拡張と専用Veniceタブを再読み込みする。通常版CoSは止めない。

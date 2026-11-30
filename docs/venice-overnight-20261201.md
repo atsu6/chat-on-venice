@@ -47,3 +47,11 @@
 ログ・ledger・監査: `outputs/venice-overnight-checks/`。有効な合成PNG / JSON / result.txtだけを同ディレクトリ`artifacts/{native,image-visual,composer,workspace}/`へ保存した。userData / profileや個人情報はアーカイブしない。古いmodel-menu画像は新候補の証拠にしない。
 
 9のmacOS read-only観測は完了。10の実Venice画像受付・内容理解、11の実モデル画像経路とWindows/Linux実機は未完了。ローカルモデルスタブの応答を認識成功に数えない。次は送信枠・無料visionモデル・合成画像に限定した実測範囲を具体化してから進む。通常版・個人Chromeを操作せず、push / PR / 実Venice送信0。
+
+
+### 正本へのローカル統合
+
+基点d8867752・cleanの正本を確認して、bb3bdbbcまでfast-forward統合した。正本`/Users/atsu/chat-on-venice`でbuildとmacOS arm64 native backendの既存ビルドも成功（`root-build.log` / `root-desktop-helper-build.log`）。pushは行っていない。
+有効な合成証拠はworktree外の`outputs/venice-overnight-checks/artifacts/`に保存し、native windowと画像添付のprovenanceも照合した。
+
+開いている実Veniceページとインストール済み開発拡張への反映は未実施。次の実測前に**Venice開発版だけ**を再起動し、開発拡張と専用Veniceタブを再読み込みする。通常版CoSは止めない。
