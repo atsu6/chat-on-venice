@@ -234,7 +234,6 @@
  "test/phone-push-topic.test.ts": 0,
  "test/phone-push.test.ts": 0,
  "test/platform.test.ts": 0,
- "test/plugin-refresh-browser-creation.test.ts": 0,
  "test/plugin-refresh-evidence.test.ts": 0.4,
  "test/plugin-refresh-offer.test.ts": 1,
  "test/plugin-refresh-reminder.test.ts": 0.8,

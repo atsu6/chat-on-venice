@@ -1044,32 +1044,6 @@ describe('browser identity', () => {
   });
 });
 
-describe('ChatGPT\'s plugin list as proof', () => {
-  it('passes core_plugin to the app only from the current ChatGPT document of its tab', async () => {
-    const posted: unknown[] = [];
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
-      fetch: async (input, init = {}) => {
-        const route = new URL(input).pathname;
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (route === '/core-plugin') posted.push(JSON.parse(String(init.body)));
-        return response(200, { ok: true });
-      }
-    });
-    // A sender without a document identity is refused before anything reaches the app.
-    expect((await worker.send({ type: 'core_plugin', appId: 'asdk_app_6aa5b6651c3c81919f03cb5dc38bf019' }, 2, '')).ok).toBe(false);
-    expect(posted).toEqual([]);
-    await worker.registerTab(1);
-    expect((await worker.send({ type: 'core_plugin', appId: 'asdk_app_6aa5b6651c3c81919f03cb5dc38bf019' }, 1)).ok).toBe(true);
-    expect((await worker.send({ type: 'core_plugin', missing: true }, 1)).ok).toBe(true);
-    expect((await worker.send({ type: 'core_plugin', appId: 'app://not-an-id' }, 1)).ok).toBe(false);
-    expect(posted).toEqual([{ appId: 'asdk_app_6aa5b6651c3c81919f03cb5dc38bf019' }, { missing: true }]);
-    // The page that navigated away no longer speaks for this tab.
-    await worker.navigateTab(1, 'https://chatgpt.com/');
-    expect((await worker.send({ type: 'core_plugin', missing: true }, 1, 'document-1-0')).ok).toBe(false);
-    expect(posted).toHaveLength(2);
-  });
-});
 
 describe('a chat deleted in ChatGPT', () => {
   it('passes conversation_deleted to the app only from a current ChatGPT document, with one exact chat id', async () => {
@@ -1112,24 +1086,6 @@ describe('this install\'s Core app for fresh tabs (#1086)', () => {
       ok: true, command: { id: 'cmd-1' }, identity: { connectorNames: names, ownCoreApp } });
   });
 
-  it('remembers the Core app a page lists under this install\'s name, and forgets it when it goes missing', async () => {
-    const names = { core: 'Chat On Steroids Core (Windows)', desktop: 'Chat On Steroids Desktop (Windows)', plugins: 'Chat On Steroids Plugins (Windows)' };
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token', connectorNames: names });
-    const worker = loadWorker({
-      local, session: new FakeStorageArea(),
-      fetch: async input => new URL(input).pathname === '/hello'
-        ? response(200, { app: 'chat-on-steroids', paired: true }) : response(200, { ok: true })
-    });
-    await worker.registerTab(1);
-    expect((await worker.send({ type: 'status' }, 1)).ownCoreApp).toBeNull();
-    expect((await worker.send({ type: 'core_plugin', appId: 'asdk_app_win2222' }, 1)).ok).toBe(true);
-    const remembered = { appId: 'asdk_app_win2222', name: 'Chat On Steroids Core (Windows)' };
-    expect((await worker.send({ type: 'status' }, 1)).ownCoreApp).toEqual(remembered);
-    expect((await local.get(['ownCoreApp'])).ownCoreApp).toEqual(remembered);
-    // The page's complete plugin list without this install's Core takes the sighting back.
-    expect((await worker.send({ type: 'core_plugin', missing: true }, 1)).ok).toBe(true);
-    expect((await worker.send({ type: 'status' }, 1)).ownCoreApp).toBeNull();
-  });
 });
 
 describe('automatic Continue shares scheduled reload custody', () => {
@@ -3703,38 +3659,6 @@ describe('extension revival delivery', () => {
   });
 });
 
-describe('the ChatGPT Projects a page lists (#1756)', () => {
-  it('passes only valid Projects from a registered page to the app', async () => {
-    const posted: Array<Record<string, unknown>> = [];
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
-      session: new FakeStorageArea(),
-      fetch: async (input, init = {}) => {
-        const pathname = new URL(input).pathname;
-        if (pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (pathname !== '/chatgpt-projects') return response(404, {});
-        posted.push(JSON.parse(String(init.body)));
-        return response(200, { ok: true, changed: true });
-      },
-      tabsGet: async (id) => ({ id, url: 'https://chatgpt.com/' })
-    });
-    await worker.registerTab(61);
-    const listed = `g-p-${'a'.repeat(32)}`;
-    expect(await worker.send({ type: 'project_catalog', projects: [{ id: listed, name: 'Kunden' }, { id: 'g-p-bad', name: 'x' }, { id: `g-p-${'b'.repeat(32)}` }], workspace: 'team-account-0001' }, 61))
-      .toEqual({ ok: true });
-    expect(posted).toEqual([{ projects: [{ id: listed, name: 'Kunden' }], workspace: 'team-account-0001' }]);
-    // No workspace, or something that is not one, goes on as none.
-    expect(await worker.send({ type: 'project_catalog', projects: [{ id: listed, name: 'Kunden' }], workspace: { x: 1 } }, 61)).toEqual({ ok: true });
-    expect(posted[1]).toEqual({ projects: [{ id: listed, name: 'Kunden' }], workspace: null });
-    posted.pop();
-    expect(await worker.send({ type: 'project_catalog', projects: [{ id: 'g-p-bad', name: 'x' }] }, 61)).toEqual({ ok: false });
-    expect(await worker.send({ type: 'project_catalog', projects: 'nope' }, 61)).toEqual({ ok: false });
-    expect(posted).toHaveLength(1);
-    // An empty sidebar still names the workspace in use (CodeRabbit on #1757).
-    expect(await worker.send({ type: 'project_catalog', projects: [], workspace: 'team-account-0002' }, 61)).toEqual({ ok: true });
-    expect(posted[1]).toEqual({ projects: [], workspace: 'team-account-0002' });
-  });
-});
 
 describe('extension observation journal', () => {
   // #1744: a chat started inside a ChatGPT Project joins the CoS project linked to it; the app
@@ -6280,4 +6204,19 @@ it.each(['settings_get', 'settings_set', 'goal_draft'])('rejects the retired com
     .toEqual({ok: false, error: 'unknown_message'});
   expect(fetch.mock.calls.some(([input]) => ['/settings', '/goal/draft'].includes(new URL(input).pathname))).toBe(false);
   expect(local.data.appLanguage).toBe('ja');
+});
+
+it.each(['model_catalog', 'project_catalog', 'plugin_refresh', 'core_plugin'])('rejects retired catalog sync %s without changing the saved Core identity', async type => {
+  const id = '22222222-3333-4444-5555-666666666666';
+  const cached = {appId: 'asdk_app_synthetic', name: 'Chat On Steroids Core'};
+  const local = new FakeStorageArea({port: 8765, token: 'paired-token', ownCoreApp: cached});
+  const fetch = vi.fn(async (input: string) => response(200, new URL(input).pathname === '/hello'
+    ? {app: 'chat-on-steroids', paired: true} : {ok: true}));
+  const worker = loadWorker({local, session: new FakeStorageArea(), fetch,
+    tabsGet: async tab => ({id: tab, url: `https://chatgpt.com/settings/plugins-settings?cos-plugin-refresh=${id}`})});
+  await worker.registerTab(73);
+  expect(await worker.send({type, id, nonce: id, action: 'complete', appId: cached.appId,
+    projects: [{id: `g-p-${'a'.repeat(32)}`, name: 'Synthetic'}]}, 73)).toEqual({ok: false, error: 'unknown_message'});
+  expect(fetch.mock.calls.some(([url]) => ['/models', '/chatgpt-projects', '/plugin-refresh', '/core-plugin'].includes(new URL(url).pathname))).toBe(false);
+  expect(local.data.ownCoreApp).toEqual(cached);
 });

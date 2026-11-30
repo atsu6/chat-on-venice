@@ -289,12 +289,6 @@ function cleanConnectorNames(value) {
   return names;
 }
 
-async function rememberOwnCoreApp(value) {
-  const next = cleanOwnCoreApp(value);
-  if (JSON.stringify(next) === JSON.stringify(ownCoreApp)) return;
-  ownCoreApp = next;
-  try { await chrome.storage.local.set({ ownCoreApp: next }); } catch { /* Kept in memory for this worker. */ }
-}
 
 /**
  * This install's connector apps as the app proved them from its own served requests
@@ -2451,7 +2445,7 @@ async function deliverDesktopInputs(inputs, background, reusableConversations = 
       // document/epoch/idle probe instead of deadlocking on stale metadata.
       const concreteConversation = conversationFromUrl(candidate?.url) || conversationFromUrl(candidate?.pendingUrl);
       if (candidate) {
-        if (candidate.pinned || candidate.pendingUrl || modelCatalogTarget?.tab === candidate.id ||
+        if (candidate.pinned || candidate.pendingUrl ||
             (concreteConversation && !reusable.has(concreteConversation))) continue;
         const source = { tab: candidate.id, documentId: tabDocuments[String(candidate.id)], navigationEpoch: tabEpochs[String(candidate.id)] };
         if (!ownsDocument(source)) continue;
@@ -2509,7 +2503,7 @@ async function deliverDesktopInputs(inputs, background, reusableConversations = 
         : `https://chatgpt.com/?${input.lifetime === 'temporary-planner' ? 'temporary-chat=true&' : ''}${marker}#${marker}`;
       if (!target && !project && !branchInput && input.lifetime !== 'temporary-planner') {
         const reusable = new Set(reusableConversations);
-        const choices = tabs.filter(candidate => !candidate.pinned && !candidate.pendingUrl && modelCatalogTarget?.tab !== candidate.id &&
+        const choices = tabs.filter(candidate => !candidate.pinned && !candidate.pendingUrl &&
           (recoveredReuse ? candidate.id === recoveredReuse.tab :
             (!conversationForTab(candidate) || reusable.has(conversationForTab(candidate)))))
           .sort((a, b) => Number(!!conversationForTab(a)) - Number(!!conversationForTab(b)) || a.id - b.id);
@@ -2527,8 +2521,6 @@ async function deliverDesktopInputs(inputs, background, reusableConversations = 
           await elect(input.id, { ...source, url: current.url, stage: 'preparing' });
           const leased = await chrome.tabs.get(candidate.id).catch(() => null);
           if (!ownsDocument(source) || !leased || leased.pinned || leased.pendingUrl || leased.url !== current.url || !token || disconnected) break;
-          const owner = (await chrome.storage.session.get('modelCatalogOwner')).modelCatalogOwner;
-          if (owner?.tab === candidate.id) await chrome.storage.session.set({ modelCatalogOwner: { ...owner, handedToInput: input.id } });
           const prepared = await prepareDesktopInputReceipt(candidate.id, input.id, source.documentId);
           const latest = await chrome.tabs.get(candidate.id).catch(() => null);
           if (!latest || latest.pendingUrl || tabDocuments[String(candidate.id)] !== source.documentId) break;
@@ -2637,57 +2629,6 @@ async function offerStopTurns(requests, background = false) {
   await Promise.all(offers);
 }
 
-let modelCatalogFlight = null;
-let modelCatalogTarget = null;
-let pluginRefreshFlight = null;
-const MODEL_CATALOG_TARGET_KEY = 'modelCatalogTarget';
-function validModelCatalogTarget(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value) &&
-    /^[a-f0-9-]{36}$/i.test(value.nonce || '') && Number.isInteger(value.tab) && value.tab > 0 &&
-    typeof value.url === 'string' && value.url.length > 0 && value.url.length <= 4096 &&
-    (value.documentId === undefined || (typeof value.documentId === 'string' && value.documentId.length > 0 && value.documentId.length <= 200)) &&
-    (value.navigationEpoch === undefined || (Number.isSafeInteger(value.navigationEpoch) && value.navigationEpoch >= 0));
-}
-/** holzhaker1's #251: the exact picker observation survives MV3 suspension. */
-async function holdModelCatalogTarget(target) {
-  modelCatalogTarget = target;
-  try { await chrome.storage.session.set({ [MODEL_CATALOG_TARGET_KEY]: target }); }
-  catch { /* A live worker still owns its in-memory observation; app nonce remains authority. */ }
-}
-async function currentModelCatalogTarget(nonce) {
-  if (modelCatalogTarget) return modelCatalogTarget.nonce === nonce ? modelCatalogTarget : null;
-  try {
-    const stored = (await chrome.storage.session.get(MODEL_CATALOG_TARGET_KEY))[MODEL_CATALOG_TARGET_KEY];
-    // Another request may have acquired custody while storage was read.
-    if (modelCatalogTarget) return modelCatalogTarget.nonce === nonce ? modelCatalogTarget : null;
-    if (!validModelCatalogTarget(stored) || stored.nonce !== nonce) return null;
-    modelCatalogTarget = stored;
-    return stored;
-  } catch { return null; }
-}
-async function releaseModelCatalogTarget(nonce) {
-  if (modelCatalogTarget?.nonce === nonce) modelCatalogTarget = null;
-  try {
-    const stored = (await chrome.storage.session.get(MODEL_CATALOG_TARGET_KEY))[MODEL_CATALOG_TARGET_KEY];
-    if (validModelCatalogTarget(stored) && stored.nonce === nonce) await chrome.storage.session.remove(MODEL_CATALOG_TARGET_KEY);
-  } catch { /* Stale observations still require the app's current nonce and exact document. */ }
-}
-/**
- * ChatGPT's Plugins settings, under either route. The older shell kept them in a hash
- * (`/#settings/Plugins/plugin_<app>`); the newer one redirects that to a real path
- * (`/settings/plugins-settings/plugin_<app>`), keeping our query, and in English reloads it as
- * `/plugins/plugin_<app>`. Reading only the old form made
- * every helper tab unrecognisable once it landed: measured 2026-09-26, five helper tabs for one
- * request, one more per extension restart, none ever reused or closed.
- */
-function pluginSettingsRoute(url) {
-  return url.origin === 'https://chatgpt.com' && (
-    (url.pathname === '/' && /^#settings\/Plugins(?:\/plugin_asdk_app_[a-zA-Z0-9_-]+)?$/.test(url.hash)) ||
-    /^\/(?:settings\/plugins-settings(?:\/plugin_asdk_app_[a-zA-Z0-9_-]+)?|plugins\/plugin_asdk_app_[a-zA-Z0-9_-]+)$/.test(url.pathname));
-}
-function pluginRefreshMarker(tab) {
-  try { const url = new URL(tab?.pendingUrl || tab?.url || ''); return pluginSettingsRoute(url) ? url.searchParams.get('cos-plugin-refresh') : null; } catch { return null; }
-}
 /**
  * A new CoS project's native ChatGPT Project, created in one helper tab through ChatGPT's own
  * dialog. The tab is in the foreground: the dialog needs a laid-out page, and the person has just
@@ -2747,201 +2688,6 @@ function inspectProjectCreates(requests) {
     } finally { clearTimeout(timer); }
   })().catch(() => undefined).finally(() => { projectCreateFlight = null; if (asked) void maintain(); });
   return projectCreateFlight;
-}
-
-function inspectRequestedPluginRefresh(publications, background, browserOnly = false) {
-  if (pluginRefreshFlight || !Array.isArray(publications) || !publications.length) return pluginRefreshFlight;
-  pluginRefreshFlight = (async () => {
-    const pending = await call('/plugin-refresh', { method: 'POST', body: JSON.stringify({ action: 'pending' }) });
-    if (!pending.ok || !Array.isArray(pending.data?.requests)) return;
-    const requests = pending.data.requests.slice(0, 2);
-    const tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
-    const saved = (await chrome.storage.session.get('pluginRefreshOwner')).pluginRefreshOwner;
-    const owner = saved && typeof saved.id === 'string' && Number.isInteger(saved.tab) ? saved : null;
-    // A provider SPA transition strips our query. The operation still owns the same
-    // tab: preserve that identity across MV3 suspension before inspecting its URL.
-    if (owner && requests.some(request => request.id === owner.id)) {
-      const current = await chrome.tabs.get(owner.tab).catch(() => null);
-      if (!current) return; // A user-closed helper is not permission to reopen it every poll.
-      if (pluginRefreshMarker(current) !== owner.id) {
-        const url = new URL(current.pendingUrl || current.url || '');
-        if (!pluginSettingsRoute(url)) return;
-        url.searchParams.set('cos-plugin-refresh', owner.id);
-        await chrome.tabs.update(current.id, { url: url.href });
-        return;
-      }
-    }
-    for (const tab of tabs) {
-      const id = pluginRefreshMarker(tab);
-      if (!id || tab.pinned || requests.some(request => request.id === id)) continue;
-      let timer;
-      const proof = await Promise.race([chrome.tabs.sendMessage(tab.id, { type: 'clf-plugin-refresh-state', id }).catch(() => null), new Promise(resolve => { timer = setTimeout(() => resolve(null), 3000); })]).finally(() => clearTimeout(timer));
-      if (proof?.safe !== true) return;
-      const current = await chrome.tabs.get(tab.id).catch(() => null);
-      if (current && !current.pinned && !current.pendingUrl && pluginRefreshMarker(current) === id) await chrome.tabs.remove(tab.id);
-    }
-    if (!requests.length) return;
-    const held = tabs.find(tab => requests.some(request => request.id === pluginRefreshMarker(tab)));
-    const request = requests.find(request => request.id === pluginRefreshMarker(held)) || requests[0];
-    if (!held) {
-      if (browserOnly) return;
-      try {
-        const tab = await createChatTab(request.appId && request.observeOnly !== true
-          // Open the native route directly: the retired hash can land on ChatGPT's home page
-          // instead of this app's settings, leaving the elected helper unable to inspect it.
-          ? `https://chatgpt.com/settings/plugins-settings/plugin_${request.appId}?cos-plugin-refresh=${request.id}`
-          // An observation first proves that its enrolled App Id is still visibly installed.
-          : `https://chatgpt.com/settings/plugins-settings?cos-plugin-refresh=${request.id}`, background);
-        await chrome.storage.session.set({ pluginRefreshOwner: { id: request.id, tab: tab.id } });
-      }
-      catch {
-        // Preserve the pre-claim obligation and expose the failed browser boundary.
-        // Swallowing this error made a due request look as if its wake never arrived.
-        await call('/plugin-refresh', { method: 'POST', body: JSON.stringify({ action: 'fail', id: request.id, error: 'The background plugin refresh tab could not be created' }) });
-      }
-      return;
-    }
-    await chrome.storage.session.set({ pluginRefreshOwner: { id: request.id, tab: held.id } });
-    let timer;
-    try {
-      await Promise.race([chrome.tabs.sendMessage(held.id, { type: 'clf-plugin-refresh', request }), new Promise(resolve => { timer = setTimeout(resolve, 25000); })]);
-    } finally { clearTimeout(timer); }
-  })().catch(() => undefined).finally(() => { pluginRefreshFlight = null; });
-  return pluginRefreshFlight;
-}
-async function catalogProbe(tabId, nonce) {
-  let timer;
-  try {
-    return await Promise.race([chrome.tabs.sendMessage(tabId, { type: 'clf-model-catalog-state', nonce }), new Promise(resolve => { timer = setTimeout(() => resolve(null), 3000); })]);
-  } catch { return null; } finally { clearTimeout(timer); }
-}
-function catalogTabNonce(tab) {
-  try {
-    const url = new URL(tab?.pendingUrl || tab?.url || '');
-    const nonce = url.searchParams.get('cos-model-catalog');
-    return url.origin === 'https://chatgpt.com' && url.pathname === '/' && /^[a-f0-9-]{36}$/i.test(nonce || '') ? nonce : null;
-  } catch { return null; }
-}
-
-/** A command-owned opening is authored work, never an idle model-catalog surface. */
-function catalogCandidateTab(tab) {
-  const custody = discardProtectedTabs[String(tab?.id)];
-  return !(custody && custody !== true && commandMarkerId(custody.commandId));
-}
-
-function inspectRequestedModels(request) {
-  if (modelCatalogFlight) return modelCatalogFlight;
-  const intent = connectionEpoch;
-  const wanted = request && /^[a-f0-9-]{36}$/i.test(request.nonce) && Number.isFinite(request.expiresAt) && Date.now() < request.expiresAt ? request : null;
-  const current = () => wanted && intent === connectionEpoch && token && !disconnected && Date.now() < wanted.expiresAt;
-  const waiting = async reason => {
-    if (!current()) return;
-    // Bounded machine reasons, never page text. Progress cannot publish model choices.
-    const known = ['generating', 'input_busy', 'draft', 'attachments', 'composer_missing', 'composer_hidden',
-      'inspection_busy', 'page_unreachable', 'page_changed', 'opening', 'inspecting', 'inspection_failed', 'result_unconfirmed', 'picker_unreadable'];
-    try { await call('/models', { method: 'POST', body: JSON.stringify({ nonce: wanted.nonce, waiting: known.includes(reason) ? reason : 'inspection_failed' }) }); }
-    catch { /* The original app deadline still owns a broken transport. */ }
-  };
-  let targetNonce = null;
-  modelCatalogFlight = (async () => {
-    // A worker/resume tab gets command custody before it has a provider conversation. A passive
-    // catalog refresh can arrive in the same maintenance pass that created that tab; borrowing
-    // its still-loading composer races the bootstrap that owns it. Keep command-owned openings
-    // out of discovery until their command custody is released.
-    const observed = (await chrome.tabs.query({ url: CHATGPT_TAB_URLS })).filter(catalogCandidateTab);
-    const owner = (await chrome.storage.session.get('modelCatalogOwner')).modelCatalogOwner;
-    if (wanted && !current()) return;
-    if (wanted && owner?.nonce === wanted.nonce && owner.opening) { await waiting('opening'); return; }
-    // One request retains its elected tab through MV3 suspension. A missing or
-    // navigated-away tab is an unfinished request, never another create instruction.
-    if (owner?.nonce === wanted?.nonce && Number.isInteger(owner?.tab) &&
-        (owner.handedToInput || !observed.some(tab => tab.id === owner.tab))) { await waiting('page_changed'); return; }
-    const tabs = wanted ? observed : observed.filter(tab => catalogTabNonce(tab));
-    if (!wanted && !tabs.length) return;
-    // Reuse a loaded idle document without navigation. A dedicated helper marker
-    // identifies cleanup ownership if its prior request ended before safe retirement.
-    tabs.sort((a, b) => Number(!!catalogTabNonce(b)) - Number(!!catalogTabNonce(a)) || a.id - b.id);
-    const proofs = await Promise.all(tabs.map(candidate => catalogProbe(candidate.id, catalogTabNonce(candidate))));
-    let tab = tabs.find((candidate, index) => proofs[index]?.ready === true &&
-      (!owner || owner.nonce !== wanted?.nonce || candidate.id === owner.tab));
-    if (wanted && !current()) return;
-    if (!wanted && !tab) return;
-    if (!tab) {
-      // A chat on a model the account no longer lists cannot be read; Refresh opens a fresh page instead.
-      const blocked = ['generating', 'input_busy', 'draft', 'attachments', 'composer_hidden', 'picker_unreadable'];
-      const proof = owner?.nonce === wanted.nonce ? proofs[tabs.findIndex(candidate => candidate.id === owner.tab)] : proofs[0];
-      await waiting(proof?.reason || 'page_unreachable');
-      // Only an explicit Refresh may bypass positively identified busy user pages.
-      // A missing recorder, hydrating page, retained helper or spent election never
-      // grants another tab. One persisted reservation survives repeated clicks/MV3.
-      const bypassBusy = wanted.allowOpen === true && tabs.length > 0 &&
-        tabs.every((candidate, index) => !catalogTabNonce(candidate) && proofs[index]?.ready === false && blocked.includes(proofs[index]?.reason));
-      if (!current() || wanted.allowOpen === false || owner?.nonce === wanted.nonce || (tabs.length && !bypassBusy)) return;
-      await chrome.storage.session.set({ modelCatalogOwner: { nonce: wanted.nonce, opening: true } });
-      if (!current()) return;
-      tab = await createChatTab(`https://chatgpt.com/?cos-model-catalog=${wanted.nonce}`, true);
-      await chrome.storage.session.set({ modelCatalogOwner: { nonce: wanted.nonce, tab: tab.id } });
-      await chrome.tabs.update(tab.id, { autoDiscardable: false });
-      await waiting('opening');
-      return;
-    }
-    // Keep the elected warm document for another discovery or the first authored
-    // input. Only redundant empty helpers retire; borrowed user documents never do.
-    const retireCatalogTabs = async () => {
-      for (const candidate of tabs) {
-        if (candidate.id === tab.id || candidate.pinned || !catalogTabNonce(candidate) || candidate.pendingUrl) continue;
-        const source = { tab: candidate.id, documentId: tabDocuments[String(candidate.id)], navigationEpoch: tabEpochs[String(candidate.id)] };
-        if (!ownsDocument(source)) continue;
-        try {
-          let timer;
-          const proof = await Promise.race([
-            chrome.tabs.sendMessage(candidate.id, { type: 'clf-tab-close-check', conversationId: null }, { documentId: source.documentId }),
-            new Promise(resolve => { timer = setTimeout(() => resolve(null), 3000); })
-          ]).finally(() => clearTimeout(timer));
-          const latest = await chrome.tabs.get(candidate.id);
-          if (proof?.safe !== true || proof.conversationId !== null || proof.navigationEpoch !== source.navigationEpoch || !ownsDocument(source) ||
-            latest.pinned || latest.pendingUrl || latest.url !== candidate.url) continue;
-          await chrome.tabs.remove(candidate.id);
-        } catch { /* Busy, drafting or changed documents keep their tab for ordinary maintenance. */ }
-      }
-    };
-    if (!wanted) { await retireCatalogTabs(); return; }
-    const held = { ...(owner?.nonce === wanted.nonce ? owner : {}), nonce: wanted.nonce, tab: tab.id };
-    await chrome.storage.session.set({ modelCatalogOwner: held });
-    const send = async (message, documentId) => {
-      let timer;
-      try {
-        return await Promise.race([
-          documentId ? chrome.tabs.sendMessage(tab.id, message, { documentId }) : chrome.tabs.sendMessage(tab.id, message),
-          // The app's deadline already bounds this non-blocking flight. A separate
-          // 35-second cutoff discarded exact observation custody while a slow native
-          // version scan was still running, making its later valid result unreceivable.
-          new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, wanted.expiresAt - Date.now())); })
-        ]);
-      } finally { clearTimeout(timer); }
-    };
-    targetNonce = wanted.nonce;
-    const key = String(tab.id);
-    await holdModelCatalogTarget({ tab: tab.id, nonce: wanted.nonce, url: tab.url || tab.pendingUrl,
-      ...(typeof tabDocuments[key] === 'string' ? { documentId: tabDocuments[key] } : {}),
-      ...(Number.isSafeInteger(tabEpochs[key]) ? { navigationEpoch: tabEpochs[key] } : {}) });
-    if (intent !== connectionEpoch || !token || disconnected || Date.now() >= wanted.expiresAt) return;
-    // Bounded and never failing, like every lease change: another tab's pending release must not end this
-    // inspection (CodeRabbit on #2027).
-    await renderingLeases(() => activeTabs?.set(`catalog:${wanted.nonce}`, [tab]));
-    await waiting('inspecting');
-    if (!current()) return;
-    const inspected = await send({ type: 'clf-model-catalog', nonce: wanted.nonce, expiresAt: wanted.expiresAt });
-    // Work->Chat is an in-document transition owned by the content script.
-    // Failure never grants navigation to New Chat or a replacement helper tab.
-    if (inspected === true || inspected?.ok === true) await retireCatalogTabs();
-    else await waiting(inspected?.reason || 'result_unconfirmed');
-  })().catch(() => waiting('inspection_failed')).finally(async () => {
-    if (targetNonce) await renderingLeases(() => activeTabs?.set(`catalog:${targetNonce}`, []));
-    if (targetNonce) await releaseModelCatalogTarget(targetNonce);
-    modelCatalogFlight = null;
-  });
-  return modelCatalogFlight;
 }
 
 let maintenanceFlight = null;
@@ -3868,10 +3614,8 @@ async function maintainOnce() {
     await placeSuccessorChat(reply.data.placement, null);
     await refreshRendering();
   }
-  inspectRequestedModels(reply.data.modelCatalogRequest);
   await rememberConnectorNames(reply.data.connectorNames);
   await rememberConnectorApps(reply.data.connectorApps);
-  inspectRequestedPluginRefresh(reply.data.pluginRefreshRequests, reply.data.background === true, reply.data.browserOnly === true);
   void inspectProjectCreates(reply.data.projectCreateRequests);
   const repairConversations = new Set(repairs.map(entry => entry.conversationId));
   // Reloading the same document races its final input offer. Repair it now; the
@@ -4553,47 +4297,6 @@ const HANDLERS = {
     if (['done', 'fail'].includes(message.action) && result.ok && result.data?.ok) void maintain();
     return result;
   },
-  async plugin_refresh(message, _sender, source) {
-    if (!ownsDocument(source) || !/^[a-f0-9-]{36}$/i.test(String(message.id || ''))) return { ok: false };
-    const tab = await chrome.tabs.get(source.tab);
-    if (!ownsDocument(source) || pluginRefreshMarker(tab) !== message.id) return { ok: false };
-    if (!['claim', 'current', 'manual', 'complete', 'fail'].includes(message.action)) return { ok: false };
-    // `tunnelId` is the connector's own tunnel from ChatGPT's plugin page; the app accepts it as
-    // enrollment proof only when it equals the tunnel it serves for that surface.
-    const tunnelId = typeof message.tunnelId === 'string' && /^tunnel_[a-zA-Z0-9]{8,80}$/.test(message.tunnelId) ? message.tunnelId : undefined;
-    const body = JSON.stringify({ action: message.action, id: message.id, appId: message.appId, connectorName: message.connectorName, tools: message.tools, versionId: message.versionId, error: message.error, tunnelId });
-    if (body.length > 310000) return { ok: false };
-    const result = await call('/plugin-refresh', { method: 'POST', body });
-    if (!ownsDocument(source) || pluginRefreshMarker(await chrome.tabs.get(source.tab)) !== message.id) return { ok: false };
-    if (['current', 'manual', 'complete', 'fail'].includes(message.action) && result.ok && result.data?.ok) void maintain();
-    return result;
-  },
-  /** The Projects a ChatGPT page's sidebar lists (#1756), for linking a project to one of them. */
-  async project_catalog(message, _sender, source) {
-    if (!ownsDocument(source) || !Array.isArray(message.projects) || message.projects.length > 400) return { ok: false };
-    const projects = message.projects
-      .filter((project) => project && typeof project.id === 'string' && /^g-p-[0-9a-f]{32}$/.test(project.id) && typeof project.name === 'string')
-      .map((project) => ({ id: project.id, name: project.name.slice(0, 200) }));
-    // Rows that were all invalid say nothing; an empty sidebar still names the workspace in use.
-    if (message.projects.length && !projects.length) return { ok: false };
-    const workspace = typeof message.workspace === 'string' && message.workspace.length <= 200 ? message.workspace : null;
-    const result = await call('/chatgpt-projects', { method: 'POST', body: JSON.stringify({ projects, workspace }) });
-    return { ok: result.ok === true };
-  },
-  async model_catalog(message, _sender, source) {
-    if (!ownsDocument(source) || typeof message.nonce !== 'string' || !/^[a-f0-9-]{36}$/i.test(message.nonce)) return { ok: false };
-    const tab = await chrome.tabs.get(source.tab);
-    const target = await currentModelCatalogTarget(message.nonce);
-    const latest = await chrome.tabs.get(source.tab);
-    if (!ownsDocument(source) || !target || target.tab !== source.tab || target.url !== (tab.url || tab.pendingUrl) ||
-        target.url !== (latest.url || latest.pendingUrl) ||
-        (target.documentId !== undefined && target.documentId !== source.documentId) ||
-        (target.navigationEpoch !== undefined && target.navigationEpoch !== source.navigationEpoch)) return { ok: false };
-    const body = JSON.stringify({ nonce: message.nonce, models: message.models, error: message.error });
-    if (body.length > 12000) return { ok: false };
-    const result = await call('/models', { method: 'POST', body });
-    return result;
-  },
   /**
    * This page shows ChatGPT's "could not be loaded" surface for its chat. Its Retry (pressed by the
    * page's own recovery or by the user) can take the tab to ChatGPT's home page; that chat leaving
@@ -4609,18 +4312,6 @@ const HANDLERS = {
     tabReuses = Object.fromEntries(Object.entries(tabReuses).slice(-200));
     void persistLive().catch(() => undefined);
     return { ok: true };
-  },
-  async core_plugin(message, _sender, source) {
-    if (!ownsDocument(source)) return { ok: false };
-    // The complete plugins list without this install's Core: the app takes its proof back.
-    if (message.missing === true) {
-      await rememberOwnCoreApp(null);
-      return call('/core-plugin', { method: 'POST', body: JSON.stringify({ missing: true }) });
-    }
-    if (typeof message.appId !== 'string' || !/^asdk_app_[A-Za-z0-9_-]{1,160}$/.test(message.appId)) return { ok: false };
-    // The page reports only the app listed under this install's own Core name.
-    if (connectorNames?.core) await rememberOwnCoreApp({ appId: message.appId, name: connectorNames.core });
-    return call('/core-plugin', { method: 'POST', body: JSON.stringify({ appId: message.appId }) });
   },
   // A page read ChatGPT's own `conversation_deleted` answer for this chat (usage.js).
   // A new chat's tab for a linked Project found that Project gone (#1759): ChatGPT now keeps such a
@@ -5846,11 +5537,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     'stop_ack',
     'desktop_input',
     'page_note',
-    'model_catalog',
-    'project_catalog',
-    'plugin_refresh',
     'project_create',
-    'core_plugin',
     'load_failure',
     'conversation_deleted',
     'project_unavailable',
@@ -5983,8 +5670,6 @@ chrome.tabs.onUpdated.addListener((id, changeInfo, tab) => {
     void load().then(async () => {
       if (Object.values(inputOpenings).some(opening => opening.tab === id) ||
           discardProtectedTabs[String(id)]?.commandId) return maintain(true);
-      const owner = (await chrome.storage.session.get('modelCatalogOwner')).modelCatalogOwner;
-      if (owner?.tab === id && !owner.handedToInput) return maintain(true);
     }).catch(() => undefined);
     void (async () => {
       const key = String(id);

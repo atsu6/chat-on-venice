@@ -9,155 +9,7 @@ const activeTabsSource = readFileSync(new URL('../extension/active-tabs.js', imp
 const firstId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const secondId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
 
-it('missing models retain the elected Work document without a New Chat or helper fallback', async () => {
-  const h = await worker([]);
-  const original = { id: 8, url: `https://chatgpt.com/c/${secondId}` }; h.tabs.push(original);
-  await h.authorizeDocument({ tab: { id: 8 }, documentId: 'work-page', frameId: 0, url: original.url }, { navigationEpoch: 1 });
-  h.sendMessage.mockImplementation(async (tabId, message): Promise<any> => {
-    const tab = h.tabs.find(row => row.id === tabId)!;
-    if (message.type === 'clf-model-catalog-state') return { ready: true };
-    if (message.type === 'clf-model-catalog') {
-      if (tabId === 8) return { ok: false, prepare: true, preSend: true, url: tab.url };
-      return { ok: true };
-    }
-    if (message.type === 'clf-prepare-model-catalog') return { ready: false, fallback: true, preSend: true, url: tab.url };
-    if (message.type === 'clf-input-reuse-state') return { safe: tabId !== 8, navigationEpoch: 1 };
-    if (message.type === 'clf-prepare-desktop-input') { tab.url = `https://chatgpt.com/?cos-input=${firstId}`; return { ready: true }; }
-    return { ok: true };
-  });
-  const request = { nonce: firstId, expiresAt: Date.now() + 60000, allowOpen: true };
-  await h.inspectModels(request, true);
-  await h.inspectModels(request, true);
-  expect(h.saved.modelCatalogOwner).toMatchObject({ nonce: firstId, tab: 8 });
-  expect(h.create).not.toHaveBeenCalled();
-  expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-model-catalog')).toHaveLength(0);
-  expect(original.url).toBe(`https://chatgpt.com/c/${secondId}`);
-});
 
-it.each(['passive', 'missing-receipt', 'closed', 'cancelled'])('catalog %s cannot authorize a fallback tab', async reason => {
-  const h = await worker([]);
-  h.tabs.push({ id: 8, url: `https://chatgpt.com/c/${secondId}` });
-  await h.authorizeDocument({ tab: { id: 8 }, documentId: 'work-page', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-  h.sendMessage.mockImplementation(async (_tabId, message): Promise<any> => {
-    if (message.type === 'clf-model-catalog-state') return { ready: true };
-    if (message.type === 'clf-model-catalog') return { prepare: true, preSend: true, url: h.tabs[0]?.url };
-    if (message.type === 'clf-prepare-model-catalog') {
-      if (reason === 'closed') h.tabs.splice(0);
-      if (reason === 'missing-receipt') return undefined;
-      return { ready: false, fallback: reason !== 'cancelled', preSend: true, url: `https://chatgpt.com/c/${secondId}` };
-    }
-    return { ok: true };
-  });
-  const request = { nonce: firstId, expiresAt: Date.now() + 60000, allowOpen: reason !== 'passive' };
-  await h.inspectModels(request, true); await h.inspectModels(request, true);
-  expect(h.create).not.toHaveBeenCalled();
-  expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-model-catalog')).toHaveLength(0);
-});
-it('waits for an existing hydrating or busy ChatGPT tab rather than opening another catalog helper', async () => {
-  const h = await worker([]);
-  h.tabs.push({ id: 8, url: 'https://chatgpt.com/' });
-  h.sendMessage.mockResolvedValue({ ok: true, ready: false });
-  await h.inspectModels({ nonce: firstId, expiresAt: Date.now() + 60000, allowOpen: true }, true);
-  expect(h.create).not.toHaveBeenCalled();
-});
-it.each([false, true])('never borrows a command-owned opening for model discovery (allowOpen=%s)', async allowOpen => {
-  const marker = `https://chatgpt.com/?clf=${firstId}#clf=${firstId}`;
-  const h = await worker([], undefined, {}, { discardProtectedTabs: {
-    7: { commandId: firstId, at: Date.now(), url: marker, conversationId: null }
-  } });
-  h.tabs.push({ id: 7, url: marker });
-  await h.inspectModels({ nonce: secondId, expiresAt: Date.now() + 60000, allowOpen }, true);
-  expect(h.sendMessage.mock.calls.filter(([id, message]) => id === 7 && message.type.startsWith('clf-model-catalog'))).toHaveLength(0);
-  if (allowOpen) {
-    expect(h.create).toHaveBeenCalledTimes(1);
-    expect(h.saved.modelCatalogOwner).toMatchObject({ nonce: secondId });
-  } else {
-    expect(h.create).not.toHaveBeenCalled();
-  }
-});
-it.each(['generating', 'draft', 'attachments', 'input_busy', 'composer_hidden', 'picker_unreadable'])('explicit refresh uses one helper without touching a %s user tab', async reason => {
-  const h = await worker([]);
-  const userTab = { id: 8, url: `https://chatgpt.com/c/${secondId}` }; h.tabs.push(userTab);
-  h.sendMessage.mockResolvedValue({ ready: false, reason } as never);
-  const request = { nonce: firstId, expiresAt: Date.now() + 60000, allowOpen: true };
-  await h.inspectModels(request, true); await h.inspectModels(request, true);
-  expect(h.create).toHaveBeenCalledTimes(1);
-  expect(h.saved.modelCatalogOwner).toMatchObject({ nonce: firstId, tab: 2 });
-  expect(userTab.url).toBe(`https://chatgpt.com/c/${secondId}`);
-  expect(h.sendMessage.mock.calls.filter(([id, message]) => id === 8 && message.type !== 'clf-model-catalog-state')).toHaveLength(0);
-  expect(h.update.mock.calls.some(([id]) => id === 8)).toBe(false);
-  expect(h.remove).not.toHaveBeenCalled(); expect(h.reload).not.toHaveBeenCalled();
-});
-it.each(['passive', 'unreachable', 'hydrating', 'existing-helper', 'elected', 'expired'])('refresh never grants another tab for %s', async mode => {
-  const h = await worker([]);
-  h.tabs.push({ id: 8, url: mode === 'existing-helper' ? `https://chatgpt.com/?cos-model-catalog=${secondId}` : `https://chatgpt.com/c/${secondId}` });
-  if (mode === 'elected') h.saved.modelCatalogOwner = { nonce: firstId, tab: 8 };
-  h.sendMessage.mockImplementation(async () => {
-    if (mode === 'unreachable') throw new Error('No recorder');
-    return { ready: false, reason: mode === 'hydrating' ? 'composer_missing' : 'generating' } as never;
-  });
-  await h.inspectModels({ nonce: firstId, expiresAt: Date.now() + (mode === 'expired' ? -1 : 60000), allowOpen: mode !== 'passive' }, true);
-  expect(h.create).not.toHaveBeenCalled();
-  if (mode === 'passive') expect(h.fetch.mock.calls.some(([url, init]) => new URL(url).pathname === '/models' && JSON.parse(String(init?.body)).waiting === 'generating')).toBe(true);
-});
-it('never forwards page prose as a discovery reason', async () => {
-  const h = await worker([]); h.tabs.push({ id: 8, url: 'https://chatgpt.com/' });
-  h.sendMessage.mockResolvedValue({ ready: false, reason: 'private-page-text' } as never);
-  await h.inspectModels({ nonce: firstId, expiresAt: Date.now() + 60000, allowOpen: true }, true);
-  const bodies = h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/models').map(([, init]) => String(init?.body));
-  expect(bodies).toHaveLength(1); expect(bodies[0]).not.toContain('private-page-text');
-  expect(JSON.parse(bodies[0]!)).toEqual({ nonce: firstId, waiting: 'inspection_failed' });
-  expect(h.create).not.toHaveBeenCalled();
-});
-it('completes busy-tab refresh through its single helper after hydration', async () => {
-  const h = await worker([]); h.tabs.push({ id: 8, url: `https://chatgpt.com/c/${secondId}` });
-  h.sendMessage.mockResolvedValue({ ready: false, reason: 'generating' } as never);
-  const request = { nonce: firstId, expiresAt: Date.now() + 60000, allowOpen: true };
-  await h.inspectModels(request, true);
-  const tab = h.tabs.find(candidate => candidate.id !== 8)!;
-  tab.url = tab.pendingUrl; delete tab.pendingUrl;
-  const sender = { tab: { id: tab.id }, documentId: 'hydrated-catalog', frameId: 0, url: tab.url };
-  const source = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-  const models = [{ id: 'future', label: 'Future', efforts: ['high'] }];
-  h.sendMessage.mockImplementation(async (id, message) => {
-    if (message.type === 'clf-model-catalog-state') return { ready: id === tab.id, reason: id === 8 ? 'generating' : null } as never;
-    expect(id).toBe(tab.id);
-    return await h.catalog({ nonce: firstId, models }, sender, source);
-  });
-  await h.inspectModels(request, true);
-  expect(h.fetch.mock.calls.some(([url, init]) => new URL(url).pathname === '/models' && JSON.parse(String(init?.body)).models?.[0]?.id === 'future')).toBe(true);
-  expect(h.create).toHaveBeenCalledTimes(1);
-});
-it('retains the elected observation beyond 35 seconds until the app request deadline', async () => {
-  vi.useFakeTimers();
-  try {
-    const h = await worker([]);
-    const tab = { id: 8, url: `https://chatgpt.com/?cos-model-catalog=${firstId}` }; h.tabs.push(tab);
-    const sender = { tab: { id: 8 }, documentId: 'slow-picker', frameId: 0, url: tab.url };
-    const source = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    let finish!: () => void;
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-model-catalog-state') return { ready: true } as never;
-      return await new Promise(resolve => { finish = () => resolve({ ok: true }); });
-    });
-    const work = h.inspectModels({ nonce: firstId, expiresAt: Date.now() + 60000, allowOpen: true }, true);
-    await vi.advanceTimersByTimeAsync(36000);
-    expect(h.saved.modelCatalogTarget).toMatchObject({ nonce: firstId, tab: 8, documentId: 'slow-picker' });
-    expect((await h.catalog({ nonce: firstId, models: [{ id: 'actual', label: 'Actual', efforts: ['high'] }] }, sender, source)).ok).toBe(true);
-    finish(); await work;
-    expect(h.saved.modelCatalogTarget).toBeUndefined(); expect(h.create).not.toHaveBeenCalled();
-  } finally { vi.useRealTimers(); }
-});
-it('elects the usable chat when an older Settings tab reports its composer hidden', async () => {
-  const h = await worker([]);
-  h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${firstId}#settings/Plugins` }, { id: 8, url: `https://chatgpt.com/c/${secondId}` });
-  h.sendMessage.mockImplementation(async (id, message) => message.type === 'clf-model-catalog-state' ? { ok: true, ready: id === 8 } : { ok: true });
-  await h.inspectModels({ nonce: firstId, expiresAt: Date.now() + 60000, allowOpen: true }, true);
-  expect(h.saved.modelCatalogOwner).toMatchObject({ nonce: firstId, tab: 8 });
-  expect(h.sendMessage).toHaveBeenCalledWith(8, expect.objectContaining({ type: 'clf-model-catalog' }));
-  expect(h.sendMessage.mock.calls.filter(([id, message]) => id === 7 && message.type === 'clf-model-catalog')).toHaveLength(0);
-  expect(h.create).not.toHaveBeenCalled();
-});
 it.each(['empty', 'draft', 'navigated', 'rejected', 'transport', 'pinned', 'pinned-during-proof'])('terminal worker failure retires only the exact empty document (%s)', async mode => {
   const h = await worker([]);
   const source = { tab: 8, documentId: 'failed-worker', navigationEpoch: 1 };
@@ -250,7 +102,7 @@ it('carries the direct-turn offer only to the elected existing conversation', as
 });
 
 type Tab = { id: number; url?: string; pendingUrl?: string; windowId?: number; active?: boolean; pinned?: boolean };
-async function worker(inputs: Array<{ id: string; conversationId: string | null; directTurn?: { id: string; startedAt: number }; supersededConversationId?: string; project?: string; branch?: { conversationId: string; messageId: string } }>, modelCatalogRequest?: { nonce: string; expiresAt: number }, priorLocal: Record<string, unknown> = {}, priorSession: Record<string, unknown> = {}, rendered?: Set<number>, hooks: { revoke?: () => Promise<void> } = {}) {
+async function worker(inputs: Array<{ id: string; conversationId: string | null; directTurn?: { id: string; startedAt: number }; supersededConversationId?: string; project?: string; branch?: { conversationId: string; messageId: string } }>, modelCatalogRequest?: { nonce: string; expiresAt: number; allowOpen?: boolean }, priorLocal: Record<string, unknown> = {}, priorSession: Record<string, unknown> = {}, rendered?: Set<number>, hooks: { revoke?: () => Promise<void> } = {}) {
   const tabs: Tab[] = [];
   const event = { addListener: () => {} };
   const tabUpdated = { addListener: vi.fn() };
@@ -317,13 +169,13 @@ async function worker(inputs: Array<{ id: string; conversationId: string | null;
     fetch, URL, URLSearchParams, AbortController, setTimeout, clearTimeout, TextEncoder, console
   });
   vm.runInContext(activeTabsSource, context);
-  vm.runInContext(`${source}\nglobalThis.testMaintenance = { load, maintain, releaseTab, serializeTab, noteTabConversation, createChatTab, authorizeDocument, ackDesktopInput, drainCommandAcks, inspectRequestedModels, reloadForExtensionUpdate, setWorkerStamp: (value) => { workerStampValue = value; }, desktopInput: HANDLERS.desktop_input, catalog: HANDLERS.model_catalog, events: HANDLERS.events, bind: HANDLERS.bind, closed: HANDLERS.closed, loadFailure: HANDLERS.load_failure, correlate: HANDLERS.correlate, unpair: HANDLERS.unpair, pair: HANDLERS.pair, applyRequestedBrowserPreferences };`, context);
-  const api = context.testMaintenance as { releaseTab(...args: any[]): Promise<any>; serializeTab(tab: number, operation: () => Promise<any>): Promise<any>; noteTabConversation(source: any, conversationId: string): Promise<any>; applyRequestedBrowserPreferences(request: object): Promise<void>; authorizeDocument(sender: unknown, message: unknown): Promise<any>; catalog(message: unknown, sender: unknown, source: unknown): Promise<any>; load(): Promise<void>; maintain(): Promise<void>; createChatTab(url: string, background: boolean): Promise<Tab> };
+  vm.runInContext(`${source}\nglobalThis.testMaintenance = { load, maintain, releaseTab, serializeTab, noteTabConversation, createChatTab, authorizeDocument, ackDesktopInput, drainCommandAcks, reloadForExtensionUpdate, setWorkerStamp: (value) => { workerStampValue = value; }, desktopInput: HANDLERS.desktop_input, events: HANDLERS.events, bind: HANDLERS.bind, closed: HANDLERS.closed, loadFailure: HANDLERS.load_failure, correlate: HANDLERS.correlate, unpair: HANDLERS.unpair, pair: HANDLERS.pair, applyRequestedBrowserPreferences };`, context);
+  const api = context.testMaintenance as { releaseTab(...args: any[]): Promise<any>; serializeTab(tab: number, operation: () => Promise<any>): Promise<any>; noteTabConversation(source: any, conversationId: string): Promise<any>; applyRequestedBrowserPreferences(request: object): Promise<void>; authorizeDocument(sender: unknown, message: unknown): Promise<any>; load(): Promise<void>; maintain(): Promise<void>; createChatTab(url: string, background: boolean): Promise<Tab> };
   await api.load();
   Object.assign(api, { query });
   const updated = (id: number, change: object) => tabUpdated.addListener.mock.calls[0]![0](id, change, tabs.find(tab => tab.id === id));
   vm.runInContext('Object.assign(testMaintenance, { offerStopTurns, noteTabConversation, ackCommand })', context);
-  return { ...api, scripting, updated, update, advance, navigator: browserNavigator, inspectModels: (context.testMaintenance as any).inspectRequestedModels as (request: unknown, background: boolean) => Promise<void>, ackDesktopInput: (context.testMaintenance as any).ackDesktopInput as (...args: string[]) => Promise<any>, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, desktopInput: (context.testMaintenance as any).desktopInput as (...args: any[]) => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, bind: (context.testMaintenance as any).bind as (message: any, sender: any, source: any) => Promise<any>, correlate: (context.testMaintenance as any).correlate as (message: any, sender: any, source: any) => Promise<any>, closed: (context.testMaintenance as any).closed as (message: any, sender: any, source: any) => Promise<any>, loadFailure: (context.testMaintenance as any).loadFailure as (message: any, sender: any, source: any) => Promise<any>, unpair: (context.testMaintenance as any).unpair as () => Promise<any>, pair: (context.testMaintenance as any).pair as () => Promise<any>, reloadForExtensionUpdate: (context.testMaintenance as any).reloadForExtensionUpdate as (...args: any[]) => Promise<void>, setWorkerStamp: (context.testMaintenance as any).setWorkerStamp as (value: string) => void, query, create, sendMessage, tabs, fetch, windows, remove, reload, runtimeReload, local, localSaved, saved };
+  return { ...api, scripting, updated, update, advance, navigator: browserNavigator, ackDesktopInput: (context.testMaintenance as any).ackDesktopInput as (...args: string[]) => Promise<any>, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, desktopInput: (context.testMaintenance as any).desktopInput as (...args: any[]) => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, bind: (context.testMaintenance as any).bind as (message: any, sender: any, source: any) => Promise<any>, correlate: (context.testMaintenance as any).correlate as (message: any, sender: any, source: any) => Promise<any>, closed: (context.testMaintenance as any).closed as (message: any, sender: any, source: any) => Promise<any>, loadFailure: (context.testMaintenance as any).loadFailure as (message: any, sender: any, source: any) => Promise<any>, unpair: (context.testMaintenance as any).unpair as () => Promise<any>, pair: (context.testMaintenance as any).pair as () => Promise<any>, reloadForExtensionUpdate: (context.testMaintenance as any).reloadForExtensionUpdate as (...args: any[]) => Promise<void>, setWorkerStamp: (context.testMaintenance as any).setWorkerStamp as (value: string) => void, query, create, sendMessage, tabs, fetch, windows, remove, reload, runtimeReload, local, localSaved, saved };
 }
 
 // 2.1.47 round: a chat tab that loaded offline in the app's background window stayed on Chrome's
@@ -759,23 +611,6 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     expect(h.create).not.toHaveBeenCalled();
   });
 
-  it.each(['same', 'document', 'epoch', 'url', 'nonce'])('recovers model observation custody across MV3 restart only for the exact original owner (%s)', async change => {
-    const first = await worker([]);
-    const url = `https://chatgpt.com/?cos-model-catalog=${firstId}`;
-    first.tabs.push({ id: 7, url });
-    const sender = { tab: { id: 7 }, documentId: 'catalog-document', frameId: 0, url };
-    const source = await first.authorizeDocument(sender, { navigationEpoch: 1 });
-    first.saved.modelCatalogOwner = { nonce: firstId, tab: 7 };
-    first.saved.modelCatalogTarget = { tab: 7, nonce: change === 'nonce' ? secondId : firstId,
-      url: change === 'url' ? 'https://chatgpt.com/' : url,
-      documentId: change === 'document' ? 'different-document' : sender.documentId, navigationEpoch: change === 'epoch' ? 2 : 1 };
-    const restarted = await worker([], undefined, {}, first.saved);
-    restarted.tabs.push({ id: 7, url });
-    const result = await restarted.catalog({ nonce: firstId, models: null, error: 'picker_unavailable' }, sender, source);
-    expect(result.ok).toBe(change === 'same');
-    expect(restarted.fetch.mock.calls.some(([input]) => new URL(input).pathname === '/models')).toBe(change === 'same');
-    expect(restarted.create).not.toHaveBeenCalled();
-  });
   it('moves a queued checkpoint to its existing compacted successor once, including legacy elections', async () => {
     const input = { id: firstId, conversationId: secondId, supersededConversationId: firstId };
     const h = await worker([input], undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready' } } });
@@ -1037,28 +872,6 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     if (mode === 'left-over') expect(h.remove).toHaveBeenCalledWith(7);
     else expect(h.remove).not.toHaveBeenCalledWith(7);
   });
-  it('never opens a helper for passive model observation, including repeated maintenance', async () => {
-    const h = await worker([]);
-    const request = { nonce: firstId, expiresAt: Date.now() + 60000, allowOpen: false };
-    await h.inspectModels(request, true); await h.inspectModels(request, true);
-    expect(h.create).not.toHaveBeenCalled();
-    h.tabs.push({ id: 8, url: `https://chatgpt.com/c/${secondId}` });
-    await h.inspectModels(request, true);
-    expect(h.sendMessage).toHaveBeenCalledWith(8, expect.objectContaining({ type: 'clf-model-catalog' }));
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('retains model discovery custody when a user closes its elected tab', async () => {
-    const h = await worker([]);
-    const request = { nonce: firstId, expiresAt: Date.now() + 60000 };
-    await h.inspectModels(request, true);
-    expect(h.create).toHaveBeenCalledTimes(1);
-    h.tabs.length = 0;
-    await h.inspectModels(request, true); await h.inspectModels(request, true);
-    expect(h.create).toHaveBeenCalledTimes(1);
-    // Only a new explicit request can authorize another tab.
-    await h.inspectModels({ ...request, nonce: secondId }, true);
-    expect(h.create).toHaveBeenCalledTimes(2);
-  });
   it('immediately closes an exact temporary helper after its answer is accepted', async () => {
     const h = await worker([]);
     const url = `https://chatgpt.com/?temporary-chat=true&cos-input=${firstId}`;
@@ -1142,22 +955,6 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     await h.maintain();
     expect(h.windows.create).toHaveBeenCalledWith(expect.objectContaining({ focused: false, left: -1510, top: 220, width: 800, height: 600 }));
     expect(h.windows.update).toHaveBeenCalledExactlyOnceWith(80, { state: 'minimized', focused: false });
-  });
-  it('reuses an idle conversation without opening or navigating a helper', async () => {
-    const h = await worker([]);
-    h.tabs.push({ id: 8, url: `https://chatgpt.com/c/${secondId}` });
-    await h.inspectModels({ nonce: firstId, expiresAt: Date.now() + 30000 }, true);
-    expect(h.sendMessage).toHaveBeenCalledWith(8, expect.objectContaining({ type: 'clf-model-catalog', nonce: firstId }));
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.update).not.toHaveBeenCalled();
-    expect(h.remove).not.toHaveBeenCalled();
-  });
-  it('keeps catalog discovery minimized and unfocused even when foreground chats are preferred', async () => {
-    const h = await worker([]);
-    await h.inspectModels({ nonce: firstId, expiresAt: Date.now() + 30000 }, false);
-    expect(h.windows.create).toHaveBeenCalledWith(expect.objectContaining({ focused: false, width: 800, height: 600 }));
-    expect(h.windows.update).toHaveBeenCalledWith(80, { state: 'minimized', focused: false });
-    expect(h.windows.update).toHaveBeenCalledTimes(1);
   });
   it('places an offered worker in its unfocused background window with discard protection', async () => {
     const h = await worker([]);
@@ -1248,48 +1045,7 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     liveChat = true; await h.maintain(); expect([...rendered]).toEqual([7]);
     liveChat = false; await h.maintain(); expect([...rendered]).toEqual([]);
   });
-  it('retains the completed exact dedicated catalog for first-message reuse', async () => {
-    const h = await worker([]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?cos-model-catalog=${firstId}` }, { id: 8, url: `https://chatgpt.com/c/${secondId}` });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'catalog', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-tab-close-check'
-      ? { ok: true, safe: true, conversationId: null, navigationEpoch: 1 } as never : { ok: true, ready: true });
-    h.remove.mockImplementation(async id => { h.tabs.splice(h.tabs.findIndex(tab => tab.id === id), 1); });
-    const request = { nonce: secondId, expiresAt: Date.now() + 60000 };
-    await h.inspectModels(request, true);
-    expect(h.remove).not.toHaveBeenCalled();
-    expect(h.saved.modelCatalogOwner).toEqual({ nonce: secondId, tab: 7 });
-    await h.inspectModels(request, true);
-    await h.inspectModels(null, true);
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.update).not.toHaveBeenCalled();
-    expect(h.remove).not.toHaveBeenCalled();
-  });
-  it('retains a sole completed catalog after its draft clears', async () => {
-    const h = await worker([]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?cos-model-catalog=${firstId}` });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'catalog', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    let safe = false;
-    h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-tab-close-check'
-      ? { ok: true, safe, conversationId: null, navigationEpoch: 1 } as never : { ok: true, ready: true });
-    await h.inspectModels({ nonce: firstId, expiresAt: Date.now() + 60000 }, true);
-    expect(h.remove).not.toHaveBeenCalled();
-    safe = true;
-    await h.inspectModels(null, true);
-    expect(h.remove).not.toHaveBeenCalled();
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('preserves a draft on a catalog marker and waits for unreachable old helpers instead of accumulating tabs', async () => {
-    const h = await worker([]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?cos-model-catalog=${firstId}` });
-    h.sendMessage.mockRejectedValueOnce(new Error('document loading'));
-    await h.inspectModels({ nonce: secondId, expiresAt: Date.now() + 60000 }, true);
-    expect(h.create).not.toHaveBeenCalled();
-    h.sendMessage.mockResolvedValue({ ok: true, ready: false });
-    await h.inspectModels(null, true);
-    expect(h.remove).not.toHaveBeenCalled();
-  });
-  it('hands the retained catalog to the first new input and never reopens it after the user closes it', async () => {
+  it('reuses a legacy catalog tab for first input without reopening it after closure', async () => {
     const h = await worker([{ id: firstId, conversationId: null }]);
     h.tabs.push({ id: 7, url: `https://chatgpt.com/?cos-model-catalog=${secondId}` });
     h.saved.modelCatalogOwner = { nonce: secondId, tab: 7 };
@@ -1307,7 +1063,7 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     expect(h.sendMessage).toHaveBeenCalledWith(7, { type: 'clf-desktop-input', id: firstId, conversationId: null });
     h.tabs.splice(0);
     await h.maintain();
-    await h.inspectModels({ nonce: secondId, expiresAt: Date.now() + 60000 }, true);
+    expect(h.saved.modelCatalogOwner).toEqual({ nonce: secondId, tab: 7 });
     expect(h.create).not.toHaveBeenCalled();
   });
   it.each(['https://chatgpt.com/', `https://chatgpt.com/c/${secondId}`])('reuses a safe unmarked idle page %s for a new input', async url => {
@@ -1628,53 +1384,6 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     expect(h.update.mock.calls.some(([id, patch]) => id === 7 && 'url' in patch)).toBe(false);
     expect(h.remove).not.toHaveBeenCalled();
   });
-  it('adopts the oldest ready catalog and retires only its exact empty duplicate after restart', async () => {
-    const h = await worker([]);
-    h.tabs.push({ id: 8, url: `https://chatgpt.com/?cos-model-catalog=${secondId}` }, { id: 7, url: `https://chatgpt.com/?cos-model-catalog=${firstId}` },
-      { id: 9, url: `https://chatgpt.com/c/${firstId}` }, { id: 10, url: 'https://chatgpt.com/?cos-model-catalog=personal' });
-    await h.authorizeDocument({ tab: { id: 8 }, documentId: 'duplicate', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-tab-close-check'
-      ? { ok: true, safe: true, conversationId: null, navigationEpoch: 1 } as never : { ok: true, ready: true });
-    h.remove.mockImplementation(async id => { h.tabs.splice(h.tabs.findIndex(tab => tab.id === id), 1); });
-    await h.inspectModels({ nonce: secondId, expiresAt: Date.now() + 60000 }, true);
-    expect(h.sendMessage).toHaveBeenCalledWith(7, expect.objectContaining({ type: 'clf-model-catalog' }));
-    expect(h.sendMessage).toHaveBeenCalledWith(8, { type: 'clf-tab-close-check', conversationId: null }, { documentId: 'duplicate' });
-    expect(h.remove.mock.calls).toEqual([[8]]);
-    await h.inspectModels(null, true);
-    expect(h.remove).toHaveBeenCalledTimes(1);
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.update).not.toHaveBeenCalled();
-  });
-  it.each(['draft', 'navigation', 'document', 'unregistered', 'pinned', 'pinned-during-proof'])('preserves a catalog duplicate with %s uncertainty', async reason => {
-    const h = await worker([]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?cos-model-catalog=${firstId}` }, { id: 8, url: `https://chatgpt.com/?cos-model-catalog=${secondId}` });
-    h.tabs[1]!.pinned = reason === 'pinned';
-    const sender = { tab: { id: 8 }, documentId: 'duplicate', frameId: 0, url: h.tabs[1]!.url };
-    if (reason !== 'unregistered') await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type !== 'clf-tab-close-check') return { ok: true, ready: true };
-      if (reason === 'navigation') h.tabs[1] = { id: 8, url: `https://chatgpt.com/c/${secondId}` };
-      if (reason === 'pinned-during-proof') h.tabs[1]!.pinned = true;
-      if (reason === 'document') await h.authorizeDocument({ ...sender, documentId: 'replacement' }, { navigationEpoch: 1 });
-      return { ok: true, safe: reason !== 'draft', conversationId: null, navigationEpoch: 1 } as never;
-    });
-    await h.inspectModels(null, true);
-    expect(h.remove).not.toHaveBeenCalled();
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('retires a newly hydrated duplicate on existing maintenance after catalog completion', async () => {
-    const h = await worker([]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?cos-model-catalog=${firstId}` }, { id: 8, url: `https://chatgpt.com/?cos-model-catalog=${secondId}` });
-    await h.inspectModels({ nonce: secondId, expiresAt: Date.now() + 60000 }, true);
-    expect(h.remove).not.toHaveBeenCalled();
-    await h.authorizeDocument({ tab: { id: 8 }, documentId: 'hydrated', frameId: 0, url: h.tabs[1]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockClear();
-    h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-tab-close-check'
-      ? { ok: true, safe: true, conversationId: null, navigationEpoch: 1 } as never : { ok: true, ready: true });
-    await h.inspectModels(null, true);
-    expect(h.remove.mock.calls).toEqual([[8]]);
-    expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-model-catalog')).toBe(false);
-  });
   it('durably replays an exact input ACK after HTTP loss and worker restart without sending text', async () => {
     const h = await worker([]);
     h.fetch.mockImplementation(async () => ({ ok: false, status: 503, json: async () => ({}) } as never));
@@ -1826,57 +1535,6 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     expect(h.local.set).not.toHaveBeenCalled();
     expect(JSON.parse(String(h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/browser/preferences').at(-1)?.[1]?.body))).toMatchObject({ values: null, error: 'Write was interrupted' });
   });
-  it('accepts only a requested document observation and keeps the helper open', async () => {
-    const h = await worker([]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?cos-model-catalog=${firstId}` });
-    const sender = { tab: { id: 7 }, documentId: 'catalog-document', frameId: 0, url: h.tabs[0]!.url };
-    const source = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    expect(source.ok).toBe(true);
-    const message = { nonce: firstId, models: null, close: true };
-    expect((await h.catalog(message, sender, source)).ok).toBe(false);
-    h.sendMessage.mockImplementation(async (_id: number, request: any) => {
-      if (request.type === 'clf-model-catalog-state') return { ok: true, ready: true };
-      expect((await h.catalog(message, sender, source)).ok).toBe(true);
-      return { ok: true };
-    });
-    await h.inspectModels({ nonce: firstId, expiresAt: Date.now() + 60000 }, true);
-    expect(h.remove).not.toHaveBeenCalled();
-    h.remove.mockClear();
-    h.tabs[0]!.url = 'https://chatgpt.com/c/some-user-chat';
-    expect((await h.catalog(message, sender, source)).ok).toBe(false);
-    expect(h.remove).not.toHaveBeenCalled();
-    h.tabs[0]!.url = `https://chatgpt.com/?cos-model-catalog=${firstId}`;
-    await h.authorizeDocument({ ...sender, documentId: 'replacement-document' }, { navigationEpoch: 1 });
-    expect((await h.catalog(message, sender, source)).ok).toBe(false);
-    expect(h.remove).not.toHaveBeenCalled();
-  });
-  it('reserves initial catalog opening before Chrome acts and never retries an ambiguous failure', async () => {
-    const h = await worker([]);
-    const request = { nonce: firstId, expiresAt: Date.now() + 120000, allowOpen: true };
-    h.windows.create.mockImplementation(async () => {
-      expect(h.saved.modelCatalogOwner).toEqual({ nonce: firstId, opening: true });
-      throw new Error('Chrome may already have created the window');
-    });
-    await h.inspectModels(request, true);
-    await h.inspectModels(request, true);
-    expect(h.windows.create).toHaveBeenCalledTimes(1);
-    expect(h.saved.modelCatalogOwner).toEqual({ nonce: firstId, opening: true });
-  });
-  it('opens one owned blank catalog tab without blocking maintenance on DOM inspection', async () => {
-    const request = { nonce: firstId, expiresAt: Date.now() + 120000 };
-    const h = await worker([], request);
-    await h.maintain();
-    await vi.waitFor(() => expect(h.create).toHaveBeenCalledTimes(1));
-    expect(h.tabs[0]!.pendingUrl).toBe(`https://chatgpt.com/?cos-model-catalog=${firstId}`);
-    let finish!: () => void;
-    h.sendMessage.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true, ready: true }); }));
-    await h.maintain();
-    await vi.waitFor(() => expect(h.sendMessage).toHaveBeenCalled());
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-    expect(h.sendMessage).toHaveBeenCalledTimes(1);
-    finish();
-  });
   it('reuses its own minimized window and never minimizes a user window', async () => {
     const h = await worker([]);
     h.tabs.push({ id: 90, windowId: 3, url: 'https://chatgpt.com/c/user-chat' });
@@ -2005,7 +1663,7 @@ describe('Stop owns one exact existing or newly opened browser document', () => 
   });
 });
 
-it('releases departed-chat ownership so input claims and model discovery cannot deadlock each other', async () => {
+it('releases departed-chat ownership so input claims cannot deadlock', async () => {
   const inputs: Array<{ id: string; conversationId: string | null }> = [];
   const h = await worker(inputs, { nonce: firstId, expiresAt: Date.now() + 60000 });
   const tab = { id: 7, url: `https://chatgpt.com/c/${secondId}` }; h.tabs.push(tab);
@@ -2015,16 +1673,8 @@ it('releases departed-chat ownership so input claims and model discovery cannot 
   // Chrome reports A's departure as New Chat prepares B in the elected tab.
   tab.url = `https://chatgpt.com/?cos-input=${firstId}#cos-input=${firstId}`;
   inputs.push({ id: firstId, conversationId: null });
-  let claimed = false, catalogObserved = false;
+  let claimed = false;
   h.sendMessage.mockImplementation(async (id, message) => {
-    if (message.type === 'clf-model-catalog-state') return { ok: true, ready: true };
-    if (message.type === 'clf-model-catalog') {
-      await h.serializeTab(id, async () => {
-        const current = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-        const result = await h.catalog({ nonce: firstId, models: [{ id: 'observed-model', label: 'Observed model', efforts: ['high'] }] }, sender, current);
-        catalogObserved = result.ok;
-      });
-    }
     if (message.type === 'clf-desktop-input') {
       // Real desktop_input IPC uses the same serializeTab queue as releaseTab.
       await h.serializeTab(id, async () => {
@@ -2039,11 +1689,11 @@ it('releases departed-chat ownership so input claims and model discovery cannot 
   const departure = h.serializeTab(7, () => h.releaseTab(7, secondId, sender.documentId, 1))
     .then(() => { released = true; });
   // A bounded observation exposes the circular wait in the old implementation.
-  await vi.waitFor(() => { expect(released).toBe(true); expect(claimed).toBe(true); expect(catalogObserved).toBe(true); });
+  await vi.waitFor(() => { expect(released).toBe(true); expect(claimed).toBe(true); });
   await departure; await h.maintain();
   expect(h.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/closed')).toBe(true);
   expect(h.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/input/claim')).toBe(true);
-  expect(h.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/models')).toBe(true);
+  expect(h.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/models')).toBe(false);
   expect(h.localSaved.inputOpenings).toMatchObject({ [firstId]: { tab: 7, stage: 'ready' } });
   expect(h.create).not.toHaveBeenCalled();
 });
@@ -2453,4 +2103,23 @@ it('bounds fast desktop input offer retries and clears pending retries once reti
     infoSpy.mockRestore();
     vi.useRealTimers();
   }
+});
+
+it('ignores retired catalog and plugin publications without reopening helpers or erasing their saved owners', async () => {
+  const retained = {
+    modelCatalogOwner: {nonce: secondId, tab: 77},
+    modelCatalogTarget: {nonce: secondId, tab: 77, url: 'https://chatgpt.com/'},
+    pluginRefreshOwner: {id: secondId, tab: 78}
+  };
+  const h = await worker([], {nonce: firstId, expiresAt: Date.now() + 60_000, allowOpen: true}, {}, structuredClone(retained));
+  const original = h.fetch.getMockImplementation()!;
+  h.fetch.mockImplementation(async (url, init) => {
+    if (new URL(url).pathname === '/plugin-refresh') return {ok: true, status: 200, json: async () => ({requests: [{id: firstId, appId: 'asdk_app_synthetic'}]})};
+    const reply = await original(url, init);
+    return new URL(url).pathname === '/status' ? {...reply, json: async () => ({...await reply.json() as object, pluginRefreshRequests: [{}]})} : reply;
+  });
+  await h.maintain();
+  expect(h.create).not.toHaveBeenCalled();
+  expect(h.fetch.mock.calls.some(([url]) => ['/models', '/plugin-refresh'].includes(new URL(url).pathname))).toBe(false);
+  for (const [key, value] of Object.entries(retained)) expect(h.saved[key], key).toEqual(value);
 });

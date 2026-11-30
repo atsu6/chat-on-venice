@@ -898,6 +898,11 @@ Goal専用journal優先待機だけを外し、通常の2枠・fairness・ACK ba
 共通i18nのgrammar検査は小さなテスト専用サンプルへ分離する。製品のcatalog登録とは別に検査し、配布しない。
 範囲・混在検査の継続先は`venice-goal-catalog-retirement.md`。
 
+旧model_catalog / project_catalog / plugin_refresh / core_pluginと、それを完結させるモデル・設定観測用の補助タブ所有者も削除した。
+mainのmodel / Project API・plugin claim / complete台帳、外部MCP manager、汎用browser-controlは維持する。
+inputのdocument / epoch / idle proofを残し、モデル観測専用guard / handoff / load wakeだけを外す。
+保存済みmodel / plugin owner・Core identityは消去しない。範囲は`venice-catalog-plugin-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。

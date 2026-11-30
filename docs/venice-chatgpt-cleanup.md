@@ -243,8 +243,16 @@ mainの/settings・保存値、通常journalの2枠配信・fairness・ACK custo
 混在5ケースは通常配信・status retry・activityで共通条件を検査し続ける。
 所有者・専用2ケースの廃止と新規3ケース、再実行コマンドは`venice-composer-rpc-retirement.md`。
 
+## 第七段階: カタログ・コネクター設定観測を所有者ごと削除する
+
+旧4 RPCだけでなく、ChatGPTのmodel picker / plugin settingsを開く補助タブと観測・再開処理も削除する。
+mainのmodel / Project API・plugin台帳・外部MCP managerはそのまま。保存済みownerとCore identityも消さない。
+汎用browser-control、通常inputのdocument / epoch / idle proof・描画leaseを維持する。
+混在テストの共通入力・draft保護は残し、旧カタログ観測だけを分離する。
+専用60ケースの廃止・新規5ケース・継続先と再実行は`venice-catalog-plugin-retirement.md`。
+
 ## 次のまとまり
 
-旧ページ由来のcatalog / plugin同期と、共通plugin台帳・汎用browser-controlの境界を確認する。
+旧NativeProject作成と残るChatGPT専用入力配送の所有者を、ローカルProject・共通ツールから分離する。
 保存済み設定と履歴、承認・ツール・通知は維持する。rendererの旧専用翻訳はまだ整理していない。
 Desktop AX / visionへの拡張より先に行う。追加の実Venice送信、push・PRはこの作業に含めない。
