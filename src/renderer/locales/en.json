@@ -2742,7 +2742,6 @@
   "A sub-agent chat follows its main chat": "A sub-agent chat follows its main chat",
   "This chat is not in that group's project": "This chat is not in that group's project",
   "Too many grouped chats": "Too many grouped chats",
-  "Ask ChatGPT for a picture: this message goes without the app, so ChatGPT can draw.": "Ask ChatGPT for a picture: this message goes without the app, so ChatGPT can draw.",
   "Port {0} was in use when the app started, so it now listens on port {1}. Point your tunnel at port {1}.": "Port {0} was in use when the app started, so it now listens on port {1}. Point your tunnel at port {1}.",
   "Pictures with /image, keyboard shortcuts, and a quicker message after Stop.": "Pictures with /image, keyboard shortcuts, and a quicker message after Stop.",
   "Ask for a picture": "Ask for a picture",

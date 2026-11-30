@@ -2742,7 +2742,6 @@
   "A sub-agent chat follows its main chat": "子代理的聊天跟隨其主聊天",
   "This chat is not in that group's project": "此聊天不在該群組所屬的專案中",
   "Too many grouped chats": "群組中的聊天過多",
-  "Ask ChatGPT for a picture: this message goes without the app, so ChatGPT can draw.": "請 ChatGPT 產生圖片：這則訊息不帶應用程式送出，ChatGPT 就能繪圖。",
   "Port {0} was in use when the app started, so it now listens on port {1}. Point your tunnel at port {1}.": "應用程式啟動時連接埠 {0} 已被占用，因此現在監聽連接埠 {1}。請將你的通道指向連接埠 {1}。",
   "Pictures with /image, keyboard shortcuts, and a quicker message after Stop.": "用 /image 產生圖片、鍵盤快速鍵，以及停止後更快送出的訊息。",
   "Ask for a picture": "請求一張圖片",

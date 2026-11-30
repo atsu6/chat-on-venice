@@ -56,6 +56,10 @@ app.whenReady().then(async () => {
   await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   // 152K of the fixture's 300K compaction point (#1806: the meter no longer fills toward the derived 400K).
   await check('Renderer selected the fixture session', `document.getElementById('contextMeterCompact').textContent==='51%'`);
+  await js(`{const input=document.getElementById('chatInput');input.value='/';input.dispatchEvent(new Event('input',{bubbles:true}));}`);
+  await until(`!!document.querySelector('#skillPicker .slash-menu-option[title="/review"]')`);
+  await check('App commands retain Review without retired Plan or provider image generation', `!!document.querySelector('#skillPicker .slash-menu-option[title="/review"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/plan"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/image"]')`);
+  await js(`{const input=document.getElementById('chatInput');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));}`);
   await capture('composer');
   await click('#modelMenu > summary');
   await check('Effort popover initially hides the model list', `document.getElementById('composerModelChoices').hidden&&document.getElementById('composerModelToggle').getAttribute('aria-expanded')==='false'`);

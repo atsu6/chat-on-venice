@@ -2826,7 +2826,6 @@
   "A sub-agent chat follows its main chat": "El chat de un subagente sigue a su chat principal",
   "This chat is not in that group's project": "Este chat no está en el proyecto de ese grupo",
   "Too many grouped chats": "Demasiados chats agrupados",
-  "Ask ChatGPT for a picture: this message goes without the app, so ChatGPT can draw.": "Pide una imagen a ChatGPT: este mensaje se envía sin la app para que ChatGPT pueda dibujar.",
   "Port {0} was in use when the app started, so it now listens on port {1}. Point your tunnel at port {1}.": "El puerto {0} estaba en uso cuando se inició la app, así que ahora escucha en el puerto {1}. Haz que tu túnel apunte al puerto {1}.",
   "Pictures with /image, keyboard shortcuts, and a quicker message after Stop.": "Imágenes con /image, atajos de teclado y un mensaje más rápido después de Detener.",
   "Ask for a picture": "Pide una imagen",

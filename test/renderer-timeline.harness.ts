@@ -481,7 +481,7 @@ export async function slash(command: string, selectExisting = true) {
 
 // 2.1.41 release round: "/goal …" typed or pasted and sent without picking it from the menu went out as
 // a Skill named "goal" and failed ("Skill "goal" is unavailable in this project"). A leading app command
-// is that command unless a Skill has the name; Goal, Loop and Plan then send the rest as the mode would.
+// is that command unless a Skill has the name; Goal and Loop then send the rest as the mode would.
 export async function typed(text: string, skills: Array<{ id: string; name: string }> = [], selectExisting = false) {
   const app = await boot([], selectExisting);
   (app.w as any).api.skillLibrary = async () => ({ ok: true, data: { skills: skills.map(skill => ({ ...skill, description: '', path: `/skills/${skill.id}/SKILL.md`, scope: 'user', source: 'user', managed: true })), roots: [], errors: [], includeInstructions: true } });

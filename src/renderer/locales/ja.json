@@ -2747,7 +2747,6 @@
   "A sub-agent chat follows its main chat": "サブエージェントのチャットはメインのチャットに従います",
   "This chat is not in that group's project": "このチャットはそのグループのプロジェクトにありません",
   "Too many grouped chats": "グループ化されたチャットが多すぎます",
-  "Ask ChatGPT for a picture: this message goes without the app, so ChatGPT can draw.": "ChatGPT に画像を頼みます。このメッセージはアプリなしで送られるので、ChatGPT が描けます。",
   "Port {0} was in use when the app started, so it now listens on port {1}. Point your tunnel at port {1}.": "アプリの起動時にポート {0} が使用中だったため、現在はポート {1} で待ち受けています。トンネルの接続先をポート {1} に変更してください。",
   "Pictures with /image, keyboard shortcuts, and a quicker message after Stop.": "/image で画像、キーボードショートカット、停止後すぐに届くメッセージ。",
   "Ask for a picture": "画像を頼む",

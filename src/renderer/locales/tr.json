@@ -2784,7 +2784,6 @@
   "A sub-agent chat follows its main chat": "Yardımcı ajan sohbeti ana sohbetini izler",
   "This chat is not in that group's project": "Bu sohbet o grubun projesinde değil",
   "Too many grouped chats": "Çok fazla gruplanmış sohbet",
-  "Ask ChatGPT for a picture: this message goes without the app, so ChatGPT can draw.": "ChatGPT'den görsel isteyin: bu mesaj uygulama olmadan gider, böylece ChatGPT çizebilir.",
   "Port {0} was in use when the app started, so it now listens on port {1}. Point your tunnel at port {1}.": "Uygulama başlarken {0} numaralı bağlantı noktası kullanımdaydı, bu yüzden artık {1} numaralı bağlantı noktasını dinliyor. Tünelini {1} numaralı bağlantı noktasına yönlendir.",
   "Pictures with /image, keyboard shortcuts, and a quicker message after Stop.": "/image ile resimler, klavye kısayolları ve Durdur'dan sonra daha hızlı giden mesaj.",
   "Ask for a picture": "Resim iste",

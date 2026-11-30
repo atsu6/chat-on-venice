@@ -2742,7 +2742,6 @@
   "A sub-agent chat follows its main chat": "서브에이전트 채팅은 메인 채팅을 따릅니다",
   "This chat is not in that group's project": "이 채팅은 그 그룹의 프로젝트에 속하지 않습니다",
   "Too many grouped chats": "그룹에 넣은 채팅이 너무 많습니다",
-  "Ask ChatGPT for a picture: this message goes without the app, so ChatGPT can draw.": "ChatGPT에 그림을 요청합니다. 이 메시지는 앱 없이 보내져서 ChatGPT가 그릴 수 있습니다.",
   "Port {0} was in use when the app started, so it now listens on port {1}. Point your tunnel at port {1}.": "앱을 시작할 때 포트 {0}이(가) 사용 중이어서 지금은 포트 {1}에서 수신합니다. 터널이 포트 {1}을(를) 가리키게 하세요.",
   "Pictures with /image, keyboard shortcuts, and a quicker message after Stop.": "/image로 그림 요청, 키보드 단축키, 중지 후 더 빨리 보내지는 메시지.",
   "Ask for a picture": "그림 요청하기",

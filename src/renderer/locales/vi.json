@@ -2742,7 +2742,6 @@
   "A sub-agent chat follows its main chat": "Cuộc trò chuyện của tác nhân phụ đi theo cuộc trò chuyện chính",
   "This chat is not in that group's project": "Cuộc trò chuyện này không thuộc dự án của nhóm đó",
   "Too many grouped chats": "Quá nhiều cuộc trò chuyện đã nhóm",
-  "Ask ChatGPT for a picture: this message goes without the app, so ChatGPT can draw.": "Nhờ ChatGPT tạo hình: tin nhắn này gửi đi không kèm ứng dụng để ChatGPT có thể vẽ.",
   "Port {0} was in use when the app started, so it now listens on port {1}. Point your tunnel at port {1}.": "Cổng {0} đang được dùng khi ứng dụng khởi động, nên giờ ứng dụng lắng nghe trên cổng {1}. Hãy trỏ đường hầm của bạn tới cổng {1}.",
   "Pictures with /image, keyboard shortcuts, and a quicker message after Stop.": "Ảnh với /image, phím tắt và tin nhắn gửi nhanh hơn sau khi Dừng.",
   "Ask for a picture": "Yêu cầu một bức ảnh",
