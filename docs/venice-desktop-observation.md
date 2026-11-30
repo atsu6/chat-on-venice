@@ -1,0 +1,26 @@
+# Read-only Desktop observation — 2026-12-01
+
+`desktop/observe` now uses `/venice/tools` and the existing native registrar / kernel. It does not expose `computer`, browser control, clipboard or native input. Existing read/write/shell grants stay unchanged. The additional screen checkbox is OFF by default and resets per run. Its warning explicitly says that UI text/screenshots outside the selected folders may be sent to Venice; file roots do not limit desktop observation.
+
+Both the app's live **See the screen** capability and the run's independent `screen` consent are required. An app-owned local session, authenticated tab/document and current run are rechecked before/after the awaited native call and output shielding. `desktopUnattributed` is never enabled. Calls use the original durable at-most-once ledger; original-owner replay after revocation returns the recorded result without recapture, while new calls are refused.
+
+Native schemas, AX refs/frame IDs and OS permissions retain their existing owner. The complete result is limited to 1,000,000 serialized bytes by the Venice ledger; an oversized screenshot is refused, not cut into an invalid image. Reduce `max_width` / `max_elements` and make a new intentional call. Old main/preload callers retain their original default arguments.
+
+## Actual macOS check
+
+From the worktree root with independent `npm ci` (Node 22.23.5, Electron 44.3.0):
+
+```sh
+npm run desktop:mac
+node scripts/verify-venice-desktop-native.mjs
+```
+
+The second command bundles the real gateway/kernel/native owner and launches only the existing inert child fixture from `test/fixtures/desktop-capture-window.cjs`. Native Desktop intentionally excludes its own process, so a parent-owned BrowserWindow is not a valid fixture. No normal app, browser profile or Venice account is used. The child is closed through its private sentinel after the check. OS screen/accessibility consent must already be granted; refusal is not bypassed.
+
+Observed on this Mac: accessibility=true, screen=granted. Exact child window 3965 exposed 17 AX entries, including `Fixture action` and `Fixture text`. The real native PNG was 640×416, 46,044 bytes, visually inspected with only synthetic content. Same call replay and new-call refusal after revoke passed. Evidence in the worktree `.tmp/venice-desktop-native/{result.json,observation.png}` and `outputs/venice-overnight-checks/desktop-native.log`. The window ID is one observation, not a reusable identifier.
+
+Initial failures were a missing per-worktree native backend (built with the existing script), then the native owner's intentional own-process exclusion (fixed by the existing separate child fixture). Neither required relaxing product safeguards. macOS was exercised; Windows/Linux native behavior has not been measured in this task.
+
+## Tests
+
+`test/venice-desktop.test.ts`: nine cases covering old grants, native admission/record/replay, sender and surface ownership, control refusal at both gateway and kernel, schema/global permission checks, mid-call revocation/live permission loss, image content, output budget and explicit app consent. The shared grant/i18n UI tests are retained. The whole-suite result is recorded in `venice-overnight-20261201.md` after the combined candidate.

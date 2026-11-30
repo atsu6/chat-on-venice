@@ -3778,5 +3778,9 @@
   "Connection & history": "接続と履歴",
   "Manage the browser connection and local recording storage.": "ブラウザーとの接続と、ローカルの記録保存容量を管理します。",
   "Stored API keys": "保存済みAPIキー",
-  "Manage saved API keys. These keys do not change Venice's browser connection.": "保存済みAPIキーを管理します。Veniceのブラウザー接続には影響しません。"
+  "Manage saved API keys. These keys do not change Venice's browser connection.": "保存済みAPIキーを管理します。Veniceのブラウザー接続には影響しません。",
+  "Also allow reading the desktop": "デスクトップの読み取りも許可する",
+  "デスクトップの読み取りも許可する": "デスクトップの読み取りも許可する",
+  "Venice can receive screenshots and UI text from other apps, outside the selected folders. This does not allow clicks or typing.": "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。",
+  "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。": "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。"
 }

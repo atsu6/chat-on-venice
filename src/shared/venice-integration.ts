@@ -61,6 +61,8 @@ export interface VeniceRunGrant {
   write?: boolean;
   /** Independent explicit shell consent; never implied by read or write. */
   shell?: boolean;
+  /** Independent consent to read screen/UI across apps; never permits desktop control. */
+  screen?: boolean;
   /** Approved filesystem roots; this list does not sandbox a shell process. */
   roots: string[];
 }

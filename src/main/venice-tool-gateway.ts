@@ -10,6 +10,7 @@ import { resolvePath, validateNewRoot, uniqueRootName } from './sandbox.js';
 import { getSession } from './session/store.js';
 import { createRegistrar, shieldSessionToolOutput } from './mcp/kernel.js';
 import { registerCoreTools } from './mcp/tools-core.js';
+import { registerDesktopTools } from './mcp/tools-desktop.js';
 import { VeniceExecRuns, boundVeniceExecOutput, type VeniceExecLease } from './venice-exec.js';
 import { logWarn } from './logger.js';
 
@@ -156,7 +157,7 @@ export class VeniceToolGateway {
     row.roots = roots; row.view.roots = roots.map(root => root.path);
     this.publishApprovals(); return this.pendingApprovals();
   }
-  async answerApproval(id: string, allow: boolean, write = false, shell = false): Promise<void> {
+  async answerApproval(id: string, allow: boolean, write = false, shell = false, screen = false): Promise<void> {
     const row = this.approvals.get(id);
     if (!row?.view || row.answering) throw new Error('venice_approval_unavailable');
     if (!allow) { this.finishApproval(row, { error: 'ファイルの読み取りを許可しませんでした。' }); return; }
@@ -167,7 +168,7 @@ export class VeniceToolGateway {
         if (await validateNewRoot(root.path, []) !== root.path) throw new Error('venice_folder_changed');
       }
       if (!this.approvals.has(id)) throw new Error('venice_approval_unavailable');
-      const grant = await this.grantWithRoots(row.view.sessionId, row.roots, row.sender, false, write, shell, row.view.tools.length === 2, row.instruction);
+      const grant = await this.grantWithRoots(row.view.sessionId, row.roots, row.sender, false, write, shell, row.view.tools.length === 2, row.instruction, screen);
       if (!this.approvals.has(id)) { this.revoke(grant.runId); return; }
       this.finishApproval(row, { runId: grant.runId });
     } finally { row.answering = false; }
@@ -203,7 +204,7 @@ export class VeniceToolGateway {
   }
 
   /** Only the trusted app debug IPC calls this; never exposed over HTTP. */
-  async grant(sessionId: string, roots: string[], sender: VeniceSender, write = false, shell = false, find = false): Promise<VeniceRunGrant> {
+  async grant(sessionId: string, roots: string[], sender: VeniceSender, write = false, shell = false, find = false, screen = false): Promise<VeniceRunGrant> {
     await this.initialize();
     const session = await getSession(sessionId);
     if (!session || session.conversationId || session.endedAt) throw new Error('VENICE_SESSION_UNAVAILABLE');
@@ -216,16 +217,16 @@ export class VeniceToolGateway {
       approved.push(resolved.root.path);
     }
     if (!approved.length || this.stopped || this.grants.size >= 32) throw new Error('VENICE_GRANT_UNAVAILABLE');
-    return this.grantWithRoots(sessionId, config.roots.filter(root => approved.includes(root.path)), sender, true, write, shell, find);
+    return this.grantWithRoots(sessionId, config.roots.filter(root => approved.includes(root.path)), sender, true, write, shell, find, '', screen);
   }
 
-  private async grantWithRoots(sessionId: string, roots: Root[], sender: VeniceSender, configured: boolean, write = false, shell = false, find = false, instruction = ''): Promise<VeniceRunGrant> {
+  private async grantWithRoots(sessionId: string, roots: Root[], sender: VeniceSender, configured: boolean, write = false, shell = false, find = false, instruction = '', screen = false): Promise<VeniceRunGrant> {
     await this.initialize();
     const session = await getSession(sessionId);
     if (!session || session.conversationId || session.endedAt || this.stopped || this.grants.size >= 32) throw new Error('venice_grant_unavailable');
     const value: VeniceRunGrant = { runId: randomUUID(), sessionId, roots: roots.map(root => root.path),
-      tabId: sender.tabId, documentId: sender.documentId, tools: ['core/read', ...(find ? ['core/find'] : []), ...(write ? ['core/apply_patch'] : []), ...(shell ? ['core/exec_command', 'core/write_stdin'] : [])],
-      ...(write ? { write: true } : {}), ...(shell ? { shell: true } : {}) };
+      tabId: sender.tabId, documentId: sender.documentId, tools: ['core/read', ...(find ? ['core/find'] : []), ...(write ? ['core/apply_patch'] : []), ...(shell ? ['core/exec_command', 'core/write_stdin'] : []), ...(screen ? ['desktop/observe'] : [])],
+      ...(write ? { write: true } : {}), ...(shell ? { shell: true } : {}), ...(screen ? { screen: true } : {}) };
     const grant: Grant = { value, sender: veniceSenderSchema.parse(sender), active: true, roots: structuredClone(roots), configured };
     this.grants.set(value.runId, grant);
     try { await this.saveGrants(); await this.recordRun(value, { type: 'started', message: instruction }); }
@@ -279,8 +280,9 @@ export class VeniceToolGateway {
     const current = () => !this.stopped && grant.active && (!grant.configured ||
       grant.roots.every(root => getConfig().roots.some(live => !live.remote && live.path === root.path && live.name === root.name)));
     if (!current()) return refusal(request.callId, 'RUN_REVOKED');
-    if (request.surface !== 'core' || !['read', 'find', 'apply_patch', 'exec_command', 'write_stdin'].includes(request.tool) ||
-        !grant.value.tools.includes(`core/${request.tool}`) || (request.tool === 'find' && !grant.value.tools.includes('core/read')) || (request.tool === 'apply_patch' && grant.value.write !== true) ||
+    const admitted = request.surface === 'desktop' ? request.tool === 'observe' && grant.value.screen === true
+      : ['read', 'find', 'apply_patch', 'exec_command', 'write_stdin'].includes(request.tool);
+    if (!admitted || !grant.value.tools.includes(`${request.surface}/${request.tool}`) || (request.tool === 'find' && !grant.value.tools.includes('core/read')) || (request.tool === 'apply_patch' && grant.value.write !== true) ||
         (['exec_command', 'write_stdin'].includes(request.tool) && grant.value.shell !== true)) return refusal(request.callId, 'TOOL_NOT_GRANTED');
     return { grant, current };
   }
@@ -353,7 +355,7 @@ export class VeniceToolGateway {
           }
           if (!['exec_command', 'write_stdin'].includes(request.tool) || exec) result = await this.deps.execute(request, grant.value, current, grant.roots, false, exec);
         } finally { if (request.tool === 'exec_command') exec?.finishInvocation(); }
-        // Keep bounded JSON, not an unbounded image batch, in the first text-only ledger.
+        // Bound the complete result, including image bytes, before durable publication.
         row.response = Buffer.byteLength(JSON.stringify(result) ?? '') > 1_000_000
           ? { callId: request.callId, state: 'completed', error: 'RESULT_TOO_LARGE' }
           : { callId: request.callId, state: 'completed', result };
@@ -377,10 +379,11 @@ async function executeLocalTool(request: VeniceToolCallRequest, grant: VeniceRun
     delete args.stdin_open;
   }
   // Expose the existing handlers; the independent live host grant still admits each tool.
-  const reg = createRegistrar(null, { roots, caps, exposedCaps: { ...caps, read: true, create: true, edit: true, move: true, deleteFile: true, command: true, search: true }, readOnly: config.readOnly,
-    exposedFind: true, sessionTools: false, agentTools: false }, 'core');
-  registerCoreTools(reg);
-  return reg.invokeHostAdmitted(request.tool, args, { type: 'venice', read: grant.tools.includes('core/read'), write: grant.write === true, shell: grant.shell === true, stdinOpen, exec, preview, runId: grant.runId,
+  const reg = createRegistrar(null, { roots, caps, exposedCaps: { ...caps, read: true, create: true, edit: true, move: true, deleteFile: true, command: true, search: true, screen: true, control: false }, readOnly: config.readOnly,
+    exposedFind: true, sessionTools: false, agentTools: false }, request.surface);
+  if (request.surface === 'desktop') registerDesktopTools(reg);
+  else registerCoreTools(reg);
+  return reg.invokeHostAdmitted(request.tool, args, { type: 'venice', read: grant.tools.includes('core/read'), write: grant.write === true, shell: grant.shell === true, screen: grant.screen === true, stdinOpen, exec, preview, runId: grant.runId,
     sessionId: grant.sessionId, callId: request.callId, roots, current });
 }
 

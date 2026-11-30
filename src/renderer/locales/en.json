@@ -3859,5 +3859,9 @@
   "Connection & history": "Connection & history",
   "Manage the browser connection and local recording storage.": "Manage the browser connection and local recording storage.",
   "Stored API keys": "Stored API keys",
-  "Manage saved API keys. These keys do not change Venice's browser connection.": "Manage saved API keys. These keys do not change Venice's browser connection."
+  "Manage saved API keys. These keys do not change Venice's browser connection.": "Manage saved API keys. These keys do not change Venice's browser connection.",
+  "Also allow reading the desktop": "Also allow reading the desktop",
+  "デスクトップの読み取りも許可する": "Also allow reading the desktop",
+  "Venice can receive screenshots and UI text from other apps, outside the selected folders. This does not allow clicks or typing.": "Venice can receive screenshots and UI text from other apps, outside the selected folders. This does not allow clicks or typing.",
+  "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。": "Venice can receive screenshots and UI text from other apps, outside the selected folders. This does not allow clicks or typing."
 }

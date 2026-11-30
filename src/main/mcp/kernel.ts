@@ -1618,7 +1618,9 @@ export function createRegistrar(server: McpServer | null, ctx: ToolContext, surf
     descriptions: () => [...handlers].map(([name, entry]) => ({ name, description: entry.description })),
     async invokeHostAdmitted(name, args, origin) {
       // Host admission has an explicit tool allowlist; shell never follows from file permission.
-      if (surface !== 'core' || !['read', 'find', 'apply_patch', 'exec_command', 'write_stdin'].includes(name)) return fail('UNKNOWN_TOOL: this tool is not host admitted.');
+      const observing = surface === 'desktop' && name === 'observe';
+      if (!observing && (surface !== 'core' || !['read', 'find', 'apply_patch', 'exec_command', 'write_stdin'].includes(name))) return fail('UNKNOWN_TOOL: this tool is not host admitted.');
+      if (observing && origin.screen !== true) return fail('TOOL_NOT_GRANTED');
       if (name === 'apply_patch' && origin.write !== true) return fail('TOOL_NOT_GRANTED');
       if (['exec_command', 'write_stdin'].includes(name) && (origin.shell !== true || !origin.exec || origin.exec.runId !== origin.runId)) return fail('TOOL_NOT_GRANTED');
       if (name === 'find' && origin.read !== true) return fail('TOOL_NOT_GRANTED');
@@ -1635,6 +1637,7 @@ export function createRegistrar(server: McpServer | null, ctx: ToolContext, surf
         if (!session || session.conversationId || session.endedAt) return fail('VENICE_SESSION_UNAVAILABLE');
         if (!origin.current()) return fail('RUN_REVOKED');
         if (['exec_command', 'write_stdin'].includes(name) && (!caps.command || !effectiveCapabilities(getConfig()).command)) return fail('TOOL_DISABLED: command execution is not permitted.');
+        if (observing && (!caps.screen || !effectiveCapabilities(getConfig()).screen)) return fail('TOOL_DISABLED: screen observation is not permitted.');
         if (reading && (!caps.read || !effectiveCapabilities(getConfig()).read)) return fail('TOOL_DISABLED: read requires reading permission.');
         const entry = handlers.get(name);
         const result = await guard(name, async () => {
@@ -1643,9 +1646,11 @@ export function createRegistrar(server: McpServer | null, ctx: ToolContext, surf
         });
         // Revocation during a read withholds its content, without executing it twice.
         let delivered = !origin.current() ? fail('RUN_REVOKED')
+          : observing && !effectiveCapabilities(getConfig()).screen ? fail('TOOL_DISABLED: screen observation is not permitted.')
           : reading && !effectiveCapabilities(getConfig()).read ? fail('TOOL_DISABLED: read requires reading permission.')
           : await shieldOutput(context, name, result);
         if (!origin.current()) delivered = fail('RUN_REVOKED');
+        else if (observing && !effectiveCapabilities(getConfig()).screen) delivered = fail('TOOL_DISABLED: screen observation is not permitted.');
         else if (reading && !effectiveCapabilities(getConfig()).read) delivered = fail('TOOL_DISABLED: read requires reading permission.');
         if (['exec_command', 'write_stdin'].includes(name) && delivered.structuredContent && !delivered.isError) {
           delivered = veniceExecResult(delivered.structuredContent as unknown as import('../../shared/venice-integration.js').VeniceExecOutput);

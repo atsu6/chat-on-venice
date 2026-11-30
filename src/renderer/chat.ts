@@ -9173,9 +9173,10 @@ export function initVeniceGrantDialog(): void {
   const error = document.getElementById('veniceGrantError')!;
   const write = document.getElementById('veniceGrantWrite') as HTMLInputElement;
   const shell = document.getElementById('veniceGrantShell') as HTMLInputElement;
+  const screen = document.getElementById('veniceGrantScreen') as HTMLInputElement;
   let current: VeniceGrantPending | null = null, busy = false;
   let preferredId: string | null = null, pendingRows: VeniceGrantPending[] = [];
-  const sync = (): void => { pick.disabled = busy; write.disabled = busy; shell.disabled = busy; deny.disabled = busy; allow.disabled = busy || !current?.roots.length; };
+  const sync = (): void => { pick.disabled = busy; write.disabled = busy; shell.disabled = busy; screen.disabled = busy; deny.disabled = busy; allow.disabled = busy || !current?.roots.length; };
   const paint = (pending: VeniceGrantPending[]): void => {
     pendingRows = pending;
     if (preferredId && !pending.some(row => row.id === preferredId)) preferredId = null;
@@ -9183,7 +9184,7 @@ export function initVeniceGrantDialog(): void {
     const next = (busy && current ? pending.find(row => row.id === current?.id) : null)
       ?? pending.find(row => row.id === preferredId) ?? pending[0] ?? null;
     const changed = next?.id !== current?.id;
-    if (next?.id !== current?.id) { busy = false; error.hidden = true; write.checked = false; shell.checked = false; }
+    if (next?.id !== current?.id) { busy = false; error.hidden = true; write.checked = false; shell.checked = false; screen.checked = false; }
     current = next;
     if (!next) { if (dialog.open) dialog.close(); return; }
     document.getElementById('veniceGrantSession')!.textContent = `${next.sessionTitle} · ${next.sessionId}`;
@@ -9207,7 +9208,7 @@ export function initVeniceGrantDialog(): void {
     if (!id || busy || (kind === 'allow' && !current?.roots.length)) return;
     busy = true; error.hidden = true; sync();
     try {
-      const reply = kind === 'pick' ? await api.veniceGrantPick(id) : kind === 'allow' && shell.checked ? await api.veniceGrantAnswer(id, true, write.checked, true) : kind === 'allow' && write.checked ? await api.veniceGrantAnswer(id, true, true) : await api.veniceGrantAnswer(id, kind === 'allow');
+      const reply = kind === 'pick' ? await api.veniceGrantPick(id) : kind === 'allow' && screen.checked ? await api.veniceGrantAnswer(id, true, write.checked, shell.checked, true) : kind === 'allow' && shell.checked ? await api.veniceGrantAnswer(id, true, write.checked, true) : kind === 'allow' && write.checked ? await api.veniceGrantAnswer(id, true, true) : await api.veniceGrantAnswer(id, kind === 'allow');
       if (!reply.ok && current?.id === id) { error.textContent = reply.error; error.hidden = false; }
       if (kind === 'pick' && reply.ok) paint(reply.data as VeniceGrantPending[]);
     } catch {
