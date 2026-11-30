@@ -258,8 +258,15 @@ mainのmodel / Project API・plugin台帳・外部MCP managerはそのまま。�
 保存済みinput receiptの再送、Project→会話の紐づけとjournalの順序、共通更新保護も残し、storageを消す移行で代用しない。
 専用132ケースの廃止・新規8ケースと、共通検査の継続先は`venice-project-input-retirement.md`。
 
+## 第九段階: 旧command / resume / native Stop配送を削除する
+
+旧8 RPCと、command取得・successor配置・revival offer・native Stop・専用診断の拡張所有者を削除する。
+保存済みcommand / input receiptの再送、通常journalとProject provenanceを残す。Core exec / stdin / poll / Stopは変更しない。
+旧revival markerによる専用wakeだけを外し、保存値の削除で代用しない。
+専用52ケースの廃止・新規11ケース、混在検査の継続先は`venice-command-retirement.md`。
+
 ## 次のまとまり
 
-残るChatGPT command / resume / Stop専用配送とrendererの旧専用翻訳を、共通ブラウザー操作・CoreプロセスStopから分離する。
-保存済み設定・互換receiptと履歴、承認・ツール・通知を維持し、未使用の所有者を確認したまとまりごとに整理する。
+rendererの旧ChatGPT専用翻訳と残るページ観測・表示補助を、現在のVenice UI・共通記録から分離する。
+保存済み設定・互換receiptと履歴、承認・ツール・通知は維持し、未使用の所有者を確認したまとまりごとに整理する。
 Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。

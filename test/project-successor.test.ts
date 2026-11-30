@@ -38,11 +38,6 @@ const vm = await import('node:vm');
 const { readFileSync } = await import('node:fs');
 
 const backgroundSource = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
-// The worker is evaluated as a classic script, where an ES import is a parse error. There is
-// none today; strip any that appears rather than failing on a change unrelated to this file,
-// and supply the binding through the context, as test/extension.test.ts does.
-const workerSource = backgroundSource.replace(/^import .*$/gm, '');
-
 
 /** Synthetic identifiers preserving the observed Project route shape. */
 const PROJECT = 'g-p-11111111222233334444555555555555';
@@ -212,119 +207,13 @@ describe('the Project surviving a restart', () => {
  * real service worker and reading the tab it creates, because the whole failure was that a URL
  * built correctly everywhere else was still built at the root here.
  */
-describe('the chat the extension creates beside its source', () => {
-  type Created = { id: number; url?: string; pendingUrl?: string; windowId?: number; index?: number };
-  interface Probe {
-    placeSuccessorChat(raw: unknown, tabId: number | null): Promise<void>;
-    projectFromUrl(value: unknown): string | null;
-    successorChatBase(offered: unknown, observed: unknown): string;
-  }
-
-  function worker(home: Created | null) {
-    const created: Created[] = [];
-    const tabs: Created[] = home ? [home] : [];
-    const event = { addListener: () => {} };
-    const store = (saved: Record<string, unknown>) => ({
-      get: async () => ({ ...saved }),
-      set: async (value: object) => { Object.assign(saved, value); },
-      remove: async () => {}
-    });
-    const makeTab = async (options: Created) => {
-      const tab = { ...options, id: 100 + created.length };
-      created.push(tab);
-      return tab;
-    };
-    const context = vm.createContext({
-      chrome: {
-        storage: { local: store({ port: 8765, token: 'test-pairing' }), session: store({}) },
-        windows: {
-          get: async (id: number) => ({ id }),
-          // The minimized window a background worker chat is created in, with its first tab.
-          create: async ({ url }: { url: string }) => ({ id: 80, tabs: [await makeTab({ url, windowId: 80 } as Created)] }),
-          update: () => {}
-        },
-        tabs: {
-          query: async () => [...tabs],
-          get: async (id: number) => {
-            const tab = tabs.find(entry => entry.id === id);
-            if (!tab) throw new Error('no such tab');
-            return tab;
-          },
-          create: makeTab,
-          update: async () => undefined,
-          remove: async () => undefined,
-          sendMessage: async () => ({ ok: true }),
-          onCreated: event, onUpdated: event, onRemoved: event
-        },
-        runtime: { getManifest: () => ({ version: '2.0.6' }), onMessage: event, onInstalled: event, onStartup: event },
-        alarms: { onAlarm: event, create: () => {}, clear: async () => true },
-        scripting: { executeScript: async () => [], insertCSS: async () => {} }
-      },
-      fetch: async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) }),
-      URL, URLSearchParams, AbortController, setTimeout, clearTimeout, TextEncoder, console,
-      browserDriverModule: { installBrowserDriverLifecycle() {}, sweepStaleDrivenGroups: async () => {} }
-    });
-    vm.runInContext(`${workerSource}
-globalThis.probe = { placeSuccessorChat, projectFromUrl, successorChatBase };`, context);
-    return { api: (context as unknown as { probe: Probe }).probe, created };
-  }
-
+it('extracts Project scope only from allowed https provider routes', () => {
+  const start = backgroundSource.indexOf('function projectFromUrl(');
+  const end = backgroundSource.indexOf('\nconst CHATGPT_PROJECT_ID', start);
+  const projectFromUrl = vm.runInNewContext(backgroundSource.slice(start, end) + '\nprojectFromUrl', {URL}) as (url: string) => string | null;
   const chatInProject = `https://chatgpt.com/g/${NAMED_SLUG}/c/${CHAT_IN_PROJECT}`;
-  const offer = (extra: Record<string, unknown> = {}) => ({ id: 'cmd-9', model: null, reasoningEffort: null, homeConversationId: CHAT_A, ...extra });
-
-  it('creates one Project successor at the durable source entry beside the source tab', async () => {
-    const h = worker({ id: 7, url: chatInProject, windowId: 3, index: 1 });
-    await h.api.placeSuccessorChat(offer({ project: PROJECT }), 7);
-    expect(h.created).toHaveLength(1);
-    expect(h.created[0]!.url!.startsWith(`https://chatgpt.com/c/${CHAT_A}?`)).toBe(true);
-    expect(h.created[0]!.url).toContain('clf=cmd-9');
-    // Still beside the chat it continues, and still in that chat's own window.
-    expect(h.created[0]!.windowId).toBe(3);
-    expect(h.created[0]!.index).toBe(2);
-  });
-
-  it('does not inherit a Project from the visible tab when the command names none', async () => {
-    // An app that predates the offer field, or a path with no continuation to record it on.
-    const h = worker({ id: 7, url: chatInProject, windowId: 3, index: 0 });
-    await h.api.placeSuccessorChat(offer({ project: null, active: false }), 7);
-    expect(h.created[0]!.url!.startsWith('https://chatgpt.com/?')).toBe(true);
-  });
-
-  it('trusts the app over the tab, because only the app remembers across a restart', async () => {
-    // Chat A has already been navigated away to the root in this tab; the offer is still right.
-    const h = worker({ id: 7, url: 'https://chatgpt.com/', windowId: 3, index: 0 });
-    await h.api.placeSuccessorChat(offer({ project: PROJECT }), 7);
-    expect(h.created[0]!.url!.startsWith(`https://chatgpt.com/c/${CHAT_A}?`)).toBe(true);
-  });
-
-  it('keeps background workers at the root; only resumes have Project entry authority', async () => {
-    const h = worker(null);
-    await h.api.placeSuccessorChat(offer({ project: PROJECT, background: true }), null);
-    expect(h.created[0]!.url!.startsWith('https://chatgpt.com/?')).toBe(true);
-  });
-
-  it('leaves a chat outside any Project exactly where it was created before', async () => {
-    const h = worker({ id: 7, url: `https://chatgpt.com/c/${CHAT_IN_PROJECT}`, windowId: 3, index: 0 });
-    await h.api.placeSuccessorChat(offer(), 7);
-    expect(h.created[0]!.url!.startsWith('https://chatgpt.com/?')).toBe(true);
-  });
-
-  it('refuses a named slug and an unrelated /g/ route from either source', () => {
-    // A custom GPT is served from /g/ too and is not a Project.
-    expect(h1(`https://chatgpt.com/g/g-abc123/c/${CHAT_IN_PROJECT}`)).toBeNull();
-    expect(h1(`http://chatgpt.com/g/${NAMED_SLUG}/c/x`)).toBeNull();
-    expect(h1(`https://evil.example/g/${NAMED_SLUG}/c/x`)).toBeNull();
-    expect(h1(chatInProject)).toBe(PROJECT);
-
-    const { api } = worker(null);
-    // The display-name form is refused as an offered value and falls back to what was observed.
-    expect(api.successorChatBase(NAMED_SLUG, chatInProject)).toBe(
-      'https://chatgpt.com/'
-    );
-    expect(api.successorChatBase(NAMED_SLUG, null)).toBe('https://chatgpt.com/');
-  });
-
-  function h1(url: string): string | null {
-    return worker(null).api.projectFromUrl(url);
-  }
+  expect(projectFromUrl(`https://chatgpt.com/g/g-abc123/c/${CHAT_IN_PROJECT}`)).toBeNull();
+  expect(projectFromUrl(`http://chatgpt.com/g/${NAMED_SLUG}/c/x`)).toBeNull();
+  expect(projectFromUrl(`https://evil.example/g/${NAMED_SLUG}/c/x`)).toBeNull();
+  expect(projectFromUrl(chatInProject)).toBe(PROJECT);
 });

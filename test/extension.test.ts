@@ -241,6 +241,7 @@ interface WorkerHarness {
   registerTab(tabId: number, documentId?: string, senderUrl?: string): Promise<any>;
   /** Fires Chrome's tab-created lifecycle event, the way opening a link in a new tab does. */
   createTab(tab: { id: number; url?: string; pendingUrl?: string; autoDiscardable?: boolean }): Promise<void>;
+  drainCommandAcks(targetId?: string): Promise<any>;
   tabsCreate: ReturnType<typeof vi.fn>;
   tabsQuery: ReturnType<typeof vi.fn>;
   tabsUpdate: ReturnType<typeof vi.fn>;
@@ -419,7 +420,7 @@ function loadWorker(options: {
   // separately loads the unchanged module graph and verifies browser registration.
   if (options.debuggerApi) (chrome as Record<string, unknown>).debugger = options.debuggerApi;
   const activeTabsSource = options.debuggerApi ? readFileSync('extension/active-tabs.js', 'utf8').replace('export function', 'function') : '';
-  vm.runInNewContext(activeTabsSource + backgroundSource.replace(/^import .*$/gm, ''), {
+  const replay = vm.runInNewContext(activeTabsSource + backgroundSource.replace(/^import .*$/gm, '') + '\n({drainCommandAcks})', {
     // The browser-control module is imported in the real worker; with a debugger it is asked for one.
     ...(options.debuggerApi ? { createBrowserControl: () => ({ pump: async () => undefined, event: async () => undefined }) } : {}),
     ...(options.WebSocket ? { WebSocket: options.WebSocket } : {}),
@@ -437,6 +438,7 @@ function loadWorker(options: {
   if (!listener) throw new Error('background.js did not register a message listener');
 
   return {
+    drainCommandAcks: replay.drainCommandAcks,
     updateTab: (tabId, changeInfo, tab) => { for (const fn of tabUpdatedListeners) fn(tabId, changeInfo, tab); },
     sendPopup: message => new Promise(resolve => {
       listener!(message, { id: chrome.runtime.id, url: chrome.runtime.getURL('popup.html') }, resolve);
@@ -940,28 +942,6 @@ describe('a chat deleted in ChatGPT', () => {
     expect((await worker.send({ type: 'conversation_deleted', conversationId: chat, extra: 'dropped' }, 1)).ok).toBe(true);
     expect(posted).toEqual([{ conversationId: chat.toLowerCase() }]);
   });
-});
-
-describe('this install\'s Core app for fresh tabs (#1086)', () => {
-  it('hands a redeeming page this install\'s Core identity with its command', async () => {
-    // A tab the app opened runs its command before its first status reply, so the command
-    // carries what the page needs to mention this install's own Core rather than another's.
-    const names = { core: 'Chat On Steroids Core (Windows)', desktop: 'Chat On Steroids Desktop (Windows)', plugins: 'Chat On Steroids Plugins (Windows)' };
-    const ownCoreApp = { appId: 'asdk_app_win2222', name: 'Chat On Steroids Core (Windows)' };
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token', connectorNames: names, ownCoreApp });
-    const worker = loadWorker({
-      local, session: new FakeStorageArea(),
-      fetch: async input => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/commands/redeem') return response(200, { command: { id: 'cmd-1', kind: 'resume', text: 'brief', agent: null } });
-        return response(404, {});
-      }
-    });
-    expect(await worker.send({ type: 'redeem', id: 'cmd-1', client: 'page-1' })).toMatchObject({
-      ok: true, command: { id: 'cmd-1' }, identity: { connectorNames: names, ownCoreApp } });
-  });
-
 });
 
 /**
@@ -1974,38 +1954,6 @@ describe('active agent tab discard protection', () => {
       expect(worker.tabGroupsUpdate.mock.calls).toEqual([[50, { collapsed: false }]]);
     });
 
-    it.each([
-      ['in the app group', 50, { active: false }, true],
-      ['in the user\'s own window', -1, { active: true }, false]
-    ])('places the successor of a chat %s beside it', async (_name, groupId, expected, grouped) => {
-      let offered = false;
-      const home = { id: 61, windowId: 7, index: 3, groupId, url: `https://chatgpt.com/c/${CHAT}`, status: 'complete', active: false, frozen: false };
-      const worker = loadWorker({
-        local: new FakeStorageArea({ ...paired, backgroundPlacement: 'group' }),
-        session: new FakeStorageArea({ chatBackgroundGroup: 50 }),
-        fetch: vi.fn(async (input: string) => {
-          const url = new URL(input);
-          if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-          if (url.pathname === '/status') {
-            const placement = offered ? {} : { placement: { id: 'cmd-successor', homeConversationId: CHAT } };
-            offered = true;
-            return response(200, { ok: true, repairs: [], backgroundPlacement: 'group', ...placement });
-          }
-          return response(404, {});
-        }),
-        tabsQuery: async () => [{ ...home }],
-        tabsGet: async (id: number) => {
-          if (id !== home.id) throw new Error(`No tab with id: ${id}.`);
-          return { ...home };
-        },
-        tabGroups: [{ ...GROUP }]
-      });
-      await worker.fireAlarm();
-      expect(worker.tabsCreate).toHaveBeenCalledWith(expect.objectContaining({ windowId: 7, index: 4, ...expected }));
-      if (grouped) expect(worker.tabsGroup).toHaveBeenCalledWith({ groupId: 50, tabIds: [99] });
-      else expect(worker.tabsGroup).not.toHaveBeenCalled();
-    });
-
     it.each([[50, false], [-1, true]])('selects a page asking for focus only outside the app group (group %s)', async (groupId, focused) => {
       const worker = groupWorker([tab(61, groupId)]);
       await worker.registerTab(61);
@@ -2208,126 +2156,6 @@ describe('active agent tab discard protection', () => {
       { note: 'input-held', reason: 'recovery-question-changed', inputId, conversationId },
       { note: 'input-held', reason: 'recovery-question-changed', inputId, conversationId }
     ]);
-  });
-
-  it('relays a page bootstrap step to the app by name and id only (#882)', async () => {
-    const steps: unknown[] = [];
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch: vi.fn(async (input: string, init?: Record<string, unknown>) => {
-        const url = new URL(input);
-        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (url.pathname === '/commands/step') { steps.push(JSON.parse(String(init?.body || '{}'))); return response(200, { ok: true }); }
-        return response(200, { ok: true, repairs: [] });
-      })
-    });
-    await worker.createTab({ id: 41, url: 'https://chatgpt.com/?clf=cmd-steps' });
-    await worker.registerTab(41);
-    expect(await worker.send({ type: 'command_step', id: 'cmd-steps', client: 'doc-1', step: 'model', text: 'never forwarded' }, 41))
-      .toEqual({ ok: true });
-    expect(steps).toEqual([{ id: 'cmd-steps', client: 'doc-1', step: 'model' }]);
-    const modelSelection = { phase: 'select-effort', outcome: 'pending' };
-    expect(await worker.send({ type: 'command_step', id: 'cmd-steps', client: 'doc-1', step: 'model-diagnostic', modelSelection, text: 'never forwarded' }, 41))
-      .toEqual({ ok: true });
-    await vi.waitFor(() => expect(steps.at(-1)).toEqual({ id: 'cmd-steps', client: 'doc-1', step: 'model-diagnostic', modelSelection }));
-    await worker.send({ type: 'command_step', id: 'cmd-steps', client: 'doc-1', step: 'model-diagnostic', modelSelection: { pageText: 'x'.repeat(8193) } }, 41);
-    await vi.waitFor(() => expect(steps.at(-1)).toEqual({ id: 'cmd-steps', client: 'doc-1', step: 'model-diagnostic' }));
-  });
-
-  it('coalesces model diagnostics without delaying a resume permit or command ACK', async () => {
-    const reports: any[] = [], critical: string[] = [], work: Promise<unknown>[] = [];
-    let release = () => {};
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(),
-      tabsGet: async () => ({ id: 41, url: 'https://chatgpt.com/' }),
-      fetch: async (input, init = {}) => {
-        const route = new URL(input).pathname, body = JSON.parse(String(init.body || '{}'));
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (route === '/commands/step' && body.step === 'model-diagnostic') {
-          reports.push(body.modelSelection);
-          if (reports.length === 1) return new Promise(resolve => { release = () => resolve(response(200, { ok: true })); });
-        }
-        if (route === '/compact' || route === '/commands/ack') critical.push(route);
-        return response(200, { ok: true, allowed: true });
-      } });
-    await worker.registerTab(41);
-    const report = (attempt: number, outcome: string, phase = 'select-effort') => worker.send({
-      type: 'command_step', id: 'cmd-steps', client: 'doc-1', step: 'model-diagnostic', modelSelection: { attempt, outcome, phase }
-    }, 41);
-    try {
-      work.push(report(1, 'pending'));
-      await vi.waitFor(() => expect(reports).toHaveLength(1));
-      for (let i = 0; i < 30; i++) work.push(report(1, 'pending'));
-      work.push(report(1, 'failed', 'close'), report(1, 'pending'), report(2, 'pending'),
-        report(2, 'confirmed', 'close'), report(2, 'pending'), report(1, 'failed', 'close'));
-      work.push(worker.send({ type: 'compact', token: '0123456789abcdef0123456789abcdef',
-        commandId: 'cmd-steps', client: 'doc-1', destinationAttempt: true }, 41));
-      work.push(worker.send({ type: 'ack', id: 'cmd-steps', client: 'doc-1', status: 'failed' }, 41));
-      await vi.waitFor(() => expect(critical).toEqual(['/compact', '/commands/ack']));
-      expect(reports).toHaveLength(1);
-      release();
-      await Promise.all(work);
-      await vi.waitFor(() => expect(reports).toHaveLength(2));
-      expect(reports[1]).toEqual({ attempt: 2, outcome: 'confirmed', phase: 'close' });
-    } finally { release(); await Promise.allSettled(work); }
-  });
-
-  it.each(['navigation', 'disconnect'])('discards queued model diagnostics after %s', async change => {
-    const reports: unknown[] = [];
-    let release = () => {};
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(),
-      fetch: async (input, init = {}) => {
-        const route = new URL(input).pathname;
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (route === '/commands/step') {
-          reports.push(JSON.parse(String(init.body || '{}')));
-          if (reports.length === 1) return new Promise(resolve => { release = () => resolve(response(200, { ok: true })); });
-        }
-        return response(200, { ok: true });
-      } });
-    await worker.registerTab(41);
-    const message = { type: 'command_step', id: 'cmd-steps', client: 'doc-1', step: 'model-diagnostic',
-      modelSelection: { attempt: 1, outcome: 'pending' } };
-    const first = worker.send(message, 41);
-    let queued: Promise<unknown> | undefined;
-    try {
-      await vi.waitFor(() => expect(reports).toHaveLength(1));
-      queued = worker.send({ ...message, modelSelection: { attempt: 1, outcome: 'failed' } }, 41);
-      expect(await queued).toEqual({ ok: true });
-      if (change === 'navigation') {
-        await worker.registerTab(41, 'replacement-document');
-        expect(await worker.send(message, 41, 'document-41-0')).toMatchObject({ ok: false, error: 'stale_document' });
-      } else await worker.sendPopup({ type: 'unpair' });
-      release();
-      await first;
-      // A following critical request settles after the already-released diagnostic continuation.
-      await worker.send({ type: 'command_step', id: 'cmd-other', client: 'doc-2', step: 'model' }, 42);
-      expect(reports.filter((entry: any) => entry.id === 'cmd-steps')).toHaveLength(1);
-    } finally { release(); await Promise.allSettled([first, ...(queued ? [queued] : [])]); }
-  });
-
-  it('rechecks a model diagnostic document after asynchronous bridge discovery', async () => {
-    const reports: unknown[] = [];
-    let release: (() => void) | undefined;
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(),
-      fetch: async (input, init = {}) => {
-        const route = new URL(input).pathname;
-        if (route === '/hello') return new Promise(resolve => {
-          release = () => resolve(response(200, { app: 'chat-on-steroids', paired: true }));
-        });
-        if (route === '/commands/step') reports.push(JSON.parse(String(init.body || '{}')));
-        return response(200, { ok: true });
-      } });
-    await worker.registerTab(41);
-    try {
-      expect(await worker.send({ type: 'command_step', id: 'cmd-stale', client: 'doc-1', step: 'model-diagnostic',
-        modelSelection: { attempt: 1, outcome: 'pending' } }, 41)).toEqual({ ok: true });
-      await vi.waitFor(() => expect(release).toBeTypeOf('function'));
-      await worker.registerTab(41, 'replacement-document');
-      release!();
-      await worker.send({ type: 'command_step', id: 'cmd-current', client: 'doc-2', step: 'model' }, 42);
-      expect(reports).toEqual([{ id: 'cmd-current', client: 'doc-2', step: 'model' }]);
-    } finally { release?.(); }
   });
 
   it('retains saved input-tab discard protection without creating or delivering new input', async () => {
@@ -2631,525 +2459,6 @@ describe('app-owned retained tab pool', () => {
   });
 });
 
-describe('worker settings authority', () => {
-  const paired = { port: 8765, token: 'paired-token' };
-  const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-
-  it('authorizes Stop through the real runtime dispatcher and rejects a retired document', async () => {
-    const posted: string[] = [];
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(),
-      tabsGet: async () => ({ id: 42, url: `https://chatgpt.com/c/${CHAT}` }),
-      fetch: async input => {
-        const route = new URL(input).pathname;
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        posted.push(route);
-        return response(200, { ok: true, command: { type: 'stop', conversationId: CHAT, turnId: 'live-turn' } });
-      }
-    });
-    await worker.registerTab(42);
-    const command = { id: '1111111111111111', client: 'page-owner', conversationId: CHAT, turnId: 'live-turn' };
-    expect(await worker.send({ type: 'stop_redeem', ...command }, 42)).toMatchObject({ ok: true, command: { type: 'stop' } });
-    expect(await worker.send({ type: 'stop_ack', status: 'sent', ...command }, 42)).toMatchObject({ ok: true });
-    expect(posted).toContain('/commands/redeem');
-    await worker.registerTab(42, 'replacement-document');
-    const before = posted.filter(route => route === '/commands/redeem').length;
-    expect(await worker.send({ type: 'stop_redeem', ...command }, 42, 'document-42-0')).toMatchObject({ ok: false, error: 'stale_document' });
-    expect(posted.filter(route => route === '/commands/redeem')).toHaveLength(before);
-  });
-
-  it('forwards compaction ticket, safe source loss, a deferred automatic attempt, and both irreversible dispatch checkpoints', async () => {
-    const posted: Record<string, unknown>[] = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        posted.push(JSON.parse(String(init.body || '{}')));
-        return response(200, { ok: true });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsGet: async () => ({ id: 44, url: `https://chatgpt.com/c/${CHAT}` }) });
-    await worker.registerTab(44);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 44);
-    const token = '0123456789abcdef0123456789abcdef';
-
-    await worker.send({ type: 'compact', conversationId: CHAT, ticket: true, automatic: true }, 44);
-    const sourceError = 'The browser could not insert the handoff request (native_edit_rejected).';
-    await worker.send({ type: 'compact', conversationId: CHAT, token, sourceLost: true, sourceError }, 44);
-    const deferredError = 'ChatGPT has not confirmed receiving the latest tool results. Nothing was compacted.';
-    await worker.send({ type: 'compact', conversationId: CHAT, token, sourceDeferred: true, sourceError: deferredError, sourceErrorCode: 'results-unconfirmed' }, 44);
-    await worker.send({ type: 'compact', conversationId: CHAT, token, sourceDispatch: true }, 44);
-    await worker.send({ type: 'compact', conversationId: CHAT, token, destinationDispatch: true }, 44);
-
-    expect(posted).toEqual([
-      expect.objectContaining({ conversationId: CHAT, ticket: true, automatic: true }),
-      expect.objectContaining({ conversationId: CHAT, token, sourceLost: true, sourceError }),
-      // Why it stopped, as a code the app counts (2026-11-03), not only the translated sentence.
-      expect.objectContaining({ conversationId: CHAT, token, sourceDeferred: true, sourceError: deferredError, sourceErrorCode: 'results-unconfirmed' }),
-      expect.objectContaining({ conversationId: CHAT, token, sourceDispatch: true }),
-      expect.objectContaining({ conversationId: CHAT, token, destinationDispatch: true })
-    ]);
-  });
-
-  it('carries destinationLost, and still refuses anything not on the checkpoint list', async () => {
-    const posted: Record<string, unknown>[] = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        posted.push(JSON.parse(String(init.body || '{}')));
-        return response(200, { ok: true });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsGet: async () => ({ id: 44, url: `https://chatgpt.com/c/${CHAT}` }) });
-    await worker.registerTab(44);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 44);
-    const token = '0123456789abcdef0123456789abcdef';
-
-    // The page sends this and the app acts on it — it retires the lease and re-offers the brief
-    // to a fresh chat at once instead of waiting the lease out. The relay used to drop it.
-    await worker.send({ type: 'compact', conversationId: CHAT, token, destinationLost: true }, 44);
-    // A field nobody named must not ride along on a valid token.
-    await worker.send({ type: 'compact', conversationId: CHAT, token, sourceLost: true, invented: true }, 44);
-    // And a checkpoint without its token says nothing about any transaction.
-    await worker.send({ type: 'compact', conversationId: CHAT, destinationLost: true }, 44);
-
-    expect(posted).toHaveLength(3);
-    expect(posted[0]).toMatchObject({ conversationId: CHAT, token, destinationLost: true });
-    expect(posted[1]).toMatchObject({ conversationId: CHAT, token, sourceLost: true });
-    expect(posted[1]).not.toHaveProperty('invented');
-    expect(posted[2]).not.toHaveProperty('destinationLost');
-    expect(posted[2]).not.toHaveProperty('token');
-  });
-
-  it('carries the pre-click message with the dispatch and the proof that a click never reached ChatGPT', async () => {
-    const posted: Record<string, unknown>[] = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        posted.push(JSON.parse(String(init.body || '{}')));
-        return response(200, { ok: true });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsGet: async () => ({ id: 44, url: `https://chatgpt.com/c/${CHAT}` }) });
-    await worker.registerTab(44);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 44);
-    const token = '0123456789abcdef0123456789abcdef';
-
-    await worker.send({ type: 'compact', conversationId: CHAT, token, sourceDispatch: true, before: 'm-before' }, 44);
-    await worker.send({ type: 'compact', conversationId: CHAT, token, sourceUndelivered: true, newestUserMessage: 'm-before', documentSince: 1_791_650_000_000 }, 44);
-    // The document time only qualifies the message it reports; alone it carries nothing.
-    await worker.send({ type: 'compact', conversationId: CHAT, token, sourceUndelivered: true, documentSince: 1_791_650_000_000 }, 44);
-
-    expect(posted[0]).toMatchObject({ token, sourceDispatch: true, before: 'm-before' });
-    expect(posted[1]).toMatchObject({ token, sourceUndelivered: true, newestUserMessage: 'm-before', documentSince: 1_791_650_000_000 });
-    expect(posted[2]).toMatchObject({ token, sourceUndelivered: true });
-    expect(posted[2]).not.toHaveProperty('documentSince');
-  });
-
-  it.each(['new-chat', 'other-chat', 'pending-navigation'])('checks the current Chrome route for compaction after %s', async scenario => {
-    const currentUrl = scenario === 'other-chat' ? 'https://chatgpt.com/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
-      : `https://chatgpt.com/g/g-p-abcdef1234567890abcdef1234567890/c/${CHAT}`;
-    const posted: Record<string, unknown>[] = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      if (new URL(input).pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (new URL(input).pathname === '/compact') posted.push(JSON.parse(String(init.body)));
-      return response(200, { ok: true });
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsGet: async () => ({ id: 44, url: currentUrl, ...(scenario === 'pending-navigation' ? { pendingUrl: 'https://chatgpt.com/' } : {}) }) });
-    await worker.registerTab(44);
-    const reply = await worker.send({ type: 'compact', conversationId: CHAT, ticket: true }, 44, undefined, 'https://chatgpt.com/');
-    if (scenario === 'new-chat') {
-      expect(reply).toMatchObject({ ok: true });
-      expect(posted).toHaveLength(1);
-      expect(posted[0]).toMatchObject({ conversationId: CHAT, project: expect.any(String) });
-    } else {
-      expect(reply).toMatchObject({ ok: false, error: 'stale_document' });
-      expect(posted).toEqual([]);
-    }
-  });
-
-  /**
-   * Which Chrome instance the replacement chat is created in.
-   *
-   * The user had two Chrome instances open. A chat finished in the background one, Compact &
-   * Resume captured its summary, and the app asked the operating system to open chat B — which
-   * resolved to the foreground instance, because that is what `chrome.exe <url>` does. The
-   * summary was typed into a chat in a browser this extension was not loaded in, nothing ever
-   * redeemed the command, and the handoff was left connected to nothing.
-   *
-   * No argument names a window and no extension can report which instance it is, so the app
-   * cannot decide this from outside. It answers the capture request with the successor instead,
-   * and the browser that holds chat A creates the tab in chat A's own window.
-   */
-  /**
-   * A successor with nowhere to be placed is still opened.
-   *
-   * The placement below arranges the new tab beside its predecessor, which needs the home
-   * conversation's own tab to decide the window and the index. When that cannot be worked out the
-   * opener used to return without opening anything and without saying so, and the app then waited
-   * out its redeem deadline and reported "the chat this app opened did not report back in time"
-   * about a chat it had never opened.
-   *
-   * Two ordinary situations reach it, both reported from a live machine on 2026-09-25 with
-   * Background chats off: a command from a caller that has no ChatGPT conversation of its own —
-   * an unattributed MCP client spawning a worker, where the run starts "by conversation null" —
-   * and a home conversation whose tab the user has since closed. In both, no tab appeared at all
-   * and the only trace was the timeout twenty seconds later.
-   */
-  it('opens a successor that names no home conversation instead of silently giving up', async () => {
-    let offered = false;
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/status') {
-        if (offered) return response(200, { ok: true, repairs: [] });
-        offered = true;
-        // What a worker spawn from an unattributed caller answers with: a command to redeem and
-        // no conversation to sit beside.
-        return response(200, { ok: true, repairs: [], placement: { id: 'cmd-orphan' } });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch });
-    await worker.registerTab(41);
-    await worker.fireAlarm();
-
-    expect(worker.tabsCreate, 'the command was left to time out with no tab').toHaveBeenCalledTimes(1);
-    const created = worker.tabsCreate.mock.calls[0]![0] as Record<string, unknown>;
-    expect(String(created.url)).toBe('https://chatgpt.com/?clf=cmd-orphan#clf=cmd-orphan');
-    // The ordinary current window: no placement was possible, and none is claimed.
-    expect(created.windowId).toBeUndefined();
-    expect(created.active).toBe(true);
-  });
-
-  it('opens the replacement chat in the window of the chat it continues', async () => {
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        return response(200, { stored: true, commandId: 'cmd-handoff', placement: { id: 'cmd-handoff' } });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch,
-      // Chat A's tab, in the background instance's window, third from the left.
-      tabsGet: async () => ({ id: 45, windowId: 9, index: 2, url: `https://chatgpt.com/c/${CHAT}` }) as never
-    });
-    await worker.registerTab(45);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 45);
-
-    await worker.send(
-      { type: 'compact', conversationId: CHAT, token: '0123456789abcdef0123456789abcdef', summary: 'the brief' },
-      45
-    );
-
-    expect(worker.tabsCreate).toHaveBeenCalledTimes(1);
-    const created = worker.tabsCreate.mock.calls[0]![0] as Record<string, unknown>;
-    // The window is the whole point. The marker is the app's command id and nothing else —
-    // redeeming it still requires the pairing token this worker holds.
-    expect(created.windowId).toBe(9);
-    expect(created.index).toBe(3);
-    expect(String(created.url)).toBe('https://chatgpt.com/?clf=cmd-handoff#clf=cmd-handoff');
-    // Active in its own window, and its own window only: nothing here focuses that window, so
-    // a handoff in the background instance does not yank the user out of the one they are in.
-    expect(created.active).toBe(true);
-    expect(worker.windowsUpdate).not.toHaveBeenCalled();
-  });
-
-  it('reports successor tab creation failure instead of waiting for the command deadline', async () => {
-    const acknowledgements: Array<Record<string, unknown>> = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        return response(200, { stored: true, commandId: 'cmd-create-failed', placement: { id: 'cmd-create-failed' } });
-      }
-      if (url.pathname === '/commands/ack') {
-        acknowledgements.push(JSON.parse(String(init.body)));
-        return response(200, { ok: true, outcome: 'terminal-failure', committed: false });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch,
-      tabsGet: async () => ({ id: 45, windowId: 9, index: 2, url: `https://chatgpt.com/c/${CHAT}` }) as never
-    });
-    worker.tabsCreate.mockRejectedValueOnce(new Error('Chrome refused tab creation'));
-    await worker.registerTab(45);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 45);
-
-    await worker.send(
-      { type: 'compact', conversationId: CHAT, token: '0123456789abcdef0123456789abcdef', summary: 'the brief' },
-      45
-    );
-
-    expect(worker.tabsCreate).toHaveBeenCalledTimes(1);
-    expect(acknowledgements).toEqual([
-      expect.objectContaining({
-        id: 'cmd-create-failed',
-        status: 'failed',
-        error: 'successor_tab_create_failed: Chrome refused tab creation'
-      })
-    ]);
-  });
-
-  it('leaves a successor tab Chrome did create to its page when protecting it fails', async () => {
-    const acknowledgements: Array<Record<string, unknown>> = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        return response(200, { stored: true, commandId: 'cmd-created', placement: { id: 'cmd-created' } });
-      }
-      if (url.pathname === '/commands/ack') {
-        acknowledgements.push(JSON.parse(String(init.body)));
-        return response(200, { ok: true, outcome: 'terminal-failure', committed: false });
-      }
-      return response(404, {});
-    });
-    const session = new FakeStorageArea();
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session,
-      fetch,
-      tabsGet: async () => ({ id: 45, windowId: 9, index: 2, url: `https://chatgpt.com/c/${CHAT}` }) as never
-    });
-    await worker.registerTab(45);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 45);
-    // The tab exists and will load its marker; only recording its protection fails.
-    worker.tabsCreate.mockImplementationOnce(async () => { session.failNextSets = 1; return { id: 99 }; });
-
-    await worker.send(
-      { type: 'compact', conversationId: CHAT, token: '0123456789abcdef0123456789abcdef', summary: 'the brief' },
-      45
-    ).catch(() => undefined);
-
-    expect(worker.tabsCreate).toHaveBeenCalledTimes(1);
-    expect(acknowledgements).not.toContainEqual(expect.objectContaining({ id: 'cmd-created', status: 'failed' }));
-  });
-
-  it('reports a missing successor home window instead of waiting for the command deadline', async () => {
-    const acknowledgements: Array<Record<string, unknown>> = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        return response(200, { stored: true, commandId: 'cmd-window-missing', placement: { id: 'cmd-window-missing' } });
-      }
-      if (url.pathname === '/commands/ack') {
-        acknowledgements.push(JSON.parse(String(init.body)));
-        return response(200, { ok: true, outcome: 'terminal-failure', committed: false });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch,
-      tabsGet: async () => ({ id: 45, url: `https://chatgpt.com/c/${CHAT}` })
-    });
-    await worker.registerTab(45);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 45);
-
-    await worker.send(
-      { type: 'compact', conversationId: CHAT, token: '0123456789abcdef0123456789abcdef', summary: 'the brief' },
-      45
-    );
-
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-    expect(acknowledgements).toEqual([
-      expect.objectContaining({
-        id: 'cmd-window-missing',
-        status: 'failed',
-        error: 'successor_home_window_missing'
-      })
-    ]);
-  });
-
-  it('reports a successor home tab that disappears after placement is handed out', async () => {
-    const acknowledgements: Array<Record<string, unknown>> = [];
-    let placementHandedOut = false;
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        placementHandedOut = true;
-        return response(200, { stored: true, commandId: 'cmd-home-gone', placement: { id: 'cmd-home-gone' } });
-      }
-      if (url.pathname === '/commands/ack') {
-        acknowledgements.push(JSON.parse(String(init.body)));
-        return response(200, { ok: true, outcome: 'terminal-failure', committed: false });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch,
-      tabsGet: async () => {
-        if (placementHandedOut) throw new Error('No tab with id: 45');
-        return { id: 45, windowId: 9, index: 2, url: `https://chatgpt.com/c/${CHAT}` } as never;
-      }
-    });
-    await worker.registerTab(45);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 45);
-
-    await worker.send(
-      { type: 'compact', conversationId: CHAT, token: '0123456789abcdef0123456789abcdef', summary: 'the brief' },
-      45
-    );
-
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-    expect(acknowledgements).toEqual([
-      expect.objectContaining({
-        id: 'cmd-home-gone',
-        status: 'failed',
-        error: 'successor_home_tab_unavailable: No tab with id: 45'
-      })
-    ]);
-  });
-
-  it('leaves a compaction reply that places nothing to the app’s own opener', async () => {
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        // What an automatic pickup or a restart-restored resume answers with: there is no page
-        // in flight to hand the successor to, so the app opened it the way it always did.
-        return response(200, { stored: true, commandId: 'cmd-auto', placement: null });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea(),
-      fetch,
-      tabsGet: async () => ({ id: 46, windowId: 9, index: 0, url: `https://chatgpt.com/c/${CHAT}` }) as never
-    });
-    await worker.registerTab(46);
-    await worker.send({ type: 'bind', conversationId: CHAT }, 46);
-
-    await worker.send(
-      { type: 'compact', conversationId: CHAT, token: '0123456789abcdef0123456789abcdef', summary: 'the brief' },
-      46
-    );
-
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-  });
-
-  /**
-   * The half of this route that no test covered: the replacement chat's own checkpoints.
-   *
-   * Every case above sends `conversationId` alongside the token, because every one of them is
-   * the *source* chat — a conversation that exists. The destination is the opposite by
-   * construction: content.js asks for its permit from a page opened at `/?clf=<id>`, before
-   * ChatGPT has assigned anything, so it sends a token and a flag and no conversation id at
-   * all. Nothing here ever exercised that shape, and it is the shape the whole handoff depends
-   * on: refuse it and the page clears its composer and stops, with no ack and no log line
-   * anywhere — which is exactly what a stuck handoff looks like from the outside.
-   */
-  /**
-   * The replacement chat asks for its permit while ChatGPT is still loading.
-   *
-   * Measured in the browser on 2026-09-10: the tab redeemed at 04:39:55.218 and got the whole
-   * 48,975-character brief, then asked for `destinationAttempt` at 04:39:58.262 — three seconds
-   * into a freshly opened ChatGPT, which is still `loading`. The worker refused it as a stale
-   * document without ever calling the app, content.js read that as a denied permit, cleared the
-   * composer and returned without an ack. The app then waited out its whole deadline and gave up
-   * with "the chat this app opened did not report back in time", and nothing anywhere said why.
-   *
-   * The loading/pendingUrl guard is for a tab navigating *away* from what the message names. A
-   * checkpoint that names no conversation, from a document the worker still owns, is the
-   * opposite case: there is nothing to navigate away from yet.
-   */
-  it.each(['loading', 'pending'])('forwards a replacement chat permit while the tab is still %s', async state => {
-    const posted: Record<string, unknown>[] = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        posted.push(JSON.parse(String(init.body || '{}')));
-        return response(200, { allowed: true });
-      }
-      return response(404, {});
-    });
-    const tab = state === 'loading'
-      ? { id: 47, url: 'https://chatgpt.com/?clf=cmd-successor', status: 'loading' }
-      : { id: 47, url: 'https://chatgpt.com/?clf=cmd-successor', pendingUrl: 'https://chatgpt.com/?clf=cmd-successor' };
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsGet: async () => tab });
-    await worker.registerTab(47);
-    const token = '0123456789abcdef0123456789abcdef';
-
-    const commandId = 'cmd-successor', client = 'run-successor-document';
-    const reply = await worker.send({ type: 'compact', token, commandId, client, destinationAttempt: true }, 47);
-
-    expect(reply).not.toMatchObject({ error: 'stale_document' });
-    expect(posted).toEqual([expect.objectContaining({ token, commandId, client, destinationAttempt: true })]);
-  });
-
-  it('forwards the destination checkpoints a replacement chat sends, which name no conversation', async () => {
-    const posted: Record<string, unknown>[] = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/compact' && init.method === 'POST') {
-        posted.push(JSON.parse(String(init.body || '{}')));
-        return response(200, { allowed: true });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsGet: async () => ({ id: 46, url: 'https://chatgpt.com/?clf=cmd-successor' }) });
-    await worker.registerTab(46);
-    const token = '0123456789abcdef0123456789abcdef';
-
-    const commandId = 'cmd-successor', client = 'run-successor-document';
-    await worker.send({ type: 'compact', token, commandId, client, destinationAttempt: true }, 46);
-    await worker.send({ type: 'compact', token, commandId, client, destinationDispatch: true }, 46);
-    await worker.send({ type: 'compact', token, commandId, client, destinationLost: true }, 46);
-
-    expect(posted).toEqual([
-      expect.objectContaining({ token, commandId, client, destinationAttempt: true }),
-      expect.objectContaining({ token, commandId, client, destinationDispatch: true }),
-      expect.objectContaining({ token, commandId, client, destinationLost: true })
-    ]);
-  });
-
-  it.each(['conversation', 'pending-conversation', 'pending-foreign'])('refuses a replacement permit on a %s route', async state => {
-    const fetch = vi.fn(async (input: string) => new URL(input).pathname === '/hello'
-      ? response(200, { app: 'chat-on-steroids', paired: true }) : response(200, { allowed: true }));
-    const home = 'https://chatgpt.com/?clf=cmd-successor';
-    const chat = `https://chatgpt.com/c/${CHAT}`;
-    const tab = { id: 48, url: state === 'conversation' ? chat : home,
-      ...(state === 'pending-conversation' ? { pendingUrl: chat } : {}),
-      ...(state === 'pending-foreign' ? { pendingUrl: 'https://example.com/' } : {}) };
-    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
-      tabsGet: async () => tab });
-    await worker.registerTab(48);
-    expect(await worker.send({ type: 'compact', token: '0123456789abcdef0123456789abcdef',
-      commandId: 'cmd-successor', client: 'run-successor-document', destinationAttempt: true }, 48))
-      .toMatchObject({ ok: false, error: 'stale_document' });
-    expect(fetch.mock.calls.some(([input]) => new URL(input).pathname === '/compact')).toBe(false);
-  });
-
-
-
-});
-
 // ------------------------------------------------------------ command delivery
 
 /**
@@ -3161,52 +2470,6 @@ describe('worker settings authority', () => {
  */
 describe('extension command delivery', () => {
   const paired = { port: 8765, token: 'paired-token' };
-
-  it('redeems only the command id the page was opened for', async () => {
-    const local = new FakeStorageArea(paired);
-    const session = new FakeStorageArea();
-    const bodies: Array<Record<string, unknown>> = [];
-    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === '/commands/redeem') {
-        const body = JSON.parse(String(init.body));
-        bodies.push(body);
-        if (body.id !== 'cmd-1') return response(404, { error: 'gone' });
-        return response(200, { command: { id: 'cmd-1', kind: 'open-chat', text: 'do the thing', agent: null } });
-      }
-      return response(404, {});
-    });
-    const worker = loadWorker({ local, session, fetch });
-
-    const mine = await worker.send({ type: 'redeem', id: 'cmd-1', client: 'page-1' });
-    expect(mine).toMatchObject({ ok: true, command: { id: 'cmd-1', text: 'do the thing' } });
-
-    // A marker for a command that has been cancelled, superseded or already sent gets
-    // nothing, so a stale URL in history types nothing into a chat.
-    const stale = await worker.send({ type: 'redeem', id: 'cmd-gone', client: 'page-1' });
-    expect(stale).toMatchObject({ ok: true, command: null, gone: true });
-    // The page identifies itself, because a command belongs to one page: a second tab on
-    // the same marker is a different claimant and the app refuses it.
-    expect(bodies).toEqual([
-      { id: 'cmd-1', client: 'page-1' },
-      { id: 'cmd-gone', client: 'page-1' }
-    ]);
-  });
-
-  it('never redeems a command this browser already delivered', async () => {
-    const local = new FakeStorageArea(paired);
-    const session = new FakeStorageArea({ settled: ['cmd-done'] });
-    const fetch = vi.fn(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      return response(200, { command: { id: 'cmd-done', text: 'again?' } });
-    });
-    const worker = loadWorker({ local, session, fetch });
-
-    expect(await worker.send({ type: 'redeem', id: 'cmd-done' })).toMatchObject({ ok: true, command: null });
-    expect(fetch.mock.calls.some(([input]) => String(input).includes('/commands/redeem'))).toBe(false);
-  });
 
   /**
    * The extension does not go looking for work, and cannot open a chat of its own accord.
@@ -3300,7 +2563,7 @@ describe('extension command delivery', () => {
       seen.push({ path: url.pathname, auth: headers.authorization });
       if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: false });
       if (url.pathname === '/pair') return response(200, { token: 'fresh-token' });
-      if (url.pathname === '/commands/redeem') return response(200, { command: null });
+      if (url.pathname === '/activity') return response(200, { command: null });
       return response(404, {});
     });
     const worker = loadWorker({ local, session, fetch });
@@ -3310,8 +2573,8 @@ describe('extension command delivery', () => {
     expect(seen.some((call) => call.path === '/pair')).toBe(true);
     expect(local.data.token).toBe('fresh-token');
 
-    await worker.send({ type: 'redeem', id: 'cmd-1', client: 'page-1' });
-    expect(seen.find((call) => call.path === '/commands/redeem')?.auth).toBe('Bearer fresh-token');
+    await worker.send({ type: 'activity', conversationId: '22222222-3333-4444-5555-666666666666' });
+    expect(seen.find((call) => call.path === '/activity')?.auth).toBe('Bearer fresh-token');
     // Nothing anywhere asked for a code.
     expect(fetch.mock.calls.some(([, init]) => String((init as any)?.body ?? '').includes('code'))).toBe(false);
   });
@@ -3358,7 +2621,7 @@ describe('extension command delivery', () => {
       const headers = (init.headers ?? {}) as Record<string, string>;
       if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
       if (url.pathname === '/pair') return response(200, { token: 'second-token' });
-      if (url.pathname === '/commands/redeem') {
+      if (url.pathname === '/activity') {
         tokens.push(headers.authorization);
         return headers.authorization === 'Bearer second-token'
           ? response(200, { command: null })
@@ -3368,133 +2631,12 @@ describe('extension command delivery', () => {
     });
     const worker = loadWorker({ local, session, fetch });
 
-    const result = await worker.send({ type: 'redeem', id: 'cmd-1', client: 'page-1' });
+    const result = await worker.send({ type: 'activity', conversationId: '22222222-3333-4444-5555-666666666666' });
     expect(result.ok).toBe(true);
     expect(tokens).toEqual(['Bearer stale-token', 'Bearer second-token']);
     expect(local.data.token).toBe('second-token');
   });
 });
-
-/**
- * Waking a worker happens in the chat that worker already has.
- *
- * The app cannot reach into the browser, so it opens `/c/<id>?clf=<command>` and lets the
- * page redeem the marker. That is right when the chat is closed and wrong when it is not:
- * ChatGPT is a single-page app, and a second tab on the same conversation is exactly the
- * duplicate this whole feature exists to avoid. The service worker sees the tab being
- * created, notices the conversation is already open somewhere, and hands the job over to
- * that document instead.
- */
-describe('extension revival delivery', () => {
-  const paired = { port: 8765, token: 'paired-token' };
-  const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-  const revival = { id: 'cmd-wake', conversationId: CHAT };
-
-  const app = (route: 'status' | 'activity' = 'status') =>
-    vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
-      const url = new URL(input);
-      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-      if (url.pathname === `/${route}`) {
-        return response(200, { ok: true, recoveryMonitoring: true, repairs: [], revival });
-      }
-      if (url.pathname === '/commands/revivals/pending') {
-        const body = JSON.parse(String(init.body || '{}'));
-        return response(200, { pending: body.entries.map((entry: { id: string }) => entry.id) });
-      }
-      return response(404, {});
-    });
-
-  it('does not duplicate an exact tab while its replacement document is still loading', async () => {
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea({ recoveryMonitoring: true }),
-      fetch: app(),
-      tabsQuery: async () => [
-        { id: 4, windowId: 7, url: `https://chatgpt.com/c/${CHAT}`, status: 'loading' }
-      ],
-      tabsSendMessage: async () => {
-        throw new Error('receiver is still starting');
-      }
-    });
-    worker.scriptingExecuteScript.mockRejectedValue(new Error('document is navigating'));
-
-    await worker.fireAlarm();
-
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-  });
-
-  it('does not turn a failed browser scan into absence or an opening permit', async () => {
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired), session: new FakeStorageArea({ recoveryMonitoring: true }),
-      fetch: app(), tabsQuery: async () => { throw new Error('browser snapshot unavailable'); }
-    });
-    await worker.fireAlarm();
-    await worker.fireAlarm();
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-  });
-
-  it('keeps an inaccessible complete exact tab as the only revival target', async () => {
-    const worker = loadWorker({
-      local: new FakeStorageArea(paired),
-      session: new FakeStorageArea({ recoveryMonitoring: true }),
-      fetch: app(),
-      tabsQuery: async () => [
-        { id: 4, windowId: 7, url: `https://chatgpt.com/c/${CHAT}`, status: 'complete' }
-      ],
-      tabsSendMessage: async () => {
-        throw new Error('no receiver');
-      }
-    });
-    worker.scriptingExecuteScript.mockRejectedValue(new Error('page cannot be repaired'));
-
-    await worker.fireAlarm();
-
-    await worker.fireAlarm();
-    expect(worker.tabsCreate).not.toHaveBeenCalled();
-  });
-
-  it('persists revival custody and never recreates its user-closed tab after browser restart', async () => {
-    const local = new FakeStorageArea(paired);
-    const first = loadWorker({ local, session: new FakeStorageArea(), fetch: app() });
-    await first.registerTab(4, 'document-4-live');
-
-    local.failNextSets = 1;
-    const failed = await first.send({ type: 'defer_revival', ...revival }, 4, 'document-4-live');
-    expect(failed).toMatchObject({ ok: false });
-    expect(local.data.deferredRevivals ?? []).toEqual([]);
-
-    const retried = await first.send({ type: 'defer_revival', ...revival }, 4, 'document-4-live');
-    expect(retried).toEqual({ ok: true, deferred: true });
-    expect(local.data.deferredRevivals).toMatchObject([revival]);
-
-    const restarted = loadWorker({
-      local,
-      session: new FakeStorageArea(),
-      fetch: app(),
-      tabsQuery: async () => []
-    });
-    await restarted.fireAlarm();
-    expect(restarted.tabsCreate).not.toHaveBeenCalled();
-    expect(local.data.deferredRevivals).toMatchObject([{ ...revival, openingSpent: true }]);
-  });
-
-  it('replaces an obsolete deferred wake for the same worker conversation', async () => {
-    const oldId = 'cmd-old-deferred-worker-wake';
-    const local = new FakeStorageArea({
-      ...paired,
-      deferredRevivals: [{ id: oldId, conversationId: CHAT, queuedAt: 1 }]
-    });
-    const worker = loadWorker({ local, session: new FakeStorageArea() });
-    await worker.registerTab(4, 'document-4-current');
-
-    const custody = await worker.send({ type: 'defer_revival', ...revival }, 4, 'document-4-current');
-
-    expect(custody).toEqual({ ok: true, deferred: true });
-    expect(local.data.deferredRevivals).toMatchObject([revival]);
-    expect((local.data.deferredRevivals as Array<{ id: string }>).some((entry) => entry.id === oldId)).toBe(false);
-  });
-});
-
 
 describe('extension observation journal', () => {
   // #1744: a chat started inside a ChatGPT Project joins the CoS project linked to it; the app
@@ -3679,7 +2821,7 @@ describe('extension observation journal', () => {
     const b = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
     const c = '33333333-4444-5555-6666-777777777777';
     const d = '44444444-5555-6666-7777-888888888888';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 8765, token: 'paired-token', commandAckOutbox: [{id: 'blocked-command', status: 'sent', conversationId: b, queuedAt: Date.now()}] });
     const session = new FakeStorageArea();
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
@@ -3698,7 +2840,7 @@ describe('extension observation journal', () => {
       }
       return response(404, {});
     } });
-    await worker.send({ type: 'ack', id: 'blocked-command', status: 'sent', conversationId: b }, 62);
+    await worker.drainCommandAcks();
     const row = (conversationId: string) => ({ conversationId, event: { kind: 'progress', time: Date.now(), text: conversationId } });
     const pending = worker.send({ type: 'events', entries: [a, b, c, d].map(row) }, 61);
     try {
@@ -3746,7 +2888,7 @@ describe('extension observation journal', () => {
   });
 
   it('does not permanently settle a worker command merely because its bootstrap message was sent', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 8765, token: 'paired-token', commandAckOutbox: [{id: 'worker-command', status: 'sent', agent: 'worker-1', queuedAt: Date.now()}] });
     const session = new FakeStorageArea();
     const fetch = vi.fn(async (input: string) => {
       const url = new URL(input);
@@ -3755,10 +2897,11 @@ describe('extension observation journal', () => {
       return response(404, {});
     });
     const worker = loadWorker({ local, session, fetch });
-    await worker.send({ type: 'ack', id: 'worker-command', status: 'sent', agent: 'worker-1' });
+    await worker.drainCommandAcks();
     expect(session.data.settled ?? []).toEqual([]);
 
-    await worker.send({ type: 'ack', id: 'resume-command', status: 'sent' });
+    const resumed = loadWorker({local: new FakeStorageArea({port: 8765, token: 'paired-token', commandAckOutbox: [{id: 'resume-command', status: 'sent', queuedAt: Date.now()}]}), session, fetch});
+    await resumed.drainCommandAcks();
     expect(session.data.settled).toEqual(['resume-command']);
   });
 
@@ -3826,8 +2969,8 @@ describe('extension observation journal', () => {
   });
 
   it('durably retries a lost command ACK after the service worker restarts', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
-    const session = new FakeStorageArea();
+    const local = new FakeStorageArea({ port: 8765, token: 'paired-token', commandAckOutbox: [{id: 'resume-retry', status: 'sent', conversationId: '22222222-3333-4444-5555-666666666666', client: 'page-one', queuedAt: Date.now()}] });
+    const session = new FakeStorageArea({commandAckOutbox: structuredClone(local.data.commandAckOutbox)});
     const firstFetch = vi.fn(async (input: string) => {
       const url = new URL(input);
       if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
@@ -3837,13 +2980,7 @@ describe('extension observation journal', () => {
     const first = loadWorker({ local, session, fetch: firstFetch });
     const conversationId = '22222222-3333-4444-5555-666666666666';
 
-    const attempted = await first.send({
-      type: 'ack',
-      id: 'resume-retry',
-      status: 'sent',
-      conversationId,
-      client: 'page-one'
-    });
+    const attempted = await first.drainCommandAcks('resume-retry');
     expect(attempted.ok).toBe(false);
     expect(session.data.commandAckOutbox).toMatchObject([
       { id: 'resume-retry', status: 'sent', conversationId, client: 'page-one' }
@@ -3873,8 +3010,8 @@ describe('extension observation journal', () => {
   });
 
   it('durably keeps a failed command diagnostic detail through a service worker restart', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
-    const session = new FakeStorageArea();
+    const local = new FakeStorageArea({ port: 8765, token: 'paired-token', commandAckOutbox: [{id: 'resume-failure-detail', status: 'failed', error: 'plain translated failure', detail: 'project-entry:transition-timeout:last=source-route', client: 'page-one', queuedAt: Date.now()}] });
+    const session = new FakeStorageArea({commandAckOutbox: structuredClone(local.data.commandAckOutbox)});
     const firstFetch = vi.fn(async (input: string) => {
       const url = new URL(input);
       if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
@@ -3883,14 +3020,7 @@ describe('extension observation journal', () => {
     });
     const first = loadWorker({ local, session, fetch: firstFetch });
 
-    const attempted = await first.send({
-      type: 'ack',
-      id: 'resume-failure-detail',
-      status: 'failed',
-      error: 'plain translated failure',
-      detail: 'project-entry:transition-timeout:last=source-route',
-      client: 'page-one'
-    });
+    const attempted = await first.drainCommandAcks('resume-failure-detail');
     expect(attempted.ok).toBe(false);
     expect(session.data.commandAckOutbox).toMatchObject([{
       id: 'resume-failure-detail',
@@ -3927,7 +3057,7 @@ describe('extension observation journal', () => {
   });
 
   it('keeps a fresh command page journal behind its pending ACK after the route gets an id', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 8765, token: 'paired-token', commandAckOutbox: [{id: 'cmd-gate', status: 'sent', conversationId: undefined, client: 'command-page', provisional: 'tab-42:command-document', queuedAt: Date.now()}] });
     const session = new FakeStorageArea();
     let ackHealthy = false;
     const postedEvents: Array<Record<string, unknown>> = [];
@@ -3949,11 +3079,7 @@ describe('extension observation journal', () => {
     const conversationId = '33333333-4444-5555-6666-777777777777';
     await worker.registerTab(tabId, documentId);
 
-    await worker.send(
-      { type: 'ack', id: 'cmd-gate', status: 'sent', client: 'command-page' },
-      tabId,
-      documentId
-    );
+    await worker.drainCommandAcks();
     expect(session.data.commandAckOutbox).toMatchObject([
       { id: 'cmd-gate', conversationId: undefined, provisional: `tab-${tabId}:${documentId}` }
     ]);
@@ -4829,7 +3955,7 @@ describe('extension observation journal', () => {
 
     const restarted = loadWorker({ local, session });
     expect(
-      await restarted.send({ type: 'compact', conversationId, resume: true }, 44, oldDocument)
+      await restarted.send({ type: 'activity', conversationId }, 44, oldDocument)
     ).toMatchObject({ ok: false, error: 'tab_closed' });
 
     const newDocument = 'document-44-new';
@@ -6073,4 +5199,61 @@ it.each(['project_create', 'project_unavailable', 'desktop_input'])('rejects ret
   expect(fetch.mock.calls.some(([url]) => /^\/(?:project-create|input\/)/.test(new URL(url).pathname))).toBe(false);
   expect(local.data.inputOpenings).toEqual(opening);
   expect(session.data.projectCreateOwner).toEqual(owner);
+});
+
+it.each(['redeem', 'ack', 'command_step', 'compact', 'defer_revival', 'forget_revival', 'stop_redeem', 'stop_ack'])('rejects retired command/resume/Stop RPC %s without new delivery or storage mutation', async type => {
+  const id = 'synthetic-retired-command', conversationId = '11111111-2222-4333-8444-555555555555';
+  const revivals = [{id, conversationId, queuedAt: 1, openingSpent: true}];
+  const stops = {[id]: {tab: 73, conversationId, turnId: 'synthetic-turn', expiresAt: Date.now() + 120_000}};
+  const local = new FakeStorageArea({port: 8765, token: 'paired-token', deferredRevivals: revivals, stopOpenings: stops});
+  const session = new FakeStorageArea({settled: ['already-finished']});
+  const fetch = vi.fn(async (input: string) => response(200, new URL(input).pathname === '/hello'
+    ? {app: 'chat-on-steroids', paired: true} : {ok: true}));
+  const worker = loadWorker({local, session, fetch, tabsGet: async tab => ({id: tab, url: `https://chatgpt.com/c/${conversationId}`})});
+  await worker.registerTab(73);
+  expect(await worker.send({type, id, conversationId, client: 'synthetic-client', turnId: 'synthetic-turn', status: 'sent', step: 'model', ticket: true}, 73))
+    .toEqual({ok: false, error: 'unknown_message'});
+  expect(fetch.mock.calls.some(([url]) => /^\/(?:commands\/|compact)/.test(new URL(url).pathname))).toBe(false);
+  expect(local.data.deferredRevivals).toEqual(revivals);
+  expect(local.data.stopOpenings).toEqual(stops);
+  expect(session.data.settled).toEqual(['already-finished']);
+  expect(worker.tabsCreate).not.toHaveBeenCalled();
+});
+
+it.each(['status', 'activity'] as const)('ignores retired command publications in %s and preserves saved markers', async route => {
+  const id = 'synthetic-retired-command', conversationId = '11111111-2222-4333-8444-555555555555';
+  const revivals = [{id: 'old-revival', conversationId, queuedAt: 1, openingSpent: true}];
+  const stops = {'old-stop': {tab: 73, conversationId, turnId: 'old-turn', expiresAt: Date.now() + 120_000}};
+  const local = new FakeStorageArea({port: 8765, token: 'paired-token', deferredRevivals: structuredClone(revivals), stopOpenings: structuredClone(stops)});
+  const fetch = vi.fn(async (input: string) => response(200, new URL(input).pathname === '/hello'
+    ? {app: 'chat-on-steroids', paired: true} : {ok: true, placement: {id, homeConversationId: conversationId},
+      revival: {id, conversationId}, revivals: [{id, conversationId}], stopTurns: [{id, conversationId, turnId: 'synthetic-turn', expiresAt: Date.now() + 120_000}]}));
+  const worker = loadWorker({local, session: new FakeStorageArea(), fetch,
+    tabsQuery: async () => [{id: 73, windowId: 7, url: `https://chatgpt.com/c/${conversationId}`}],
+    tabsGet: async tab => ({id: tab, windowId: 7, url: `https://chatgpt.com/c/${conversationId}`})});
+  await worker.registerTab(73);
+  if (route === 'status') await worker.fireAlarm();
+  else await worker.send({type: 'activity', conversationId}, 73);
+  await worker.completeTabNavigation(73);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(worker.tabsCreate).not.toHaveBeenCalled();
+  expect(worker.tabsSendMessage.mock.calls.some(([, message]) => ['clf-run-command', 'clf-stop-turn'].includes(String(message.type)))).toBe(false);
+  expect(fetch.mock.calls.some(([url]) => /^\/(?:commands\/|compact)/.test(new URL(url).pathname))).toBe(false);
+  expect(local.data.deferredRevivals).toEqual(revivals);
+  expect(local.data.stopOpenings).toEqual(stops);
+});
+
+it('does not wake a disconnected worker solely for inert saved revival markers', async () => {
+  const deferredRevivals = [{id: 'old-revival', conversationId: '11111111-2222-4333-8444-555555555555', queuedAt: 1}];
+  const local = new FakeStorageArea({token: null, disconnected: true, deferredRevivals});
+  const fetch = vi.fn(async (_input: string) => response(503, {}));
+  const worker = loadWorker({local, session: new FakeStorageArea(), fetch});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(worker.alarmCreate).not.toHaveBeenCalled();
+  expect(worker.tabsCreate).not.toHaveBeenCalled();
+  // Ordinary presence may discover the host; no pairing or retired work may start.
+  expect(fetch.mock.calls.every(([url]) => new URL(url).pathname === '/hello')).toBe(true);
+  expect(local.data.disconnected).toBe(true);
+  expect(local.data.token).toBe(null);
+  expect(local.data.deferredRevivals).toEqual(deferredRevivals);
 });

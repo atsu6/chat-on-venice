@@ -11,7 +11,7 @@ const secondId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
 
 
 it.each(['empty', 'draft', 'navigated', 'rejected', 'transport', 'pinned', 'pinned-during-proof'])('terminal worker failure retires only the exact empty document (%s)', async mode => {
-  const h = await worker([]);
+  const h = await worker([], undefined, {commandAckOutbox: [{id: firstId, status: 'failed', error: 'model unavailable', client: 'worker-client', source: {tab: 8, documentId: 'failed-worker', navigationEpoch: 1}, queuedAt: Date.now()}]});
   const source = { tab: 8, documentId: 'failed-worker', navigationEpoch: 1 };
   h.tabs.push({ id: 8, url: `https://chatgpt.com/?clf=${firstId}`, pinned: mode === 'pinned' });
   await h.authorizeDocument({ tab: { id: 8 }, documentId: source.documentId, frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
@@ -27,14 +27,14 @@ it.each(['empty', 'draft', 'navigated', 'rejected', 'transport', 'pinned', 'pinn
     }
     return { ok: true };
   });
-  await (h as any).ackCommand(firstId, 'failed', 'model unavailable', null, null, 'worker-client', source);
+  await h.drainCommandAcks();
   expect(h.remove).toHaveBeenCalledTimes(mode === 'empty' ? 1 : 0);
   if (mode === 'empty') expect(h.sendMessage).toHaveBeenCalledWith(8, { type: 'clf-tab-close-check', conversationId: null, failedCommand: { id: firstId, client: 'worker-client' } }, { documentId: source.documentId });
 });
 // 2026-10-10: a failed Compact & resume Project entry left its source tab (?clf=<id>&clf_project=1)
 // open every time, because only a chat-less tab could be retired.
 it.each(['helper', 'unmarked', 'other-command'])('terminal Project-entry failure retires only its own marked source tab (%s)', async mode => {
-  const h = await worker([]);
+  const h = await worker([], undefined, {commandAckOutbox: [{id: firstId, status: 'failed', error: 'project entry', client: 'resume-client', source: {tab: 8, documentId: 'failed-entry', navigationEpoch: 1}, queuedAt: Date.now()}]});
   const source = { tab: 8, documentId: 'failed-entry', navigationEpoch: 1 };
   const marker = mode === 'unmarked' ? '' : `?clf=${mode === 'other-command' ? 'someone-else' : firstId}&clf_project=1`;
   h.tabs.push({ id: 8, url: `https://chatgpt.com/g/g-p-11111111222233334444555555555555-homelab/c/${secondId}${marker}` });
@@ -45,7 +45,7 @@ it.each(['helper', 'unmarked', 'other-command'])('terminal Project-entry failure
       : { ok: true, outcome: 'terminal-failure', committed: false } }));
   h.sendMessage.mockImplementation(async (_tabId, message): Promise<any> =>
     message.type === 'clf-tab-close-check' ? { safe: true, conversationId: secondId, navigationEpoch: 1 } : { ok: true });
-  await (h as any).ackCommand(firstId, 'failed', 'project entry', null, null, 'resume-client', source);
+  await h.drainCommandAcks();
   expect(h.remove).toHaveBeenCalledTimes(mode === 'helper' ? 1 : 0);
   if (mode === 'helper') expect(h.sendMessage).toHaveBeenCalledWith(8, { type: 'clf-tab-close-check', conversationId: secondId,
     failedCommand: { id: firstId, client: 'resume-client' } }, { documentId: source.documentId });
@@ -155,7 +155,6 @@ async function worker(inputs: Array<{ id: string; conversationId: string | null;
   await api.load();
   Object.assign(api, { query });
   const updated = (id: number, change: object) => tabUpdated.addListener.mock.calls[0]![0](id, change, tabs.find(tab => tab.id === id));
-  vm.runInContext('Object.assign(testMaintenance, { offerStopTurns, noteTabConversation, ackCommand })', context);
   return { ...api, scripting, updated, update, advance, navigator: browserNavigator, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, bind: (context.testMaintenance as any).bind as (message: any, sender: any, source: any) => Promise<any>, correlate: (context.testMaintenance as any).correlate as (message: any, sender: any, source: any) => Promise<any>, closed: (context.testMaintenance as any).closed as (message: any, sender: any, source: any) => Promise<any>, loadFailure: (context.testMaintenance as any).loadFailure as (message: any, sender: any, source: any) => Promise<any>, unpair: (context.testMaintenance as any).unpair as () => Promise<any>, pair: (context.testMaintenance as any).pair as () => Promise<any>, reloadForExtensionUpdate: (context.testMaintenance as any).reloadForExtensionUpdate as (...args: any[]) => Promise<void>, setWorkerStamp: (context.testMaintenance as any).setWorkerStamp as (value: string) => void, query, create, sendMessage, tabs, fetch, windows, remove, reload, runtimeReload, local, localSaved, saved };
 }
 
@@ -290,50 +289,7 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     expect(h.windows.create).toHaveBeenCalledWith(expect.objectContaining({ focused: false, left: -1510, top: 220, width: 800, height: 600 }));
     expect(h.windows.update).toHaveBeenCalledExactlyOnceWith(80, { state: 'minimized', focused: false });
   });
-  it('places an offered worker in its unfocused background window with discard protection', async () => {
-    const h = await worker([]);
-    let offered = true;
-    h.fetch.mockImplementation(async (input) => ({ ok: true, status: 200, json: async () => {
-      if (new URL(input).pathname === '/hello') return { app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true };
-      const placement = offered ? { id: firstId, background: true, model: 'gpt-5.6-sol', reasoningEffort: 'medium' } : null;
-      offered = false;
-      return { ok: true, placement, inputs: [], background: true };
-    } }));
-    await h.maintain();
-    expect(h.windows.create).toHaveBeenCalledWith(expect.objectContaining({ focused: false, width: 800, height: 600 }));
-    expect(h.windows.update).toHaveBeenCalledWith(80, { state: 'minimized', focused: false });
-    expect(h.windows.update).toHaveBeenCalledTimes(1);
-    expect(h.update).toHaveBeenCalledWith(1, { autoDiscardable: false });
-    expect(String(h.create.mock.calls[0]?.[0]?.url)).toContain('model=gpt-5.6-sol&reasoning_effort=medium');
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-  });
-  it.each(['ready', 'loading'])('renders an owned fresh worker before its composer hydrates (%s)', async readiness => {
-    const rendered = new Set<number>(), h = await worker([], undefined, {}, {}, rendered);
-    let offered = true, live = true;
-    h.fetch.mockImplementation(async input => ({ ok: true, status: 200, json: async () => {
-      if (new URL(input).pathname === '/hello') return { app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true };
-      const placement = offered ? { id: firstId, background: true } : null; offered = false;
-      return { ok: true, placement, commandIds: live ? [firstId] : [], inputs: [], background: true };
-    } }));
-    h.create.mockImplementation(async ({ url, windowId }) => {
-      const tab = { id: 1, windowId, ...(readiness !== 'loading' ? { url } : { pendingUrl: url }) };
-      h.tabs.push(tab); return tab;
-    });
-    await h.maintain();
-    if (readiness === 'loading') {
-      expect([...rendered]).toEqual([]);
-      const tab = h.tabs[0]!; tab.url = tab.pendingUrl; delete tab.pendingUrl;
-      await h.authorizeDocument({ tab, documentId: 'worker-document', frameId: 0, url: tab.url }, { navigationEpoch: 1 });
-      h.updated(1, { status: 'complete' });
-    }
-    await vi.waitFor(() => expect([...rendered]).toEqual([1]));
-    expect(h.windows.update).toHaveBeenCalledWith(80, { state: 'minimized', focused: false });
-    expect(h.update.mock.calls.some(([, patch]) => patch.active)).toBe(false);
-    live = false; await h.maintain();
-    expect([...rendered]).toEqual([]);
-    expect(h.create).toHaveBeenCalledTimes(1);
-  });
+
   it.each(['foreign-tab', 'retired-command', 'changed-marker', 'contradictory-marker', 'foreign-route', 'expired'])('does not lend worker rendering custody to %s', async scenario => {
     const rendered = new Set<number>();
     const original = `https://chatgpt.com/?clf=${firstId}#clf=${firstId}`;
@@ -552,78 +508,13 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
 
 });
 
-describe('Stop owns one exact existing or newly opened browser document', () => {
-  const command = () => ({ id: '1122334455667700', conversationId: firstId, turnId: 'exact-turn', expiresAt: Date.now() + 120000 });
-  it('opens once and delivers after the elected new page registers', async () => {
-    const h = await worker([]) as any;
-    const request = command();
-    await Promise.all([h.offerStopTurns([request]), h.offerStopTurns([request])]);
-    expect(h.create).toHaveBeenCalledExactlyOnceWith({ url: `https://chatgpt.com/c/${firstId}`, active: true });
-    expect(h.sendMessage).not.toHaveBeenCalled();
-    expect(h.localSaved.stopOpenings[request.id]).toMatchObject({ tab: 1, turnId: 'exact-turn', conversationId: firstId });
-    h.tabs[0].url = h.tabs[0].pendingUrl; delete h.tabs[0].pendingUrl;
-    const source = await h.authorizeDocument({ tab: { id: 1 }, documentId: 'opened-stop', frameId: 0, url: h.tabs[0].url }, { navigationEpoch: 1 });
-    await h.noteTabConversation(source, firstId);
-    await h.offerStopTurns([request]);
-    expect(h.sendMessage).toHaveBeenCalledWith(1, { type: 'clf-stop-turn', id: request.id, conversationId: firstId, turnId: request.turnId }, { documentId: 'opened-stop' });
-    expect(h.create).toHaveBeenCalledTimes(1);
-  });
-  it.each(['loading', 'unregistered'])('elects an existing %s exact tab instead of opening another', async mode => {
-    const h = await worker([]) as any;
-    h.tabs.push({ id: 7, [mode === 'loading' ? 'pendingUrl' : 'url']: `https://chatgpt.com/c/${firstId}` });
-    const request = command();
-    await h.offerStopTurns([request]); await h.offerStopTurns([request]);
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.sendMessage).not.toHaveBeenCalled();
-    expect(h.localSaved.stopOpenings[request.id].tab).toBe(7);
-  });
-  it.each(['closed', 'navigated', 'lost-create-reply'])('retains spent opening custody across suspension after %s', async mode => {
-    const h = await worker([]) as any;
-    const request = command();
-    if (mode === 'lost-create-reply') h.create.mockRejectedValueOnce(new Error('ambiguous creation'));
-    await h.offerStopTurns([request]);
-    expect(h.create).toHaveBeenCalledTimes(1);
-    const restarted = await worker([], undefined, JSON.parse(JSON.stringify(h.localSaved))) as any;
-    if (mode === 'navigated') restarted.tabs.push({ id: 1, url: `https://chatgpt.com/c/${secondId}` });
-    await restarted.offerStopTurns([request]);
-    expect(restarted.create).not.toHaveBeenCalled();
-    expect(restarted.sendMessage).not.toHaveBeenCalled();
-  });
-  it('does not treat query failure or an expired command as permission to open', async () => {
-    const h = await worker([]) as any;
-    h.query.mockRejectedValueOnce(new Error('Chrome unavailable'));
-    await h.offerStopTurns([command()]);
-    expect(h.create).not.toHaveBeenCalled();
-    await h.offerStopTurns([{ ...command(), expiresAt: Date.now() - 1 }]);
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('requires durable opening custody before creating a tab', async () => {
-    const h = await worker([]) as any;
-    h.local.set.mockRejectedValueOnce(new Error('disk failure'));
-    await h.offerStopTurns([command()]);
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('targets only the registered conversation document, never opens a tab, and ignores navigation', async () => {
-    const h = await worker([]) as any;
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${firstId}` });
-    h.tabs.push({ id: 8, url: `https://chatgpt.com/c/${secondId}` });
-    const source = await h.authorizeDocument({ tab: { id: 7 }, documentId: 'stop-document', frameId: 0, url: h.tabs[0].url }, { navigationEpoch: 1 });
-    await h.noteTabConversation(source, firstId);
-    const command = { id: '1122334455667788', conversationId: firstId, turnId: 'exact-turn' };
-    h.offerStopTurns([command]);
-    await vi.waitFor(() => expect(h.sendMessage).toHaveBeenCalledWith(7, { type: 'clf-stop-turn', ...command }, { documentId: 'stop-document' }));
-    expect(h.create).not.toHaveBeenCalled();
-    h.sendMessage.mockClear(); h.tabs[0].url = `https://chatgpt.com/c/${secondId}`;
-    h.offerStopTurns([{ ...command, id: '1122334455667799' }]);
-    await new Promise(resolve => setTimeout(resolve, 10));
-    expect(h.sendMessage).not.toHaveBeenCalled();
-    expect(h.create).not.toHaveBeenCalled();
-  });
+describe('saved native Stop receipts keep their original journal identity', () => {
+
   it('retains exact turn identity in the existing ACK journal across restart', async () => {
-    const h = await worker([]) as any;
+    const h = await worker([], undefined, {commandAckOutbox: [{id: '1122334455667788', status: 'sent', conversationId: firstId, client: 'stop-document', turnId: 'exact-turn', queuedAt: Date.now()}]});
     h.fetch.mockImplementation(async () => ({ ok: false, status: 503, json: async () => ({}) }));
-    await h.ackCommand('1122334455667788', 'sent', null, firstId, null, 'stop-document', null, 'exact-turn');
-    expect(h.localSaved.commandAckOutbox[0]).toMatchObject({ turnId: 'exact-turn', conversationId: firstId });
+    await h.drainCommandAcks();
+    expect((h.localSaved.commandAckOutbox as Array<{turnId: string; conversationId: string}>)[0]).toMatchObject({ turnId: 'exact-turn', conversationId: firstId });
     const restarted = await worker([], undefined, JSON.parse(JSON.stringify(h.localSaved)));
     await restarted.drainCommandAcks();
     const ack = restarted.fetch.mock.calls.find(([url]) => new URL(url).pathname === '/commands/ack');

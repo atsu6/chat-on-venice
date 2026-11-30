@@ -16,7 +16,7 @@ const section = (start, end) => {
 // Venice-only lifecycle is covered separately with the shipped manifest.
 const workerSource = section('function chatgptBridgeEnabled()', 'chrome.runtime.onInstalled.addListener') +
   section('// Venice work-tab bridge.', '/**\n * Best current conversation identity') +
-  section('function serializeTab(tab, operation)', '\n/** Best-effort telemetry');
+  section('function serializeTab(tab, operation)', '\nasync function currentConversationDocument(');
 const keyFor = id => `cosVeniceWorkTab:${id}`;
 const senderFor = id => ({id: 'synthetic-extension', tab: {id}, frameId: 0,
   url: 'https://venice.ai/chat/synthetic', origin: 'https://venice.ai', documentId: `synthetic-document-${id}`});

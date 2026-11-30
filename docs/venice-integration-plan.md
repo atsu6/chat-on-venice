@@ -907,6 +907,10 @@ inputのdocument / epoch / idle proofを残し、モデル観測専用guard / ha
 ローカルProject管理、Core stdin / poll / Stopと通知は変更しない。旧inputの保存済みACK再送とProject紐づけは、新しい入力配送とは別の互換責務として維持する。
 inputOpenings / projectCreateOwnerは消去せず、共通描画lease・更新時sending guard・journalを保持する。範囲と廃止ケースは`venice-project-input-retirement.md`。
 
+旧redeem / ack / command_step / compact / defer_revival / forget_revival / stop_redeem / stop_ackと、successor配置・native Stop・revivalの専用所有者も削除した。
+status / activityは旧publicationから新しい配送を開始しない。保存済みACKの再送、通常journal、Project provenance、共通表示・描画保護は残す。
+保存済みmarkerは消去しないが、旧revival markerだけを理由に専用retryを維持しない。CoreのプロセスStopとは別の削除である。範囲は`venice-command-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。
