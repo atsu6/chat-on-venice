@@ -24,14 +24,14 @@ app.whenReady().then(async () => {
     })()`);
     await js(`(() => {
       const appearance = document.getElementById('uiLanguage').closest('.pane').cloneNode(true);
-      const settings = document.getElementById('goalBackend').closest('.pane').cloneNode(true);
+      const settings = document.getElementById('browserBridgePort').closest('.pane').cloneNode(true);
       document.body.innerHTML = '<div class="app" data-screen="settings" style="display:block;height:100%"><section class="panel appearance-panel is-active" style="height:100%;padding:50px"><div id="fixture"></div></section></div>';
       const fixture = document.getElementById('fixture'); fixture.append(appearance);
       const host = document.createElement('div'); host.dataset.view = 'settings'; host.style.marginTop = '30px'; host.append(settings); fixture.append(host);
       window.geometry = () => [...document.querySelectorAll('#fixture .pane, #fixture .setting, #fixture select')].map(e => ({id:e.id,rect:e.getBoundingClientRect().toJSON()}));
     })()`);
     await js('document.fonts.ready');
-    for (const theme of ['dark', 'light']) for (const zoom of [1, 1.17, 1.5]) for (const id of ['uiLanguage', 'goalBackend']) {
+    for (const theme of ['dark', 'light']) for (const zoom of [1, 1.17, 1.5]) for (const id of ['uiLanguage', 'browserBridgePort']) {
       win.webContents.setZoomFactor(zoom);
       // In view first: focusing a control below the fold scrolls it there, which moves every row and
       // every pixel together without being the shift this check looks for.

@@ -40,7 +40,9 @@ describe('companion extension setup contract', () => {
     expect(html).not.toContain('id="browserContinue"');
     expect(html).toMatch(/id="veniceInstallExtension"[^>]*>Install browser extension/);
     expect(html).toMatch(/<dialog[^>]*id="extensionInstallDialog"/);
-    expect(html).toMatch(/Needs the browser extension to be connected/i);
+    // Installation recovery is shared; the retired worker-limit hint was not its owner.
+    expect(html).toMatch(/id="extensionStatusBox"[^>]*role="status"[^>]*aria-live="polite"/);
+    expect(html).toMatch(/id="extensionSetupDetail"/);
     expect(html).not.toContain('/releases/latest/');
     expect(ipc).not.toContain('/releases/latest/');
     expect(renderer).toContain('api.downloadExtension()');

@@ -127,10 +127,10 @@ it('shows pending reasons and failed refresh separately from usable cached choic
   const { initChatModels, applyChatModels, confirmedComposerModel } = await import('../src/renderer/chat-models.js');
   initChatModels(); applyChatModels({ multiAgent: {}, goal: {} } as Config); await Promise.resolve();
   receive({ state: 'pending', models, waiting: 'ChatGPT is still generating. The running response is left untouched.' });
-  expect(dom.window.document.getElementById('chatModelStatus')!.textContent).toContain('still generating');
+  expect(dom.window.document.getElementById('composerModelStatus')!.textContent).toContain('still generating');
   expect(confirmedComposerModel()).toEqual({ model: 'future', reasoningEffort: 'high' });
   receive({ state: 'ready', models, error: 'Model discovery timed out.' });
-  for (const id of ['chatModelStatus', 'composerModelStatus']) {
+  for (const id of ['composerModelStatus']) {
     const node = dom.window.document.getElementById(id)!;
     expect(node.textContent).toContain('Refresh failed'); expect(node.textContent).toContain('timed out'); expect(node.hidden).toBe(false);
   }
@@ -138,32 +138,9 @@ it('shows pending reasons and failed refresh separately from usable cached choic
   receive({ state: 'ready', models, observedAt: 10 });
   expect(dom.window.document.getElementById('composerModelStatus')!.hidden).toBe(true);
 });
-it('keeps an unknown non-Latin saved worker model unverified instead of matching an empty normalized label', async () => {
-  dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
-  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
-  Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: { state: 'ready', models: [{ id: 'future', label: '未来模型', efforts: ['high'] }] } }) } });
-  const { initChatModels, applyChatModels } = await import('../src/renderer/chat-models.js');
-  initChatModels(); applyChatModels({ multiAgent: { defaultModel: '完全不同', defaultReasoning: 'high' }, goal: {} } as Config); await Promise.resolve();
-  const model = dom.window.document.getElementById('workerModel') as HTMLSelectElement;
-  expect(model.value).toBe('完全不同'); expect(model.selectedOptions[0]!.disabled).toBe(true);
-});
 
-it('shows the built-in Goal, Loop and Plan model as the one GPT-6 the picker lists (#1217)', async () => {
-  // 2.1.31 test round: the default was the lane alias gpt-6-thinking, so this select listed "GPT-6" and
-  // a selected "GPT-6 · gpt-6-thinking" with its internal id on every fresh install.
-  dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
-  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
-  const models = [
-    { id: 'gpt-6', label: 'GPT-6', efforts: ['none', 'medium', 'high', 'xhigh'], aliases: ['gpt-6', 'gpt-6-thinking'] },
-    { id: 'gpt-5-6', label: 'GPT-5.6', efforts: ['none', 'medium', 'high', 'xhigh'] }];
-  Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: { state: 'ready', models } }) } });
-  const { initChatModels, applyChatModels } = await import('../src/renderer/chat-models.js');
-  initChatModels(); applyChatModels({ multiAgent: {}, goal: {} } as Config); await Promise.resolve(); await Promise.resolve();
-  const helper = dom.window.document.getElementById('helperModel') as HTMLSelectElement;
-  expect([...helper.options].map(option => option.textContent)).toEqual(['GPT-6', 'GPT-5.6']);
-  expect(helper.value).toBe('gpt-6');
-  expect((dom.window.document.getElementById('helperReasoning') as HTMLSelectElement).value).toBe('high');
-});
+
+
 
 it.each([true, false])('a model-rejection refresh waits beyond cached availability (still available=%s)', async available => {
   dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
@@ -268,7 +245,6 @@ it('offers every observed model, including GPT-5.5 and future models, separately
   const slider = dom.window.document.querySelector<HTMLInputElement>('#composerPowerChoices input')!;
   expect(slider.max).toBe('2');
   expect([...dom.window.document.querySelectorAll<HTMLOptionElement>('#composerModel option')].map(option => option.value)).toEqual(['old', 'sol', 'future']);
-  expect([...dom.window.document.querySelectorAll<HTMLOptionElement>('#workerModel option')].some(option => option.value === 'old')).toBe(true);
   dom.window.document.querySelector<HTMLButtonElement>('[data-model="future"]')!.click();
   expect(confirmedComposerModel()).toEqual({ model: 'future', reasoningEffort: 'high' });
 });
@@ -285,26 +261,12 @@ it('disambiguates duplicate account model labels by their observed lane', async 
   Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: { state: 'ready', requestedAt: 1, observedAt: 2, models } }) } });
   const { initChatModels, applyChatModels } = await import('../src/renderer/chat-models.js');
   initChatModels(); applyChatModels({ multiAgent: {}, goal: {} } as Config); await Promise.resolve();
-  const labels = [...dom.window.document.querySelectorAll<HTMLOptionElement>('#workerModel option')].map(option => option.textContent);
-  expect(labels).toEqual(['Automatic', '5.6 · Instant', '5.6 · Reasoning', '5.5 · Instant', '5.5 · Reasoning']);
-  expect([...dom.window.document.querySelectorAll<HTMLOptionElement>('#workerModel option')].map(option => option.value)).toEqual(['', ...models.map(model => model.id)]);
+  const labels = [...dom.window.document.querySelectorAll<HTMLOptionElement>('#composerModel option')].map(option => option.textContent);
+  expect(labels).toEqual(['5.6 · Instant', '5.6 · Reasoning', '5.5 · Instant', '5.5 · Reasoning']);
+  expect([...dom.window.document.querySelectorAll<HTMLOptionElement>('#composerModel option')].map(option => option.value)).toEqual(models.map(model => model.id));
 });
 
-it('shows a sub-agent default that was never chosen as Automatic, which is what workers then use', async () => {
-  dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
-  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
-  const models = [{ id: 'gpt-6', label: 'GPT-6', efforts: ['medium', 'high'] }, { id: 'gpt-5-6', label: '5.6', efforts: ['none'] }];
-  Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: { state: 'ready', requestedAt: 1, observedAt: 2, models } }) } });
-  const { initChatModels, applyChatModels } = await import('../src/renderer/chat-models.js');
-  initChatModels(); applyChatModels({ multiAgent: { defaultModel: '', defaultReasoning: '' }, goal: {} } as Config); await Promise.resolve();
-  const shown = (id: string) => { const select = dom.window.document.getElementById(id) as HTMLSelectElement; return [select.value, select.selectedOptions[0]?.textContent]; };
-  expect(shown('workerModel')).toEqual(['', 'Automatic']);
-  expect(shown('workerReasoning')).toEqual(['', 'Automatic']);
-  // A chosen default stays exactly that, with its own efforts.
-  applyChatModels({ multiAgent: { defaultModel: 'gpt-6', defaultReasoning: 'high' }, goal: {} } as Config); await Promise.resolve();
-  expect(shown('workerModel')).toEqual(['gpt-6', 'GPT-6']);
-  expect(shown('workerReasoning')).toEqual(['high', 'High']);
-});
+
 
 it('binds composer selection to the selected session across delayed catalog, user edits and A-B-A navigation', async () => {
   dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
@@ -351,9 +313,6 @@ it('uses ordinary new-chat defaults only when there is no per-conversation selec
 
   applyComposerSessionModel(null, null);
   expect(confirmedComposerModel()).toEqual({ model: 'gpt-5.6-sol', reasoningEffort: 'xhigh' });
-  expect((dom.window.document.getElementById('workerModel') as HTMLSelectElement).value).toBe('gpt-6-pro');
-  expect((dom.window.document.getElementById('workerReasoning') as HTMLSelectElement).value).toBe('pro');
-  expect((dom.window.document.getElementById('helperReasoning') as HTMLSelectElement).value).toBe('high');
 
   applyComposerSessionModel('existing:1', { model: 'gpt-5.6-sol', reasoningEffort: 'high', observedAt: 3 });
   expect(confirmedComposerModel()).toEqual({ model: 'gpt-5.6-sol', reasoningEffort: 'high' });
@@ -363,32 +322,7 @@ it('uses ordinary new-chat defaults only when there is no per-conversation selec
   expect(confirmedComposerModel()).toEqual({ model: 'gpt-5.6-sol', reasoningEffort: 'xhigh' });
 });
 
-it('keeps ordinary new-chat defaults Automatic through an explicit model refresh', async () => {
-  dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
-  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
-  const catalog = {
-    state: 'ready' as const, requestedAt: 1, observedAt: 2,
-    models: [{ id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', efforts: ['high', 'xhigh'] as const }]
-  };
-  let resolveRefresh!: (value: any) => void;
-  const requestChatModels = vi.fn(() => new Promise<any>(resolve => { resolveRefresh = resolve; }));
-  Object.assign(dom.window, { api: {
-    getChatModels: async () => ({ ok: true, data: catalog }),
-    requestChatModels
-  } });
-  const { initChatModels, applyChatModels } = await import('../src/renderer/chat-models.js');
-  initChatModels(); applyChatModels({ ui: {}, multiAgent: {}, goal: {} } as unknown as Config); await Promise.resolve();
-  const model = dom.window.document.getElementById('defaultChatModel') as HTMLSelectElement;
-  const reasoning = dom.window.document.getElementById('defaultChatReasoning') as HTMLSelectElement;
-  expect([model.value, reasoning.value]).toEqual(['', '']);
 
-  const refresh = dom.window.document.getElementById('refreshChatModels') as HTMLButtonElement;
-  refresh.dispatchEvent(new dom.window.Event('click', { bubbles: true }));
-  expect(requestChatModels).toHaveBeenCalledTimes(1);
-  resolveRefresh({ ok: true, data: { ...catalog, requestedAt: 3, observedAt: 4 } });
-  await new Promise(resolve => setTimeout(resolve, 0));
-  expect([model.value, reasoning.value]).toEqual(['', '']);
-});
 
 it('renders the two observed Pro generations separately and sends their exact selection identities', async () => {
   dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
@@ -423,7 +357,7 @@ it('renders the two observed Pro generations separately and sends their exact se
 
 it('replaces loading with the backend failure reason and an enabled retry control', async () => {
   dom = new JSDOM('<span id="composerModelLabel"></span><p id="composerModelStatus"></p><button id="refreshComposerModels"></button>' +
-    ['composerModel', 'composerReasoning', 'workerModel', 'workerReasoning', 'helperModel', 'helperReasoning'].map(id => `<select id="${id}"><option value="">Default</option></select>`).join(''));
+    ['composerModel', 'composerReasoning'].map(id => `<select id="${id}"><option value="">Default</option></select>`).join(''));
   const pending = { state: 'pending', requestedAt: 1, observedAt: null, models: [] };
   const failed = { ...pending, state: 'unavailable', error: 'Model discovery timed out. Retry.' };
   const getChatModels = vi.fn(async () => ({ ok: true, data: pending }));
@@ -442,9 +376,9 @@ it('replaces loading with the backend failure reason and an enabled retry contro
   expect(dom.window.document.getElementById('composerModelStatus')!.textContent).toContain('timed out');
 });
 
-it('uses observed account choices, preserves unverified defaults, and clears incompatible effort on model change', async () => {
-  dom = new JSDOM('<span id="composerModelLabel"></span><p id="chatModelStatus"></p>' +
-    ['composerModel', 'composerReasoning', 'workerModel', 'workerReasoning', 'helperModel', 'helperReasoning'].map(id => `<select id="${id}"><option value="">Default</option></select>`).join(''));
+it('uses observed composer choices and clears incompatible effort on model change', async () => {
+  dom = new JSDOM('<span id="composerModelLabel"></span><p id="composerModelStatus"></p>' +
+    ['composerModel', 'composerReasoning'].map(id => `<select id="${id}"><option value="">Default</option></select>`).join(''));
   const observed = { state: 'ready', requestedAt: 1, observedAt: Date.now(), models: [
     { id: 'first', label: 'GPT-5.6 Sol', efforts: ['high'] }, { id: 'gpt-6-thinking', label: 'GPT-6', efforts: ['medium'] }
   ] };
@@ -456,21 +390,6 @@ it('uses observed account choices, preserves unverified defaults, and clears inc
   applyChatModels({ multiAgent: { defaultModel: 'unseen', defaultReasoning: 'high' }, goal: {} } as Config);
   await Promise.resolve();
   const select = (id: string) => dom.window.document.getElementById(id) as HTMLSelectElement;
-  expect(select('workerModel').value).toBe('unseen');
-  expect(select('workerModel').selectedOptions[0]!.disabled).toBe(true);
-  expect(select('workerModel').selectedOptions[0]!.textContent).toBe('unseen');
-  expect(dom.window.document.getElementById('workerModelVerification')!.textContent).toBe('Unverified');
-  // The badge says what runs instead, not just that something is wrong.
-  expect(dom.window.document.getElementById('workerModelVerification')!.title)
-    .toBe("This ChatGPT account doesn't offer this model, so ChatGPT's current model is used.");
-  expect(dom.window.document.getElementById('helperModelVerification')!.hasAttribute('hidden')).toBe(true);
-  // The built-in helper default is the GPT-6 family; this account lists it as gpt-6-thinking, which it resolves to.
-  expect(select('helperModel').value).toBe('gpt-6-thinking');
-  // Selects without the badge still say so in the option itself.
-  applyChatModels({ multiAgent: { defaultModel: 'unseen', defaultReasoning: 'high' }, goal: { helperModel: 'first', helperReasoning: 'ultra' } } as Config);
-  await Promise.resolve();
-  expect(select('helperReasoning').value).toBe('ultra');
-  expect(select('helperReasoning').selectedOptions[0]!.textContent).toBe('ultra · not verified');
   expect([...select('composerModel').options].map(row => row.value)).toEqual(['first', 'gpt-6-thinking']);
   select('composerModel').value = 'first'; select('composerModel').dispatchEvent(new dom.window.Event('change'));
   expect([...select('composerReasoning').options].map(row => row.value)).toEqual(['high']);
@@ -641,50 +560,9 @@ it('paints catalog pushes immediately and refuses late startup reads without ref
   applyChatModels(config); applyChatModels(config);
   expect(getChatModels).toHaveBeenCalledTimes(1);
 });
-it('preserves an observed saved execution slug together with its Pro reasoning', async () => {
-  dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
-  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
-  Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: { state: 'ready', requestedAt: 1, observedAt: 2,
-    models: [{ id: '5.6', label: 'GPT-5.6 Sol', efforts: ['high', 'pro'], aliases: ['gpt-5-6-thinking', 'gpt-5-6-pro'] }] } }) } });
-  const { initChatModels, applyChatModels } = await import('../src/renderer/chat-models.js');
-  initChatModels(); applyChatModels({ multiAgent: { defaultModel: 'gpt-5-6-pro', defaultReasoning: 'pro' }, goal: {} } as Config); await Promise.resolve();
-  const model = dom.window.document.getElementById('workerModel') as HTMLSelectElement;
-  expect(model.value).toBe('gpt-5-6-pro'); expect([...model.options].map(option => option.value)).toEqual(['', '5.6', 'gpt-5-6-pro']);
-  expect((dom.window.document.getElementById('workerReasoning') as HTMLSelectElement).value).toBe('pro');
-});
-it('preserves worker execution aliases without inferring a different family effort', async () => {
-  dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
-  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
-  Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: { state: 'ready', models: [
-    { id: 'family', label: 'Future model', efforts: ['high', 'pro'], aliases: ['future-thinking', 'future-pro'] }
-  ] } }) } });
-  const { initChatModels, applyChatModels } = await import('../src/renderer/chat-models.js');
-  initChatModels(); applyChatModels({ multiAgent: { defaultModel: 'future-pro', defaultReasoning: null }, goal: {} } as unknown as Config);
-  await Promise.resolve();
-  const model = dom.window.document.getElementById('workerModel') as HTMLSelectElement;
-  const effort = dom.window.document.getElementById('workerReasoning') as HTMLSelectElement;
-  expect(model.value).toBe('future-pro'); expect(model.selectedOptions[0]!.disabled).toBe(false); expect(effort.value).toBe('');
-  model.value = 'family'; model.dispatchEvent(new dom.window.Event('change'));
-  expect(effort.value).toBe('high');
-});
-it.each(['5.6', 'gpt-5.6-sol', 'GPT-5.6 Sol', 'gpt-5-6-thinking'])('keeps saved Sol High selected across reordered catalogs: %s', async saved => {
-  dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
-  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
-  let receive!: (catalog: any) => void;
-  const models = [
-    { id: '6', label: 'GPT-6 Pro', efforts: ['pro'], aliases: ['gpt-6-pro'] },
-    { id: '5.6', label: 'GPT-5.6 Sol', efforts: ['none', 'medium', 'high', 'xhigh', 'pro'], aliases: ['gpt-5-6-thinking', 'gpt-5-6-pro'] }
-  ];
-  Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: { state: 'ready', models } }), onChatModelsChanged: (listener: typeof receive) => { receive = listener; } } });
-  const { initChatModels, applyChatModels } = await import('../src/renderer/chat-models.js');
-  initChatModels(); applyChatModels({ multiAgent: { defaultModel: saved, defaultReasoning: 'high' }, goal: {} } as Config); await Promise.resolve();
-  const check = () => {
-    const model = dom.window.document.getElementById('workerModel') as HTMLSelectElement;
-    expect(model.value).toBe(saved === 'gpt-5-6-thinking' ? saved : '5.6'); expect(model.selectedOptions[0]!.disabled).toBe(false);
-    expect((dom.window.document.getElementById('workerReasoning') as HTMLSelectElement).value).toBe('high');
-  };
-  check(); receive({ state: 'ready', models: [...models].reverse() }); check();
-});
+
+
+
 
 it('keeps an exact default exact without a list, and offers Automatic instead of assuming it (#104, #864)', async () => {
   dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
@@ -746,30 +624,4 @@ it('glides the effort thumb, picks the nearest effort, settles on release and st
   slider.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Home' }));
   expect(confirmedComposerModel()).toEqual({ model: 'think', reasoningEffort: 'medium' });
   expect(slider.getAttribute('aria-valuetext')).toBe('Medium');
-});
-
-it('offers Off, the Goal chat\'s own model and this account\'s models for the step reviewer, and keeps an unoffered choice visible (#1832)', async () => {
-  dom = new JSDOM('<span id="composerModelLabel"></span><p id="chatModelStatus"></p>' +
-    ['composerModel', 'composerReasoning', 'workerModel', 'workerReasoning', 'helperModel', 'helperReasoning', 'goalReviewer'].map(id => `<select id="${id}"></select>`).join(''));
-  const observed = { state: 'ready', requestedAt: 1, observedAt: Date.now(), models: [
-    { id: 'first', label: 'GPT-5.6 Sol', efforts: ['high'] }, { id: 'gpt-6-thinking', label: 'GPT-6', efforts: ['medium'] }
-  ] };
-  Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: observed }) } });
-  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
-  const { initChatModels, applyChatModels } = await import('../src/renderer/chat-models.js');
-  initChatModels();
-  const reviewer = dom.window.document.getElementById('goalReviewer') as HTMLSelectElement;
-  applyChatModels({ multiAgent: {}, goal: {} } as Config);
-  await new Promise(resolve => setTimeout(resolve, 0));
-  expect([...reviewer.options].map(row => [row.value, row.textContent])).toEqual([
-    ['', 'Off'], ['same', 'Same model as the Goal chat'], ['first', 'GPT-5.6 Sol'], ['gpt-6-thinking', 'GPT-6']
-  ]);
-  expect(reviewer.value).toBe('');
-  applyChatModels({ multiAgent: {}, goal: { reviewerModel: 'same' } } as Config);
-  expect(reviewer.value).toBe('same');
-  // A model this account no longer offers stays chosen and visible, marked: the review then uses the chat's model.
-  applyChatModels({ multiAgent: {}, goal: { reviewerModel: 'retired-model' } } as Config);
-  expect(reviewer.value).toBe('retired-model');
-  expect(reviewer.selectedOptions[0]!.disabled).toBe(true);
-  expect(reviewer.selectedOptions[0]!.textContent).toBe('retired-model · not verified');
 });

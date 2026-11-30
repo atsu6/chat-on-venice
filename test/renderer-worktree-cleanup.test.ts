@@ -29,23 +29,22 @@ function offer(changes: Partial<WorkerWorktreeCleanupOffer> = {}): WorkerWorktre
     dirty: false, ignoredFiles: false, uniqueCommits: false, changeCount: 0, ...changes };
 }
 
-it('keeps retained checkout cleanup in a separate Settings section after worker controls', () => {
+it('keeps retained checkout cleanup on shared Tools without retired worker controls', () => {
   const document = new JSDOM(html).window.document;
-  const workerList = document.querySelector('#swarmList')!;
-  const clearWorkers = document.querySelector('#swarmReset')!;
+  const workerList = document.querySelector('#swarmList');
+  const clearWorkers = document.querySelector('#swarmReset');
   const cleanupHeading = [...document.querySelectorAll<HTMLElement>('.settings-section-head h2')]
     .find(node => node.textContent?.trim() === 'Worker checkouts');
   expect(cleanupHeading).toBeDefined();
   const cleanupSection = cleanupHeading!.closest('section')!;
   expect(cleanupSection.querySelector('.settings-surface')).not.toBeNull();
-  expect(cleanupSection.contains(workerList)).toBe(false);
-  expect(cleanupSection.contains(clearWorkers)).toBe(false);
-  expect(cleanupSection.compareDocumentPosition(clearWorkers) & document.defaultView!.Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  expect(workerList).toBeNull(); expect(clearWorkers).toBeNull();
+  expect(cleanupSection.dataset.agentsPage).toBe('tools');
   const cleanupActions = [...cleanupSection.querySelectorAll('button')];
   expect(cleanupActions.map(button => button.id)).toContain('worktreeCleanupReview');
   expect(cleanupActions.some(button => button.textContent?.includes('Review checkouts'))).toBe(true);
   expect(cleanupSection.querySelector('#worktreeCleanupList')).not.toBeNull();
-  expect(workerList.querySelector('[data-worktree-review], .worktree-cleanup-review')).toBeNull();
+  expect(cleanupSection.querySelectorAll('[data-worktree-review]')).toHaveLength(1);
 });
 
 it('uses the Settings page scroller for the cleanup list without a nested scrolling pane', () => {

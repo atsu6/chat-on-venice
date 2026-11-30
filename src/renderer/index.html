@@ -60,9 +60,6 @@
         <button data-tab="appearance" type="button"><i class="ico ph ph-sun" aria-hidden="true"></i>Appearance</button>
         <div class="tabs-group" role="group" aria-labelledby="tabsAgentsLabel">
           <span class="tabs-group-label" id="tabsAgentsLabel">Agents</span>
-          <button data-tab="agents-goal" type="button"><i class="ico ph ph-arrows-clockwise" aria-hidden="true"></i>Goal &amp; Loop</button>
-          <button data-tab="agents-models" type="button"><i class="ico ph ph-brain" aria-hidden="true"></i>Models</button>
-          <button data-tab="agents-workers" type="button"><i class="ico ph ph-robot" aria-hidden="true"></i>Workers</button>
           <button data-tab="agents-tools" type="button"><i class="ico ph ph-shield-check" aria-hidden="true"></i>Tools &amp; access</button>
           <button data-tab="agents-browser" type="button"><i class="ico ph ph-globe-hemisphere-west" aria-hidden="true"></i>Connection &amp; history</button>
         </div>
@@ -1001,313 +998,9 @@
                 </div>
               </div>
 
-              <!--
-                Settings, and only settings that change behaviour.
-
-                Three rows. Everything that used to be explained in six paragraphs here is
-                either a fact about where files go - which belongs in the docs, not in a
-                property sheet - or a threshold that now has exactly one number instead of
-                three overlapping ones. The pairing instructions moved into Setup, where
-                the rest of the once-only work already lives.
-              -->
-              <div class="view settings-page-content automation-content" data-view="settings" data-agents-current="goal" hidden>
-                <header class="settings-page-head automation-page-head" data-agents-page="goal"><div><h1>Goal &amp; Loop</h1><p>How chats keep going on their own, and what the app says when it continues.</p></div></header>
-                <header class="settings-section-head automation-section-head" data-agents-page="goal"><div><h2 class="settings-section-title">Unfinished answers</h2><p>When a chat stops mid-answer, the app can continue it for you.</p></div></header>
-                <div class="settings-surface pane" data-agents-page="goal">
-                  <label class="setting">
-                    <span class="setting-text">
-                      <b>Automatically recover unfinished answers</b>
-                      <em>Continue an interrupted answer when the app can verify the unfinished turn.</em>
-                    </span>
-                    <input id="autoContinue" type="checkbox" />
-                  </label>
-                  <details class="setting-timing"><summary><svg class="disclosure-chevron sum-chev" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5 10.5 8 6 12.5"></path></svg>Recovery timing details</summary><p>Recover unfinished answers, including in Goal and Loop. Reload after 2 minutes without progress (Pro: 10). If still generating, wait 1 more minute (Pro: 5), then stop and send. A final answer selects Goal or Loop instead of Continue. Undelivered steps get at most three page reloads (after 2, 5, and 10 minutes); recovery then stops visibly while the original pending work remains saved.</p></details>
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b>Continue prompt</b>
-                      <em>Your own words for the automatic Continue that recovers an unfinished answer. The app still adds a note to check work already done. Fresh turns keep their own message.</em>
-                    </span>
-                    <button class="btn" id="customContinueEdit" type="button">Edit prompt</button>
-                  </div>
-                  <div class="field goal-prompt" id="customContinuePanel" hidden>
-                    <label for="customContinue">Continue prompt</label>
-                    <textarea dir="auto" id="customContinue" rows="3" spellcheck="false"></textarea>
-                    <p class="hint">Saved when you leave the editor. Leave it empty to use the built-in phrases.</p>
-                    <div class="step-actions">
-                      <button class="btn" id="customContinueReset" type="button">Restore default</button>
-                    </div>
-                  </div>
-                  <div class="setting"><span class="setting-text"><b id="rotateTurnMinutesTitle">Start a fresh turn after</b><em>Long work continues in a new turn with an automatic Continue, right after a tool result. Shorter turns break less often. Also in Goal and Loop chats; not with Pro models or in sub-agents’ own chats.</em></span><select id="rotateTurnMinutes" aria-labelledby="rotateTurnMinutesTitle"><option value="0">Off</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></div>
-                  <label class="setting"><span class="setting-text"><b>Stop and continue when ChatGPT offers no Send</b><em>Some chats show only Stop at a tool result, so the fresh turn's Continue can't be sent there. After that happens twice in a turn, the app stops the turn right after a result and sends the Continue once the stop shows. Goal and Loop stay on, and a step that arrives meanwhile is not run.</em></span><input id="rotateStopFallback" type="checkbox" /></label>
-                </div>
-                <header class="settings-section-head automation-section-head" data-agents-page="goal"><div><h2 class="settings-section-title">Goal</h2><p>What Goal checks before it calls a task done.</p></div></header>
-                <div class="settings-surface pane" data-agents-page="goal">
-                  <label class="setting"><span class="setting-text"><b>Review Goal completion</b><em>When Goal reports completion without proof, the result stays unverified and the reply stays pending. Session finish keeps its hold active, asks the model to keep the turn open, and may notify you. Off by default.</em></span><input id="finishHoldOnStop" type="checkbox" /></label>
-                  <div class="setting"><label class="setting-text" for="goalReviewer"><b>Review each Goal step's changes</b><em>A reviewer worker checks each Goal step's edits; its findings go into the next step. Uses more of your ChatGPT usage and covers only edits made with the edit tools.</em></label><select id="goalReviewer"></select></div>
-                  <div class="setting" id="goalReviewerWorkersRow" hidden><span class="setting-text"><b>Sub-agents are off</b><em>The reviewer runs as a worker chat, so it needs Sub-agents. Nothing is reviewed until they are on.</em></span><button class="btn" id="goalReviewerWorkers" type="button">Turn on Sub-agents</button></div>
-                  <div class="setting"><span class="setting-text"><b id="goalBackendTitle">Goal response source</b><em>Where Goal's next message comes from: a separate ChatGPT chat in your account, your API key (most reliable), or Offline (prepared messages, no API cost).</em></span><select id="goalBackend" aria-labelledby="goalBackendTitle"><option value="chatgpt">Separate ChatGPT chat</option><option value="api">API key · Most reliable</option><option value="templates">Offline · No API cost</option></select></div>
-                </div>
-                <header class="settings-section-head automation-section-head" data-agents-page="goal"><div><h2 class="settings-section-title">Loop</h2><p>Where Loop writes its next message.</p></div></header>
-                <div class="settings-surface pane" data-agents-page="goal">
-                  <div class="setting"><span class="setting-text"><b id="loopBackendTitle">Loop response source</b><em>Where Loop's next message comes from: your API key (most reliable) or a separate ChatGPT chat in your account. Loop keeps going until you turn it off.</em></span><select id="loopBackend" aria-labelledby="loopBackendTitle"><option value="api">API key · Most reliable</option><option value="chatgpt">Separate ChatGPT chat</option></select></div>
-                </div>
-                <header class="settings-section-head automation-section-head" data-agents-page="goal"><div><h2 class="settings-section-title">Models for Goal, Loop and Plan</h2><p>The ChatGPT model that writes their messages and plans.</p></div></header>
-                <div class="settings-surface pane" data-agents-page="goal">
-                  <div class="setting"><span class="setting-text"><b>Goal, Loop and Plan model</b><em>Model for ChatGPT-generated messages and plans.</em></span><select id="helperModel" aria-label="Goal, Loop and Plan model"></select></div>
-                  <div class="setting"><span class="setting-text"><b>Goal, Loop and Plan reasoning</b><em>Used with the ChatGPT model above; independent from API reasoning.</em></span><select id="helperReasoning" aria-label="Goal, Loop and Plan reasoning"></select></div>
-                  <label class="setting"><span class="setting-text"><b>Plan generation</b><em>Create staged tasks. ChatGPT uses the Goal, Loop and Plan model above; API uses the model and reasoning in API provider settings.</em></span><select id="planBackend"><option value="chatgpt">ChatGPT</option><option value="api">API provider</option></select></label>
-                </div>
-                <header class="settings-section-head automation-section-head" data-agents-page="goal"><div><h2 class="settings-section-title">Handoffs</h2><p>What Compact &amp; Resume carries over.</p></div></header>
-                <div class="settings-surface pane" data-agents-page="goal">
-                  <label class="setting"><span class="setting-text"><b>Include tool details in handoffs</b><em>Compact &amp; Resume briefs keep tool calls and their results. Goal and Loop always read only your messages and the assistant's updates and answers.</em></span><input id="goalIncludeToolCalls" type="checkbox" /></label>
-                </div>
-                <header data-agents-page="goal" class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Keep the turn open</h2><p>What happens near the end of a long turn.</p></div></header>
-                <div data-agents-page="goal" class="settings-surface pane">
-                  <label class="setting"><span class="setting-text"><b>Session finish</b><em>Holds the turn open near its end so the next step arrives in the same turn. Goal and Loop use it with GPT-6 Pro, Loop also with older Pro models; other models only when your message asks. Turning it on changes the Core plugin's tools, so ChatGPT needs a plugin refresh (automatic after 20 seconds with Automatic plugin refresh).</em></span><input id="finishTool" type="checkbox" /></label>
-                  <div class="setting"><span class="setting-text"><b id="finishLeadMinutesTitle">Requested notice</b><em>How long before its end the model should hold the turn. A request to the model, not a guaranteed countdown.</em></span><select id="finishLeadMinutes" aria-labelledby="finishLeadMinutesTitle"><option value="3">3 minutes</option><option value="5">5 minutes</option></select></div>
-                  <p class="muted">When the model ends the turn this way with Goal or Loop on in this chat, the next step is written from that prompt and response source. Otherwise you get a notification.</p>
-                  </div>
-                <header data-agents-page="goal" class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Continuation prompts</h2><p>Shape what Compact &amp; Resume keeps and how Goal and Loop write their next instruction.</p></div></header>
-                <div data-agents-page="goal" class="settings-surface pane">
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b>Handoff prompt</b>
-                      <em>Controls what Compact &amp; Resume preserves in the brief. Continuation identity and recovery rules stay fixed.</em>
-                    </span>
-                    <button class="btn" id="handoffPromptEdit" type="button">Edit prompt</button>
-                  </div>
-
-                  <div class="field goal-prompt" id="handoffPromptPanel" hidden>
-                    <label for="handoffPrompt">Handoff prompt</label>
-                    <textarea dir="auto" id="handoffPrompt" rows="14" spellcheck="false"></textarea>
-                    <p class="hint">Saved when you leave the editor. This changes brief content only; Compact &amp; Resume protocol framing remains fixed.</p>
-                    <div class="step-actions">
-                      <button class="btn" id="handoffPromptReset" type="button">Restore default</button>
-                    </div>
-                  </div>
-
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b>Goal prompt, no task</b>
-                      <em>Reads the goal from your messages and stops when it is complete.</em>
-                    </span>
-                    <button class="btn" id="goalPromptEdit" type="button">Edit prompt</button>
-                  </div>
-
-                  <div class="field goal-prompt" id="goalPromptPanel" hidden>
-                    <label for="goalPrompt">Goal prompt, no task</label>
-                    <textarea dir="auto" id="goalPrompt" rows="14" spellcheck="false"></textarea>
-                    <p class="hint">Saved when you leave the editor. Keep <code>NO_REPLY</code> as the exact stop response.</p>
-                    <div class="step-actions">
-                      <button class="btn" id="goalPromptReset" type="button">Restore default</button>
-                    </div>
-                  </div>
-
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b>Goal prompt, with a task</b>
-                      <em>Uses the objective saved in the chat controls. Stops when every requirement is met.</em>
-                    </span>
-                    <button class="btn" id="goalObjectivePromptEdit" type="button">Edit prompt</button>
-                  </div>
-
-                  <div class="field goal-prompt" id="goalObjectivePromptPanel" hidden>
-                    <label for="goalObjectivePrompt">Goal prompt, with a task</label>
-                    <textarea dir="auto" id="goalObjectivePrompt" rows="14" spellcheck="false"></textarea>
-                    <p class="hint">Saved when you leave the editor. Keep <code>NO_REPLY</code> as the exact stop response.</p>
-                    <div class="step-actions">
-                      <button class="btn" id="goalObjectivePromptReset" type="button">Restore default</button>
-                    </div>
-                  </div>
-
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b>Loop prompt</b>
-                      <em>Writes the next instruction after each answer, until you turn Loop off.</em>
-                    </span>
-                    <button class="btn" id="goalLoopPromptEdit" type="button">Edit prompt</button>
-                  </div>
-
-                  <div class="field goal-prompt" id="goalLoopPromptPanel" hidden>
-                    <label for="goalLoopPrompt">Loop prompt</label>
-                    <textarea dir="auto" id="goalLoopPrompt" rows="14" spellcheck="false"></textarea>
-                    <p class="hint">Saved when you leave the editor. There is no stop response here - the app refuses one and asks again.</p>
-                    <div class="step-actions">
-                      <button class="btn" id="goalLoopPromptReset" type="button">Restore default</button>
-                    </div>
-                  </div>
-
-                  </div>
-
-                <header class="settings-page-head automation-page-head" data-agents-page="models"><div><h1>Models</h1><p>Which models chats, sub-agents and the API provider use.</p></div></header>
-                <header data-agents-page="models" class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">ChatGPT models</h2><p>Choose the default model and reasoning for new chats and sub-agents, from what your account offers.</p></div></header>
-                <div data-agents-page="models" class="settings-surface pane">
-                  <div class="setting"><span class="setting-text"><b>Available ChatGPT models</b><em id="chatModelStatus">Read model choices from your account.</em></span><button class="btn" id="refreshChatModels" type="button">Refresh</button></div>
-                  <div class="setting"><span class="setting-text"><b id="defaultChatModelTitle">Default new-chat model</b><em>Used when you start a new chat. A chat you continue keeps its own model.</em></span><select id="defaultChatModel" aria-labelledby="defaultChatModelTitle"><option value="">Automatic</option></select></div>
-                  <div class="setting"><span class="setting-text"><b id="defaultChatReasoningTitle">Default new-chat reasoning</b><em>Used with the ordinary chat model above; workers and helpers keep their own defaults.</em></span><select id="defaultChatReasoning" aria-labelledby="defaultChatReasoningTitle"><option value="">Automatic</option></select></div>
-                  <div class="setting"><span class="setting-text"><b id="workerModelTitle">Default sub-agent model</b><em>Used when a sub-agent starts. The app checks it in ChatGPT first.</em></span><select id="workerModel" aria-labelledby="workerModelTitle"><option value="" disabled>No observed choices</option></select></div>
-                  <div class="setting"><span class="setting-text"><b id="workerReasoningTitle">Default sub-agent reasoning</b><em>Used with the sub-agent model above.</em></span><select id="workerReasoning" aria-labelledby="workerReasoningTitle"><option value="" disabled>No observed choices</option></select></div>
-                  </div>
-                <header data-agents-page="models" class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">API provider</h2><p>Set the provider, model, and credentials for API-based decisions.</p></div></header>
-                <div data-agents-page="models" class="settings-surface pane">
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b id="goalProviderTitle">Provider</b>
-                      <em>OpenRouter, or your own OpenAI-compatible endpoint (Ollama, vLLM, LM Studio, a gateway) for the API response source.</em>
-                    </span>
-                    <select id="goalProvider" aria-labelledby="goalProviderTitle">
-                      <option value="openrouter">OpenRouter</option>
-                      <option value="custom">Custom endpoint</option>
-                    </select>
-                  </div>
-
-                  <div class="field" id="goalCustomPanel" hidden>
-                    <label for="goalBaseUrl">Endpoint base URL</label>
-                    <input id="goalBaseUrl" type="text" spellcheck="false" placeholder="http://localhost:11434/v1" autocomplete="off" />
-                    <p class="hint">https, or http on localhost. <code>/chat/completions</code> and <code>/models</code> are called under it.</p>
-                    <label for="goalCustomModel">Model</label>
-                    <input id="goalCustomModel" type="text" spellcheck="false" placeholder="llama3.1" autocomplete="off" />
-                    <p class="hint">Your endpoint's own model id, typed exactly as it serves it.</p>
-                    <label for="goalCustomKey">Endpoint API key (optional)</label>
-                    <input id="goalCustomKey" type="password" spellcheck="false" placeholder="leave empty for a keyless local server" autocomplete="off" />
-                    <p class="hint" id="goalCustomKeyState"></p>
-                    <div class="step-actions">
-                      <button class="btn" id="goalCustomKeyRemove" type="button">Remove stored key</button>
-                    </div>
-                  </div>
-                  <div class="field" id="goalKeyField">
-                    <label for="goalKey">OpenRouter API key</label>
-                    <input id="goalKey" type="password" spellcheck="false" placeholder="sk-or-v1-…" autocomplete="off" />
-                    <p class="hint" id="goalKeyState"></p>
-                    <div class="step-actions">
-                      <button class="btn" id="goalKeyRemove" type="button">Remove stored key</button>
-                      <button class="btn" type="button" data-link="https://openrouter.ai/settings/keys">
-                        <i class="ico ph ph-arrow-square-out" aria-hidden="true"></i>Open OpenRouter keys
-                      </button>
-                    </div>
-                  </div>
-                  <!--
-                    The catalogue is several hundred models long and changes weekly, so it is
-                    not fetched until somebody actually asks to change the one in use - and
-                    then twenty at a time, newest release first.
-                  -->
-                  <div class="setting" id="goalPickerRow">
-                    <span class="setting-text">
-                      <b>Model</b>
-                      <em id="goalModelName"></em>
-                    </span>
-                    <button class="btn" id="goalPick" type="button">Select model</button>
-                  </div>
-
-                  <div class="field" id="goalModels" hidden>
-                    <label class="plugin-search goal-model-search">
-                      <i class="ico ph ph-magnifying-glass" aria-hidden="true"></i>
-                      <input id="goalModelSearch" type="search" placeholder="Search models" aria-label="Search models" />
-                    </label>
-                    <div id="goalModelList" class="goal-models"></div>
-                    <p class="hint" id="goalModelsState"></p>
-                    <div class="step-actions">
-                      <button class="btn" id="goalMore" type="button">Load 20 more</button>
-                    </div>
-                  </div>
-
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b id="goalReasoningTitle">Reasoning</b>
-                      <em>Choose a reasoning level supported by the selected API model. Default uses the provider's setting.</em>
-                    </span>
-                    <select id="goalReasoning" aria-labelledby="goalReasoningTitle">
-                      <option value="default">Default</option>
-                    </select>
-                  </div>
-
-                  </div>
-                <header class="settings-page-head automation-page-head" data-agents-page="workers"><div><h1>Workers</h1><p>How many sub-agents work at once, and how they recover.</p></div></header>
-                <header data-agents-page="workers" class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Workers & recovery</h2><p>Set worker limits and which chats can resume after interruptions.</p></div></header>
-                <div data-agents-page="workers" class="settings-surface pane">
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b id="chatsAtOnceTitle">Chats working at once</b>
-                      <em>At most this many chats work at the same time, sub-agents included. Messages the app sends by itself wait their turn; a message you send always goes out.</em>
-                    </span>
-                    <select id="chatsAtOnce" aria-labelledby="chatsAtOnceTitle"><option value="0">Off</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option></select>
-                  </div>
-
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b id="maWorkersTitle">Sub-agent workers</b>
-                      <em>The most sub-agent chats one chat may run at once. Needs the browser extension to be connected.</em>
-                    </span>
-                    <input id="maWorkers" aria-labelledby="maWorkersTitle" class="num" type="number" min="1" max="8" step="1" />
-                  </div>
-
-                  <div class="setting">
-                    <span class="setting-text">
-                      <b id="globalMaWorkersTitle">Workers across all chats</b>
-                      <em>The most workers that may run at once over all your chats together. 0 means no extra limit; each chat still keeps the limit above.</em>
-                    </span>
-                    <input id="globalMaWorkers" aria-labelledby="globalMaWorkersTitle" class="num" type="number" min="0" max="64" step="1" />
-                  </div>
-
-                  <label class="setting">
-                    <span class="setting-text">
-                      <b>Recover other chats’ tabs</b>
-                      <em>Restore missing or unresponsive work chats. Goal and Loop chats recover automatically.</em>
-                    </span>
-                    <input id="recoverAgentTabs" type="checkbox" />
-                  </label>
-
-                  <label class="setting">
-                    <span class="setting-text">
-                      <b>Wait for sub-agents</b>
-                      <em>Goal and Loop wait until this chat's workers have reported before taking their next step, so they decide with the results. Messages you type or queue are sent as usual.</em>
-                    </span>
-                    <input id="waitForSubAgents" type="checkbox" />
-                  </label>
-
-                  <label class="setting">
-                    <span class="setting-text">
-                      <b>Isolate new workers in Git worktrees</b>
-                      <em>When a worker is started for a Git project, give it a separate approved workspace and branch. Requires an approved parent folder. Existing workers are unaffected; integration into your branch requires review.</em>
-                    </span>
-                    <input id="autoWorktrees" type="checkbox" />
-                  </label>
-
-                  <label class="setting">
-                    <span class="setting-text">
-                      <b>End background processes of workers asleep for more than 30 minutes</b>
-                      <em>The worker chat and its history stay reusable. Each cleanup is noted in that worker's transcript.</em>
-                    </span>
-                    <input id="endSleepingWorkerProcesses" type="checkbox" />
-                  </label>
-
-                  <label class="setting">
-                    <span class="setting-text">
-                      <b>Archive worker chats in ChatGPT when their task is done</b>
-                      <em>A couple of minutes after a worker reports its task done, its chat is archived in ChatGPT and leaves your chat list. If the main chat gives that worker more work, the app restores its chat first. Chats of cleared workers are archived too. You can restore any of them from ChatGPT's settings; this app keeps its transcript. Nothing is deleted.</em>
-                    </span>
-                    <input id="archiveWorkerChats" type="checkbox" />
-                  </label>
-
-                  <div id="swarmList"></div>
-                  <div class="step-actions">
-                    <button class="btn" id="swarmReset" type="button">Clear workers</button>
-                  </div>
-                </div>
-                <section data-agents-page="workers" id="worktreeCleanupSection" class="worktree-cleanup-section" aria-labelledby="worktreeCleanupTitle">
-                  <header class="settings-section-head automation-section-head">
-                    <div>
-                      <h2 id="worktreeCleanupTitle" class="settings-section-title">Worker checkouts</h2>
-                      <p>Review finished or cleared workers' separate Git checkouts. Their branches and committed work are always kept.</p>
-                    </div>
-                    <button class="btn btn-solid" id="worktreeCleanupReview" type="button" data-worktree-review="true" aria-controls="worktreeCleanupList">Review checkouts</button>
-                  </header>
-                  <div class="settings-surface pane worktree-cleanup-surface">
-                    <div id="worktreeCleanupList" class="worktree-cleanup-list" aria-live="polite" aria-relevant="additions removals text">
-                      <div class="setting worktree-cleanup-empty"><span class="setting-text"><b>Checkouts appear here when reviewed.</b><em>Nothing is removed automatically.</em></span></div>
-                    </div>
-                  </div>
-                </section>
+              <!-- Shared tool access, stored credentials, retained checkouts and connection/history.
+                   Retired provider behavior stays in config, not in a hidden editable form. -->
+              <div class="view settings-page-content automation-content" data-view="settings" data-agents-current="tools" hidden>
                 <header class="settings-page-head automation-page-head" data-agents-page="tools"><div><h1>Tools &amp; access</h1><p>Which chats may use this computer's tools, what Skills do, and how ChatGPT talks and writes.</p></div></header>
                 <header data-agents-page="tools" class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Chat access</h2><p>Which chats may use this computer's tools.</p></div></header>
                 <div data-agents-page="tools" class="settings-surface pane">
@@ -1331,6 +1024,42 @@
                 <div data-agents-page="tools" class="settings-surface pane">
                   <label class="setting"><span class="setting-text"><b>Auto-select Skills</b><em>Match one imported Skill by its exact name in the message, not by topic. Explicit Skill choices always win.</em></span><input id="autoSelectSkills" type="checkbox" /></label>
                 </div>
+                <header data-agents-page="tools" class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Stored API keys</h2><p id="storedApiKeysHelp">Manage saved API keys. These keys do not change Venice's browser connection.</p></div></header>
+                <div data-agents-page="tools" class="settings-surface pane">
+                  <div class="field" id="goalKeyField">
+                    <label for="goalKey">OpenRouter API key</label>
+                    <input id="goalKey" type="password" spellcheck="false" placeholder="sk-or-v1-…" autocomplete="off" />
+                    <p class="hint" id="goalKeyState"></p>
+                    <div class="step-actions">
+                      <button class="btn" id="goalKeyRemove" type="button">Remove stored key</button>
+                      <button class="btn" type="button" data-link="https://openrouter.ai/settings/keys">
+                        <i class="ico ph ph-arrow-square-out" aria-hidden="true"></i>Open OpenRouter keys
+                      </button>
+                    </div>
+                  </div>
+                  <div class="field" id="storedEndpointKey">
+                    <label for="goalCustomKey">Endpoint API key (optional)</label>
+                    <input id="goalCustomKey" type="password" spellcheck="false" placeholder="leave empty for a keyless local server" autocomplete="off" />
+                    <p class="hint" id="goalCustomKeyState"></p>
+                    <div class="step-actions">
+                      <button class="btn" id="goalCustomKeyRemove" type="button">Remove stored key</button>
+                    </div>
+                  </div>
+                </div>
+                <section data-agents-page="tools" id="worktreeCleanupSection" class="worktree-cleanup-section" aria-labelledby="worktreeCleanupTitle">
+                  <header class="settings-section-head automation-section-head">
+                    <div>
+                      <h2 id="worktreeCleanupTitle" class="settings-section-title">Worker checkouts</h2>
+                      <p>Review finished or cleared workers' separate Git checkouts. Their branches and committed work are always kept.</p>
+                    </div>
+                    <button class="btn btn-solid" id="worktreeCleanupReview" type="button" data-worktree-review="true" aria-controls="worktreeCleanupList">Review checkouts</button>
+                  </header>
+                  <div class="settings-surface pane worktree-cleanup-surface">
+                    <div id="worktreeCleanupList" class="worktree-cleanup-list" aria-live="polite" aria-relevant="additions removals text">
+                      <div class="setting worktree-cleanup-empty"><span class="setting-text"><b>Checkouts appear here when reviewed.</b><em>Nothing is removed automatically.</em></span></div>
+                    </div>
+                  </div>
+                </section>
                 <!-- #1856: the two parts of each new chat's instructions the person may rewrite; the rest stays fixed. -->
                 <header data-agents-page="tools" data-chatgpt-instructions class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Chat instructions</h2><p>How ChatGPT talks and writes in new chats. Its tools, permissions and workers stay fixed.</p></div></header>
                 <div data-agents-page="tools" data-chatgpt-instructions class="settings-surface pane">

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_GOAL_SYSTEM_PROMPT, DEFAULT_HANDOFF_PROMPT, catalogue, mountChat, projectSidebarFixture, settle, waitFor } from './renderer-state.harness.js';
+import { mountChat, projectSidebarFixture, settle, waitFor } from './renderer-state.harness.js';
 
 vi.mock('../src/renderer/workspace-terminal.js', () => ({ createWorkspaceTerminal: () => ({
   update: vi.fn(), show: vi.fn(), hide: vi.fn(), newTab: vi.fn(() => null),
@@ -179,95 +179,13 @@ it('does not turn whitespace in the OpenRouter key field into a remove-key reque
   expect(field.value).toBe('   ');
 });
 
-it('opens, saves and restores the editable goal prompt', async () => {
-  const mounted = await mountChat({ hasGoalKey: true });
-  const doc = mounted.window.document;
-  const panel = doc.getElementById('goalPromptPanel')!;
-  const edit = doc.getElementById('goalPromptEdit') as HTMLButtonElement;
-  const prompt = doc.getElementById('goalPrompt') as HTMLTextAreaElement;
 
-  expect(panel.hidden).toBe(true);
-  edit.click();
-  expect(panel.hidden).toBe(false);
-  expect(prompt.value).toBe(DEFAULT_GOAL_SYSTEM_PROMPT);
 
-  prompt.value = 'custom gate: continue only explicit missing work. otherwise NO_REPLY.';
-  prompt.dispatchEvent(new mounted.window.Event('change'));
-  await settle();
-  await settle();
-  expect(mounted.calls.at(-1)?.goal.prompt).toBe(prompt.value);
 
-  (doc.getElementById('goalPromptReset') as HTMLButtonElement).click();
-  await settle();
-  await settle();
-  expect(prompt.value).toBe(DEFAULT_GOAL_SYSTEM_PROMPT);
-  expect(mounted.calls.at(-1)?.goal.prompt).toBe(DEFAULT_GOAL_SYSTEM_PROMPT);
-});
 
-it('asks before Clear workers ends running workers and removes their histories', async () => {
-  const resetSwarm = vi.fn(async () => ({ ok: true as const, data: { running: false, agents: [], retainedHistory: false } }));
-  const mounted = await mountChat({ hasGoalKey: true }, [], { resetSwarm });
-  const w = mounted.window;
-  const button = w.document.getElementById('swarmReset') as HTMLButtonElement;
-  button.disabled = false;
-  const confirm = vi.fn(() => false);
-  w.confirm = confirm;
-  button.click();
-  await settle();
-  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('removed for good'));
-  expect(resetSwarm).not.toHaveBeenCalled();
-  confirm.mockReturnValue(true);
-  button.click();
-  await settle();
-  expect(resetSwarm).toHaveBeenCalledTimes(1);
-});
 
-it('opens, saves and restores the editable handoff prompt', async () => {
-  const mounted = await mountChat({ hasGoalKey: true });
-  const doc = mounted.window.document;
-  const panel = doc.getElementById('handoffPromptPanel')!;
-  const edit = doc.getElementById('handoffPromptEdit') as HTMLButtonElement;
-  const prompt = doc.getElementById('handoffPrompt') as HTMLTextAreaElement;
 
-  expect(panel.hidden).toBe(true);
-  edit.click();
-  expect(panel.hidden).toBe(false);
-  expect(prompt.value).toBe(DEFAULT_HANDOFF_PROMPT);
 
-  prompt.value = 'Keep only continuation-critical state and the exact next action.';
-  prompt.dispatchEvent(new mounted.window.Event('change'));
-  await settle();
-  await settle();
-  expect(mounted.calls.at(-1)?.compaction.handoffPrompt).toBe(prompt.value);
-
-  (doc.getElementById('handoffPromptReset') as HTMLButtonElement).click();
-  await settle();
-  await settle();
-  expect(prompt.value).toBe(DEFAULT_HANDOFF_PROMPT);
-  expect(mounted.calls.at(-1)?.compaction.handoffPrompt).toBe(DEFAULT_HANDOFF_PROMPT);
-});
-
-it('saves the Continue prompt from its editor, and Restore default sends the built-in phrases again', async () => {
-  const mounted = await mountChat();
-  const doc = mounted.window.document;
-  const automation = doc.querySelector('[data-view="settings"]')!;
-  const panel = doc.getElementById('customContinuePanel')!;
-  const prompt = doc.getElementById('customContinue') as HTMLTextAreaElement;
-  expect(automation.contains(prompt)).toBe(true);
-  expect(prompt.maxLength).toBe(500);
-  expect(panel.hidden).toBe(true);
-  (doc.getElementById('customContinueEdit') as HTMLButtonElement).click();
-  expect(panel.hidden).toBe(false);
-  expect(prompt.value).toBe('');
-
-  prompt.value = '  Keep going and run the tests at the end.  ';
-  prompt.dispatchEvent(new mounted.window.Event('change'));
-  await waitFor(() => expect(mounted.calls.at(-1)?.ui.customContinue).toBe('Keep going and run the tests at the end.'));
-
-  (doc.getElementById('customContinueReset') as HTMLButtonElement).click();
-  await waitFor(() => expect(mounted.calls.at(-1)?.ui).toMatchObject({ customContinue: undefined }));
-  expect(prompt.value).toBe('');
-});
 
 it('saves Personality and Writing style from their editors: own text, left out when empty, default again on Restore (#1856)', async () => {
   const { DEFAULT_CHAT_PERSONALITY, DEFAULT_CHAT_WRITING_STYLE, MAX_CHAT_STYLE_CHARS } = await import('../src/shared/chat-style.js');
@@ -369,28 +287,7 @@ it('offers the recording storage sizes, starting at 2 GB, and saves a larger cho
  * The catalogue is a network request to somebody else's service, so it happens when a person
  * asks for it and not when the settings tab is opened.
  */
-it('loads the model catalogue only when the picker is opened, twenty at a time', async () => {
-  const mounted = await mountChat({ hasGoalKey: true }, catalogue(45));
-  const doc = mounted.window.document;
-  expect(mounted.modelPages).toEqual([]);
 
-  (doc.getElementById('goalPick') as HTMLButtonElement).click();
-  await settle();
-  expect(mounted.modelPages).toHaveLength(1);
-  expect(doc.querySelectorAll('.goal-model')).toHaveLength(20);
-  // Newest first, which is the whole point of the ordering.
-  expect((doc.querySelector('.goal-model .goal-model-name') as HTMLElement).textContent).toBe('Model 0');
-  expect(doc.getElementById('goalModelsState')!.textContent).toContain('45');
-
-  (doc.getElementById('goalMore') as HTMLButtonElement).click();
-  await settle();
-  expect(doc.querySelectorAll('.goal-model')).toHaveLength(40);
-  (doc.getElementById('goalMore') as HTMLButtonElement).click();
-  await settle();
-  expect(doc.querySelectorAll('.goal-model')).toHaveLength(45);
-  // Nothing left to page, so the control stops offering.
-  expect((doc.getElementById('goalMore') as HTMLButtonElement).hidden).toBe(true);
-});
 
 /**
  * "Load 20 more" is the deliberate way to ask for the next page. Scrolling to the bottom of
@@ -401,166 +298,26 @@ it('loads the model catalogue only when the picker is opened, twenty at a time',
  * element scrolls it back to the top — so even once it paged, the reader was thrown back to
  * the newest model, which is the one they had just scrolled away from.
  */
-it('pages the catalogue in as the list is scrolled, without losing the reader\'s place', async () => {
-  const mounted = await mountChat({ hasGoalKey: true }, catalogue(45));
-  const doc = mounted.window.document;
-  (doc.getElementById('goalPick') as HTMLButtonElement).click();
-  await settle();
-  expect(doc.querySelectorAll('.goal-model')).toHaveLength(20);
 
-  // jsdom does no layout, so the box has to be described: a 260px window onto a list whose
-  // height follows the number of rows actually in it, the way the real one does.
-  const list = doc.getElementById('goalModelList')!;
-  Object.defineProperty(list, 'clientHeight', { value: 260, configurable: true });
-  Object.defineProperty(list, 'scrollHeight', {
-    get: () => list.querySelectorAll('.goal-model').length * 50,
-    configurable: true
-  });
-  Object.defineProperty(list, 'scrollTop', { value: 0, writable: true, configurable: true });
-  const scroll = (top: number): void => {
-    (list as unknown as { scrollTop: number }).scrollTop = top;
-    list.dispatchEvent(new mounted.window.Event('scroll'));
-  };
-
-  // Halfway down twenty rows: nothing is asked for.
-  scroll(300);
-  await settle();
-  expect(mounted.modelPages).toHaveLength(1);
-  expect(doc.querySelectorAll('.goal-model')).toHaveLength(20);
-
-  // At the end of them: the next twenty arrive without the button being touched.
-  scroll(740);
-  await settle();
-  expect(doc.querySelectorAll('.goal-model')).toHaveLength(40);
-  // And the list is still where it was left, not back at the newest model.
-  expect(list.scrollTop).toBe(740);
-
-  // Forty rows is 2000px now, so arriving at the end again pages in the last five.
-  scroll(1740);
-  await settle();
-  expect(doc.querySelectorAll('.goal-model')).toHaveLength(45);
-  expect((doc.getElementById('goalMore') as HTMLButtonElement).hidden).toBe(true);
-
-  // Nothing left to page: scrolling on does not ask OpenRouter again.
-  const spent = mounted.modelPages.length;
-  scroll(2200);
-  await settle();
-  expect(mounted.modelPages).toHaveLength(spent);
-});
 
 /**
  * A closed picker measures zero in every direction, which reads as "scrolled to the end".
  * Left unguarded, every repaint of the settings sheet would page the whole catalogue in
  * behind a panel nobody has open — hundreds of models, on somebody else's service.
  */
-it('never pages the catalogue while the picker is closed', async () => {
-  const mounted = await mountChat({ hasGoalKey: true }, catalogue(45));
-  const doc = mounted.window.document;
-  (doc.getElementById('goalPick') as HTMLButtonElement).click();
-  await settle();
-  expect(mounted.modelPages).toHaveLength(1);
 
-  // Close it again, then push a fresh state through: applyGoal repaints the list.
-  (doc.getElementById('goalPick') as HTMLButtonElement).click();
-  expect(doc.getElementById('goalModels')!.hidden).toBe(true);
-  mounted.push({ ...mounted.state, hasGoalKey: true });
-  await settle();
 
-  expect(mounted.modelPages).toHaveLength(1);
-  expect(doc.querySelectorAll('.goal-model')).toHaveLength(20);
-});
 
-it('searches the whole OpenRouter catalogue and clearing restores newest-first paging', async () => {
-  const mounted = await mountChat({ hasGoalKey: true }, catalogue(45));
-  const doc = mounted.window.document;
-  (doc.getElementById('goalPick') as HTMLButtonElement).click();
-  await settle();
-  expect(doc.querySelectorAll('.goal-model')).toHaveLength(20);
-
-  const search = doc.getElementById('goalModelSearch') as HTMLInputElement | null;
-  expect(search).not.toBeNull();
-  // It says what it does: it searches the whole catalogue, not a model field.
-  expect([search!.placeholder, search!.getAttribute('aria-label')]).toEqual(['Search models', 'Search models']);
-  search!.value = 'model-44';
-  search!.dispatchEvent(new mounted.window.Event('input', { bubbles: true }));
-  await settle(); await settle();
-
-  expect(mounted.modelPages.at(-1)?.query).toBe('model-44');
-  expect([...doc.querySelectorAll<HTMLElement>('.goal-model')].map(row => row.dataset.model)).toEqual(['vendor44/model-44']);
-
-  search!.value = '';
-  search!.dispatchEvent(new mounted.window.Event('input', { bubbles: true }));
-  await settle(); await settle();
-
-  expect(mounted.modelPages.at(-1)?.query).toBe('');
-  expect(doc.querySelectorAll('.goal-model')).toHaveLength(20);
-  expect((doc.querySelector('.goal-model .goal-model-name') as HTMLElement).textContent).toBe('Model 0');
-  expect((doc.getElementById('goalMore') as HTMLButtonElement).hidden).toBe(false);
-});
 
 /** Choosing one stores it verbatim: the id is what OpenRouter wants, not a display name. */
-it('saves the chosen model id', async () => {
-  const mounted = await mountChat({ hasGoalKey: true }, catalogue(3));
-  const doc = mounted.window.document;
-  (doc.getElementById('goalPick') as HTMLButtonElement).click();
-  await settle();
-  (doc.querySelectorAll('.goal-model')[1] as HTMLButtonElement).click();
-  await settle();
 
-  expect(doc.getElementById('goalModelName')!.textContent).toBe('vendor1/model-1');
-  expect(mounted.calls.at(-1)?.goal).toMatchObject({ model: 'vendor1/model-1' });
-});
 
-it('saves GLM High and Max from catalogue-specific options and drops unsupported levels on model selection', async () => {
-  const glm = { id: 'z-ai/glm-5.3', name: 'GLM 5.3', created: 100, contextLength: 200000,
-    reasoning: { supportedEfforts: ['max', 'high', 'low'], defaultEffort: 'max', mandatory: true } };
-  const plain = { id: 'plain/model', name: 'Plain', created: 1, contextLength: 1000 };
-  const mounted = await mountChat({ hasGoalKey: true }, [glm, plain]);
-  const doc = mounted.window.document;
-  (doc.getElementById('goalPick') as HTMLButtonElement).click();
-  await settle();
-  (doc.querySelector('[data-model="z-ai/glm-5.3"]') as HTMLButtonElement).click();
-  await settle();
-  const select = doc.getElementById('goalReasoning') as HTMLSelectElement;
-  expect([...select.options].filter(option => !option.disabled).map(option => option.value)).toEqual(['default', 'max', 'high', 'low']);
-  for (const reasoning of ['high', 'max']) {
-    select.value = reasoning;
-    select.dispatchEvent(new mounted.window.Event('change', { bubbles: true }));
-    await settle();
-    expect(mounted.calls.at(-1)?.goal).toMatchObject({ model: glm.id, reasoning });
-  }
-  (doc.querySelector('[data-model="plain/model"]') as HTMLButtonElement).click();
-  await settle();
-  expect([...select.options].map(option => option.value)).toEqual(['default']);
-  expect(mounted.calls.at(-1)?.goal).toMatchObject({ model: plain.id, reasoning: 'default' });
-});
 
-it('loads supported levels for the saved model without paging to its catalogue row', async () => {
-  const selectedModel = { id: 'saved/model', name: 'Saved', created: 1, contextLength: 200000,
-    reasoning: { supportedEfforts: ['max', 'high', 'low'], defaultEffort: 'max', mandatory: true } };
-  const mounted = await mountChat({}, [], {
-    listGoalModels: async () => ({ ok: true, data: { models: [], total: 500, selectedModel } })
-  }, { model: selectedModel.id, reasoning: 'high' });
-  const select = mounted.window.document.getElementById('goalReasoning') as HTMLSelectElement;
-  select.focus();
-  await settle();
-  expect(select.value).toBe('high');
-  expect(select.selectedOptions[0]?.disabled).toBe(false);
-  expect([...select.options].map(option => option.value)).toEqual(['default', 'max', 'high', 'low']);
-  expect(mounted.calls).toHaveLength(0);
-});
+
+
 
 /** A provider that cannot be reached says so and changes nothing about what is in use. */
-it('keeps the model in use when OpenRouter cannot be reached', async () => {
-  const mounted = await mountChat({ hasGoalKey: true }, catalogue(2));
-  const doc = mounted.window.document;
-  (mounted.window as any).api.listGoalModels = () => Promise.resolve({ ok: false, error: 'offline' });
 
-  (doc.getElementById('goalPick') as HTMLButtonElement).click();
-  await settle();
-  expect(doc.getElementById('goalModelsState')!.textContent).toContain('unchanged');
-  expect(doc.getElementById('goalModelName')!.textContent).toBe('deepseek/deepseek-v4-flash');
-});
 
 it('retains a fresh Goal and first message when rejected sends return to New Chat', async () => {
   const sendInput = vi.fn(async () => ({ ok: false, error: 'test delivery stopped' }));
@@ -800,131 +557,20 @@ it('notifies when a chat finishes unless switched off', async () => {
   expect(mounted.calls.at(-1)?.ui.turnNotifications).toBe(false);
 });
 
-it('saves and restores Review Goal completion, off by default', async () => {
-  const first = await mountChat({});
-  let setting = first.window.document.getElementById('finishHoldOnStop') as HTMLInputElement;
-  expect(setting.checked).toBe(false);
-  const firstSaveCount = first.calls.length;
-  setting.checked = true;
-  setting.dispatchEvent(new first.window.Event('change', { bubbles: true }));
-  await settle();
-  expect(first.calls).toHaveLength(firstSaveCount + 1);
-  expect(first.calls.at(-1)?.ui.finishHoldOnStop).toBe(true);
 
-  const firstSaved = first.calls.at(-1)!;
-  const secondConfig = structuredClone(first.state.config);
-  secondConfig.ui = { ...secondConfig.ui, ...firstSaved.ui };
-  first.window.close();
-  vi.resetModules();
-  const second = await mountChat({ config: secondConfig });
-  setting = second.window.document.getElementById('finishHoldOnStop') as HTMLInputElement;
-  expect(setting.checked).toBe(true);
-  const secondSaveCount = second.calls.length;
-  setting.checked = false;
-  setting.dispatchEvent(new second.window.Event('change', { bubbles: true }));
-  await settle();
-  expect(second.calls).toHaveLength(secondSaveCount + 1);
-  expect(second.calls.at(-1)?.ui.finishHoldOnStop).toBe(false);
-
-  const secondSaved = second.calls.at(-1)!;
-  const thirdConfig = structuredClone(second.state.config);
-  thirdConfig.ui = { ...thirdConfig.ui, ...secondSaved.ui };
-  second.window.close();
-  vi.resetModules();
-  const third = await mountChat({ config: thirdConfig });
-  expect((third.window.document.getElementById('finishHoldOnStop') as HTMLInputElement).checked).toBe(false);
-});
 
 // #1832: the Goal step reviewer is chosen in Settings, off by default, and needs Sub-agents.
-it('saves the Goal step reviewer choice and offers to turn on Sub-agents, never by itself', async () => {
-  const mounted = await mountChat({});
-  const w = mounted.window;
-  const reviewer = w.document.getElementById('goalReviewer') as HTMLSelectElement;
-  const workersRow = w.document.getElementById('goalReviewerWorkersRow') as HTMLElement;
-  const workers = w.document.getElementById('homeMaEnabled') as HTMLInputElement;
-  expect(reviewer.value).toBe('');
-  // Off asks for nothing; with workers off the row stays hidden.
-  expect(workersRow.hidden).toBe(true);
-  reviewer.value = 'same';
-  reviewer.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await settle();
-  expect(mounted.calls.at(-1)?.goal.reviewerModel).toBe('same');
-  mounted.push({ ...mounted.state, config: { ...mounted.state.config, goal: { ...mounted.state.config.goal, reviewerModel: 'same' } } });
-  await settle();
-  expect(workersRow.hidden).toBe(false);
-  expect(workers.checked).toBe(false);
-  // Workers go on only from the person's own press.
-  const saves = mounted.calls.length;
-  (w.document.getElementById('goalReviewerWorkers') as HTMLButtonElement).click();
-  await settle();
-  expect(mounted.calls).toHaveLength(saves + 1);
-  expect(mounted.calls.at(-1)?.multiAgent.enabled).toBe(true);
-  expect(mounted.calls.at(-1)?.goal.reviewerModel).toBe('same');
-  mounted.push({ ...mounted.state, config: { ...mounted.state.config, multiAgent: { ...mounted.state.config.multiAgent, enabled: true }, goal: { ...mounted.state.config.goal, reviewerModel: 'same' } } });
-  await settle();
-  expect(workersRow.hidden).toBe(true);
-});
+
 
 // CodeRabbit on #1879: the press hides its own row, and a refused save must not leave Sub-agents shown on.
-it('keeps the keyboard on the reviewer choice when its Sub-agents row hides, and unticks Sub-agents when the save is refused', async () => {
-  const mounted = await mountChat({});
-  const w = mounted.window;
-  const reviewer = w.document.getElementById('goalReviewer') as HTMLSelectElement;
-  const button = w.document.getElementById('goalReviewerWorkers') as HTMLButtonElement;
-  const workers = w.document.getElementById('homeMaEnabled') as HTMLInputElement;
-  mounted.push({ ...mounted.state, config: { ...mounted.state.config, goal: { ...mounted.state.config.goal, reviewerModel: 'same' } } });
-  await settle();
-  // An invalid command rule refuses every save until it is fixed.
-  const rules = w.document.getElementById('commandAllowlistRules') as HTMLTextAreaElement;
-  rules.value = 'git status; whoami';
-  const saves = mounted.calls.length;
-  button.focus();
-  button.click();
-  await settle();
-  expect(mounted.calls).toHaveLength(saves);
-  expect(workers.checked).toBe(false);
-  expect(w.document.activeElement).toBe(button);
-  rules.value = '';
-  button.click();
-  await settle();
-  expect(mounted.calls.at(-1)?.multiAgent.enabled).toBe(true);
-  expect(w.document.activeElement).toBe(reviewer);
-  mounted.push({ ...mounted.state, config: { ...mounted.state.config, multiAgent: { ...mounted.state.config.multiAgent, enabled: true }, goal: { ...mounted.state.config.goal, reviewerModel: 'same' } } });
-  await settle();
-  expect((w.document.getElementById('goalReviewerWorkersRow') as HTMLElement).hidden).toBe(true);
-  expect(w.document.activeElement).toBe(reviewer);
-});
+
 
 // #1402: long turns continue in a fresh one, every 30 minutes unless changed or off.
-it('starts a fresh turn after 30 minutes unless changed, and saves Off', async () => {
-  const mounted = await mountChat({});
-  const w = mounted.window;
-  const rotate = w.document.getElementById('rotateTurnMinutes') as HTMLSelectElement;
-  expect(rotate.value).toBe('30');
-  expect([...rotate.options].map(option => option.value)).toEqual(['0', '20', '30', '45', '60']);
-  rotate.value = '0';
-  rotate.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await settle();
-  expect(mounted.calls.at(-1)?.ui.rotateTurnMinutes).toBe(0);
-  mounted.push({ ...mounted.state, config: { ...mounted.state.config, ui: { ...mounted.state.config.ui, rotateTurnMinutes: 45 } } });
-  expect(rotate.value).toBe('45');
-});
+
 
 // 2.1.39 release round: a value the list does not offer (1 minute, set in the config for a test)
 // became Off as soon as any other setting was saved, because the select had no such option.
-it('keeps a configured fresh-turn interval the list does not offer when another setting is saved', async () => {
-  const mounted = await mountChat({});
-  const w = mounted.window;
-  mounted.push({ ...mounted.state, config: { ...mounted.state.config, ui: { ...mounted.state.config.ui, rotateTurnMinutes: 1 } } });
-  const rotate = w.document.getElementById('rotateTurnMinutes') as HTMLSelectElement;
-  expect(rotate.value).toBe('1');
-  expect(rotate.selectedOptions[0]!.textContent).toBe('1 min');
-  const notify = w.document.getElementById('turnNotifications') as HTMLInputElement;
-  notify.checked = !notify.checked;
-  notify.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await settle();
-  expect(mounted.calls.at(-1)?.ui.rotateTurnMinutes).toBe(1);
-});
+
 
 
 
@@ -1157,16 +803,7 @@ it('shows the saved desktop ask choice again when the save is refused', async ()
 
 
 // #1460: worker chats leave ChatGPT's chat list once retired, only when switched on.
-it('offers archiving retired worker chats, off by default, and saves it', async () => {
-  const mounted = await mountChat({});
-  const w = mounted.window;
-  const archive = w.document.getElementById('archiveWorkerChats') as HTMLInputElement;
-  expect(archive.checked).toBe(false);
-  archive.checked = true;
-  archive.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await settle();
-  expect(mounted.calls.at(-1)?.multiAgent.archiveWorkerChats).toBe(true);
-});
+
 
 describe('settings backup dialogs', () => {
   const choice = (over: Record<string, unknown> = {}) => ({ token: '6f9619ff-8b86-4d01-b42d-00cf4fc964ff', file: 'backup.json', appVersion: '2.1.46',

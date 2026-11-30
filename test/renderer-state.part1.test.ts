@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { DAY, DEFAULT_GOAL_MODEL, DEFAULT_GOAL_SYSTEM_PROMPT, DEFAULT_HANDOFF_PROMPT, JSDOM, closeRowMenus, fs, inboxCardIds, inboxCardState, inboxChat, inboxProjects, installDialog, listed, mountChat, mountInbox, path, projectSidebarFixture, rowMenuItem, setDom, settle, waitFor } from './renderer-state.harness.js';
+import { DAY, DEFAULT_GOAL_SYSTEM_PROMPT, DEFAULT_HANDOFF_PROMPT, JSDOM, closeRowMenus, fs, inboxCardIds, inboxCardState, inboxChat, inboxProjects, installDialog, listed, mountChat, mountInbox, path, projectSidebarFixture, rowMenuItem, setDom, settle, waitFor } from './renderer-state.harness.js';
 
 vi.mock('../src/renderer/workspace-terminal.js', () => ({ createWorkspaceTerminal: () => ({
   update: vi.fn(), show: vi.fn(), hide: vi.fn(), newTab: vi.fn(() => null),
@@ -9,66 +9,7 @@ vi.mock('../src/renderer/workspace-terminal.js', () => ({ createWorkspaceTermina
 vi.mock('../src/renderer/pet.js', () => ({ initPet: () => Object.assign(() => {}, { toggle: () => {}, isVisible: () => false }) }));
 
 
-it('shows a model saved under its old short label as the model it resolves to (2.1.31 release check)', async () => {
-  // A Mac config kept the Goal model "6" from before full names. #1219 resolves it to GPT-6, but the
-  // generic settings pass then wrote the raw "6" back into the select, which matched no option, so the
-  // setting showed blank on every start and state push.
-  const html = await fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'index.html'), 'utf8');
-  const booted = setDom(new JSDOM(html, { url: 'https://local.test/', pretendToBeVisual: true }));
-  installDialog(booted.window);
-  const w = booted.window;
-  w.HTMLElement.prototype.animate = vi.fn() as any;
-  Object.assign(globalThis, { window: w, document: w.document, HTMLElement: w.HTMLElement, Element: w.Element, Node: w.Node,
-    DocumentFragment: w.DocumentFragment, HTMLInputElement: w.HTMLInputElement, HTMLSelectElement: w.HTMLSelectElement,
-    HTMLTextAreaElement: w.HTMLTextAreaElement, HTMLButtonElement: w.HTMLButtonElement });
-  if (!(w.HTMLElement.prototype as any).scrollIntoView) (w.HTMLElement.prototype as any).scrollIntoView = () => {};
-  let stateListener: (state: any) => void = () => undefined;
-  const state = {
-    config: {
-      roots: [{ name: 'repo', path: 'C:\\repo' }], readOnly: true,
-      capabilities: { browse: true, search: true, read: true, metadata: true, create: false, edit: false, move: false, deleteFile: false,
-        command: false, screen: false, control: false, clipboardRead: false, clipboardWrite: false },
-      commandAllowlist: { enabled: false, mode: 'allow' as const, rules: [] as string[] },
-      tunnel: { kind: 'openai', tunnelId: 'tunnel_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', desktopTunnelId: '', binaryPath: '' },
-      ui: { minimizeToTray: true, autoConnect: false, privacyScreenshots: false, theme: 'light', defaultChatModel: '5.6', defaultChatReasoning: 'high' },
-      sessions: { record: true, retainDays: 30, advisoryTokens: 300000, limitTokens: 400000 },
-      compaction: { auto: true, autoTokens: 300000, handoffPrompt: DEFAULT_HANDOFF_PROMPT },
-      multiAgent: { enabled: false, maxWorkers: 2, globalMaxWorkers: 0, allowUnattributedCalls: false, recoverAgentTabs: true, defaultModel: '6', defaultReasoning: 'high' },
-      goal: { enabled: false, model: 'deepseek/deepseek-v4-flash', reasoning: 'default' as const, prompt: DEFAULT_GOAL_SYSTEM_PROMPT,
-        helperModel: '6', helperReasoning: 'high' }
-    },
-    status: { state: 'disconnected', detail: '', publicUrl: null, localUrl: null, handshakeAt: null, lastRequestAt: null, lastToolCallAt: null, health: null, surfaces: [] },
-    hasApiKey: false, hasGoalKey: false, resolvedBinary: null, bundledTunnelVersion: null,
-    bridge: { running: true, port: 8765, paired: false, present: false, lastSeenAt: null, extensionVersion: null },
-    update: { current: '2.1.31', latest: null, stage: 'idle', error: null, checkedAt: null }
-  };
-  const models = [
-    { id: 'gpt-6', label: 'GPT-6', efforts: ['none', 'medium', 'high', 'xhigh'], aliases: ['gpt-6', 'gpt-6-thinking'] },
-    { id: 'gpt-5-6', label: 'GPT-5.6', efforts: ['none', 'medium', 'high', 'xhigh'] }];
-  const ok = (data: any) => Promise.resolve({ ok: true, data });
-  const api: any = new Proxy({
-    getState: () => ok(state),
-    getLog: () => ok([]),
-    getSwarm: () => ok({ running: false, runId: null, agents: [], maxWorkers: 2, pendingReports: 0 }),
-    getChatModels: () => ok({ state: 'ready', requestedAt: 1, observedAt: Date.now(), models }),
-    onStateChanged: (fn: any) => { stateListener = fn; return () => undefined; },
-    onLogEntry: () => () => undefined,
-    onSwarmChanged: () => () => undefined,
-    onSessionChanged: () => () => undefined,
-    listSessions: () => ok({ sessions: [], activeId: null, pressure: [] })
-  }, { get(target, prop) { if (prop in target) return (target as any)[prop]; return (..._args: any[]) => ok(null); } });
-  Object.defineProperty(w, 'api', { value: api, configurable: true });
 
-  await import('../src/renderer/main.js');
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  const value = (id: string) => (w.document.getElementById(id) as HTMLSelectElement).value;
-  const shown = () => ({ helper: value('helperModel'), worker: value('workerModel'), chat: value('defaultChatModel') });
-  expect(shown()).toEqual({ helper: 'gpt-6', worker: 'gpt-6', chat: 'gpt-5-6' });
-  stateListener(structuredClone(state));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(shown()).toEqual({ helper: 'gpt-6', worker: 'gpt-6', chat: 'gpt-5-6' });
-  expect(value('helperReasoning')).toBe('high');
-});
 
 it('does not overwrite a focused dirty settings field on an unsolicited state push', async () => {
   const html = await fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'index.html'), 'utf8');
@@ -172,27 +113,20 @@ it('does not overwrite a focused dirty settings field on an unsolicited state pu
 
   // The settings sheet used to bypass the dirty-field guard used by Home. An unrelated
   // status push therefore erased this value while the user was still typing it.
-  const workerLimit = w.document.getElementById('maWorkers') as HTMLInputElement;
-  workerLimit.focus(); workerLimit.value = '5';
+  const storageLimit = w.document.getElementById('recordingStorageLimit') as HTMLInputElement;
+  storageLimit.focus(); storageLimit.value = '5';
   stateListener(structuredClone(state));
-  expect(w.document.activeElement).toBe(workerLimit); expect(workerLimit.value).toBe('5');
-  workerLimit.blur();
+  expect(w.document.activeElement).toBe(storageLimit); expect(storageLimit.value).toBe('5');
+  storageLimit.blur();
   const updatedThreshold = structuredClone(state) as any;
-  updatedThreshold.config.multiAgent.maxWorkers = 3;
-  stateListener(updatedThreshold); expect(workerLimit.value).toBe('3');
-  const finishLead = w.document.getElementById('finishLeadMinutes') as HTMLSelectElement;
-  expect(finishLead.disabled).toBe(true);
-  const switchedOver = structuredClone(updatedThreshold) as any;
-  switchedOver.config.ui.finishTool = true;
-  stateListener(switchedOver); expect(finishLead.disabled).toBe(false);
-  stateListener(structuredClone(updatedThreshold)); expect(finishLead.disabled).toBe(true);
-
-  const goalPrompt = w.document.getElementById('goalPrompt') as HTMLTextAreaElement;
-  goalPrompt.focus();
-  goalPrompt.value = 'USER IS STILL EDITING THIS PROMPT';
+  updatedThreshold.config.sessions.storageLimitGiB = 10;
+  stateListener(updatedThreshold); expect(storageLimit.value).toBe('10');
+  const styleDraft = w.document.getElementById('chatPersonality') as HTMLTextAreaElement;
+  styleDraft.focus();
+  styleDraft.value = 'USER IS STILL EDITING THIS PROMPT';
   stateListener(structuredClone(state));
-  expect(w.document.activeElement).toBe(goalPrompt);
-  expect(goalPrompt.value).toBe('USER IS STILL EDITING THIS PROMPT');
+  expect(w.document.activeElement).toBe(styleDraft);
+  expect(styleDraft.value).toBe('USER IS STILL EDITING THIS PROMPT');
 
   // The health card reports the live surface projection rather than a hand-maintained
   // denominator. Tool consolidation/additions should never leave the UI saying "of 9"
@@ -1198,27 +1132,7 @@ it('marks a collapsed chat whose sub-agent needs you, over its own spinner, in t
   expect(marks('parent').map(mark => mark.className)).toEqual(['session-status is-active']);
 });
 
-it('keeps a number setting as it was when its field is left empty', async () => {
-  // Number('') is 0: an emptied threshold field was saved as its 10,000-token minimum, so every
-  // chat would compact almost at once, and an emptied worker limit fell to 1.
-  const mounted = await mountChat();
-  await settle();
-  const doc = mounted.window.document;
-  const before = structuredClone(mounted.state.config);
-  for (const id of ['maWorkers', 'globalMaWorkers']) {
-    const field = doc.getElementById(id) as HTMLInputElement;
-    field.value = '   ';
-    field.dispatchEvent(new mounted.window.Event('change'));
-  }
-  await waitFor(() => expect(mounted.calls.length).toBeGreaterThan(0));
-  await settle();
-  const last = mounted.calls.at(-1);
-  expect(last.compaction.autoTokens).toBe(before.compaction.autoTokens);
-  expect(last.multiAgent.maxWorkers).toBe(before.multiAgent.maxWorkers);
-  expect(last.multiAgent.globalMaxWorkers ?? 0).toBe(before.multiAgent.globalMaxWorkers ?? 0);
-  // The field shows the kept value again, not an empty box.
-  expect((doc.getElementById('maWorkers') as HTMLInputElement).value).toBe(String(before.multiAgent.maxWorkers));
-});
+
 
 it('draws the inbox when the layout changes before any chat is loaded, and the tree again when it changes back', async () => {
   const mounted = await mountChat();
@@ -2115,13 +2029,13 @@ it('searches every settings page from the sidebar and opens the setting it finds
   expect([field.value, pages.hidden, results.hidden]).toEqual(['', false, true]);
   expect(doc.getElementById('developerMode')!.closest('.setting')!.classList.contains('is-found')).toBe(true);
   expect(doc.activeElement).toBe(doc.getElementById('developerMode'));
-  // Enter opens the best match, here on the Goal & Loop page.
-  type('session finish');
+  // Enter opens a shared recording setting on Connection & history.
+  type('storage size');
   field.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await frame();
   expect(doc.querySelector('[data-panel="chat"]')!.classList.contains('is-active')).toBe(true);
   expect(doc.querySelector<HTMLElement>('[data-view="settings"]')!.hidden).toBe(false);
-  expect(doc.querySelector<HTMLElement>('.automation-content')!.dataset.agentsCurrent).toBe('goal');
-  expect(doc.activeElement).toBe(doc.getElementById('finishTool'));
+  expect(doc.querySelector<HTMLElement>('.automation-content')!.dataset.agentsCurrent).toBe('browser');
+  expect(doc.activeElement).toBe(doc.getElementById('recordingStorageLimit'));
   // Nothing found says so; Escape empties the field and brings the list back.
   type('no-such-setting-123');
   expect(rows()).toHaveLength(0);
@@ -2229,51 +2143,11 @@ it('attaches pasted screenshot files with previews while preserving ordinary tex
   expect(dropFiles).toHaveBeenCalledTimes(1);
 });
 
-it('preserves the selected OpenRouter model through an unchanged custom-provider round trip', async () => {
-  const mounted = await mountChat();
-  const w = mounted.window;
-  const original = 'z-ai/glm-5.3-flash';
-  mounted.state.config.goal = { ...mounted.state.config.goal, model: original, provider: { kind: 'openrouter', baseUrl: '' } };
-  mounted.push(mounted.state);
-  const provider = w.document.getElementById('goalProvider') as HTMLSelectElement;
-  provider.value = 'custom'; provider.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(1));
-  // Repainting custom settings must not replace the hidden OpenRouter picker's model.
-  mounted.push({ ...mounted.state, hasCustomProviderKey: false });
-  provider.value = 'openrouter'; provider.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(2));
-  expect(mounted.calls[1].goal).toMatchObject({ provider: { kind: 'openrouter' }, model: original });
-  expect(w.document.getElementById('goalModelName')!.textContent).toBe(original);
-});
 
-it('uses the OpenRouter default when opened directly on an unrelated custom deployment', async () => {
-  const mounted = await mountChat({}, [], {}, { model: 'llama3.1', provider: { kind: 'custom', baseUrl: 'http://localhost:8000/v1' } });
-  const provider = mounted.window.document.getElementById('goalProvider') as HTMLSelectElement;
-  provider.value = 'openrouter';
-  provider.dispatchEvent(new mounted.window.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(1));
-  expect(mounted.calls[0].goal).toMatchObject({ provider: { kind: 'openrouter' }, model: DEFAULT_GOAL_MODEL });
-});
 
-it('saves a custom deployment id and returns to the known OpenRouter model', async () => {
-  const mounted = await mountChat();
-  const w = mounted.window;
-  const provider = w.document.getElementById('goalProvider') as HTMLSelectElement;
-  provider.value = 'custom';
-  provider.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(1));
-  expect(mounted.calls[0].goal.provider.kind).toBe('custom');
-  expect(w.document.getElementById('goalCustomPanel')?.hidden).toBe(false);
-  const model = w.document.getElementById('goalCustomModel') as HTMLInputElement;
-  model.value = 'llama3.1';
-  model.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(2));
-  expect(mounted.calls[1].goal.model).toBe('llama3.1');
-  provider.value = 'openrouter';
-  provider.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(3));
-  expect(mounted.calls[2].goal).toMatchObject({ provider: { kind: 'openrouter' }, model: 'deepseek/deepseek-v4-flash' });
-});
+
+
+
 
 it('offers all six bridge ports, saves numbers, and distinguishes saved choice from the override listener', async () => {
   const mounted = await mountChat(); const w = mounted.window;

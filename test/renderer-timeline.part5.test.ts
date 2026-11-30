@@ -101,8 +101,8 @@ it('keeps the chat reading state out of the Agents pages, which share its scroll
   const { w, append } = await boot([{ kind: 'assistant_message', seq: 1, time: T0 + 1000, source: 'extension', messageId: 'first', message: text('Hello'), final: false }]);
   const pane = w.document.getElementById('chatBody')!;
   const jump = w.document.getElementById('jumpLatest')!;
-  // The real navigation: the Goal & Loop tab, then Back to chat.
-  const view = (name: string) => (w.document.querySelector(name === 'settings' ? 'nav button[data-tab="agents-goal"]' : '#backToChat') as HTMLButtonElement).click();
+  // The real navigation: the shared Tools tab, then Back to chat.
+  const view = (name: string) => (w.document.querySelector(name === 'settings' ? 'nav button[data-tab="agents-tools"]' : '#backToChat') as HTMLButtonElement).click();
   Object.defineProperties(pane, { clientHeight: { value: 400, configurable: true }, scrollHeight: { value: 2000, configurable: true } });
   pane.scrollTop = 1600;
   // Settings open at their top, not at the chat's end, and offer no way back to a chat end.
@@ -128,7 +128,7 @@ it('shows one Agents page per tab, each from its top, and Back to chat leaves th
   const content = doc.querySelector<HTMLElement>('.automation-content')!;
   const tab = (name: string) => (doc.querySelector(`#tabs button[data-tab="${name}"]`) as HTMLButtonElement);
   Object.defineProperties(pane, { clientHeight: { value: 400, configurable: true }, scrollHeight: { value: 3000, configurable: true } });
-  for (const page of ['goal', 'models', 'workers', 'tools', 'browser', 'goal']) {
+  for (const page of ['tools', 'browser', 'tools']) {
     pane.scrollTop = 700;
     tab(`agents-${page}`).click();
     expect(content.dataset.agentsCurrent, page).toBe(page);
@@ -137,7 +137,11 @@ it('shows one Agents page per tab, each from its top, and Back to chat leaves th
     expect([...doc.querySelectorAll('#tabs button.is-sel')].map(node => (node as HTMLElement).dataset.tab), page).toEqual([`agents-${page}`]);
     expect(doc.querySelector('[data-panel="chat"]')!.classList.contains('is-active'), page).toBe(true);
   }
-  // The chat's own settings button opens the first page.
+  // The chat's own settings button opens the shared Tools page.
+  (doc.getElementById('backToChat') as HTMLButtonElement).click();
+  (doc.getElementById('chatSettingsBtn') as HTMLButtonElement).click();
+  expect(content.dataset.agentsCurrent).toBe('tools');
+  expect(pane.scrollTop).toBe(0);
   (doc.getElementById('backToChat') as HTMLButtonElement).click();
   tab('agents-browser').click();
   (doc.getElementById('backToChat') as HTMLButtonElement).click();

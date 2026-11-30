@@ -1,4 +1,4 @@
-// "Chats working at once" (#1694): the setting, the app-wide pause with Resume now, and what a chat
+// "Chats working at once" (#1694): the retained app-wide pause with Resume now, and what a chat
 // says while its automatic step waits for a slot. Real production renderer with synthetic IPC.
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -13,7 +13,7 @@ const fixture = `(() => {
  localStorage.setItem('cos.ui.language','en');
  const old=window.api,f=composerFixture,ok=data=>Promise.resolve({ok:true,data});
  window.saved=[];window.resumed=0;window.pauseUntil=null;
- const stateWith=async()=>{const r=await old.getState();r.data.config=fixtureMerge(fixtureDefaults,r.data.config);r.data.bridge={...r.data.bridge,automaticPauseUntil:window.pauseUntil};return r;};
+ const stateWith=async()=>{const r=await old.getState();r.data.config=fixtureMerge(fixtureDefaults,r.data.config);r.data.config.multiAgent.chatsAtOnce=3;r.data.bridge={...r.data.bridge,automaticPauseUntil:window.pauseUntil};return r;};
  window.publishState=async()=>f.emit('onStateChanged',(await stateWith()).data);
  const methods={
   getState:stateWith,
@@ -42,17 +42,6 @@ app.whenReady().then(async () => {
   await win.loadURL(server.resolvedUrls.local[0]);
   await until(`!!document.querySelector('#sessionList [data-id="composer-preview"]')`);
 
-  // The setting: Off by default, ten choices, saved as a number.
-  await js(`document.getElementById('sidebarSettings')?.click() ?? document.querySelector('[data-open-settings], #openSettings')?.click()`);
-  await js(`document.querySelector('#tabs [data-tab="agents-workers"]').click()`);
-  await until(`!!document.getElementById('chatsAtOnce')?.offsetParent`);
-  assert.equal(await js(`document.getElementById('chatsAtOnce').value`), '0');
-  assert.deepEqual(await js(`[...document.getElementById('chatsAtOnce').options].map(o=>o.textContent)`), ['Off', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
-  await js(`document.getElementById('chatsAtOnce').scrollIntoView({block:'center'})`);
-  await js(`const s=document.getElementById('chatsAtOnce');s.value='3';s.dispatchEvent(new Event('change',{bubbles:true}))`);
-  await until(`window.saved.some(p=>(p.patch??p).multiAgent?.chatsAtOnce===3)`);
-  await shot('setting.png');
-
   // The pause: one notice for the whole app, with its time, and Resume now.
   await js(`document.querySelector('#sessionList [data-id="composer-preview"]').click()`);
   await js(`window.pauseUntil=Date.now()+20*60_000;window.publishState()`);
@@ -76,6 +65,6 @@ app.whenReady().then(async () => {
   assert.equal(await js(`document.getElementById('chatBody').scrollWidth<=document.getElementById('chatBody').clientWidth+1`), true);
   await shot('waiting-narrow.png');
   assert.deepEqual(errors, []);
-  console.log('PASS: ' + feature + ' setting, pause notice, Resume now, waiting captions, narrow');
+  console.log('PASS: ' + feature + ' pause notice, Resume now, waiting captions, narrow');
   win.destroy(); await server.close(); app.exit(0);
 }).catch(async error => { fs.mkdirSync(output, { recursive: true }); if (win && !win.isDestroyed()) fs.writeFileSync(path.join(output, 'failure.png'), (await win.webContents.capturePage()).toPNG()); console.error(error); await server?.close(); app.exit(1); });

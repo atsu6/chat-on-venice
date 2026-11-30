@@ -97,7 +97,7 @@ app.whenReady().then(async () => {
     await js(`document.getElementById('jumpLatest').click()`); await pause(700);
     v=await view(); assert.ok(v.gap<=2 && v.lastVisible, 'back at the end before Settings: '+JSON.stringify(v));
     await js(`document.getElementById('workspaceSettings').click()`); await pause(300);
-    await js(`document.querySelector('#tabs button[data-tab="agents-goal"]').click()`); await pause(700);
+    await js(`document.querySelector('#tabs button[data-tab="agents-tools"]').click()`); await pause(700);
     const agents=()=>js(`(()=>{const p=document.getElementById('chatBody');return {top:Math.round(p.scrollTop),max:p.scrollHeight-p.clientHeight,
       jump:document.getElementById('jumpLatest').classList.contains('is-shown'),timeline:!document.getElementById('timelineContent').hidden}})()`);
     let a=await agents();

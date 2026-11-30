@@ -16,7 +16,7 @@ app.whenReady().then(async () => {
   try {
     const {createServer} = await import('vite');
     const fixture = `
-      localStorage.clear(); window.fixtureErrors=[]; window.fixtureCalls=[];
+      localStorage.clear(); window.fixtureErrors=[]; window.fixtureCalls=[]; window.fixtureKeys=[];
       window.addEventListener('error',e=>{if(!${JSON.stringify(BENIGN_RENDERER_ERRORS)}.includes(e.message))window.fixtureErrors.push(e.message)});
       window.addEventListener('unhandledrejection',e=>window.fixtureErrors.push(String(e.reason)));
       ${fixtureConfigSource()}
@@ -43,6 +43,9 @@ app.whenReady().then(async () => {
         saveSettings:patch=>{window.fixtureCalls.push({method:'saveSettings',args:[patch]});state.config={...state.config,...patch};return ok(state)},
         openLink:(...args)=>{window.fixtureCalls.push({method:'openLink',args});return ok(true)},
         getImageStorage:()=>ok({usedBytes:268435456,limitBytes:2147483648}),
+        setGoalKey:value=>{window.fixtureKeys.push({kind:'openrouter',value});state.hasGoalKey=!!value;return ok(state)},
+        setCustomProviderKey:value=>{window.fixtureKeys.push({kind:'custom',value});state.hasCustomProviderKey=!!value;return ok(state)},
+        listWorktreeCleanupOffers:()=>{window.fixtureCalls.push({method:'listWorktreeCleanupOffers',args:[]});return ok([{runId:'f0ebc42e-c880-4701-971e-b1797e568883',agentId:'worker-2',label:'Synthetic retained checkout',reason:'completed',workspace:'/synthetic/retained/worker-2',dirty:false,ignoredFiles:false,uniqueCommits:false,changeCount:0}])},
         extensionPath:()=>ok('/synthetic/extension'),
         openSetupBrowser:(...args)=>{window.fixtureCalls.push({method:'openSetupBrowser',args});return ok(true)},
         skillLibrary:()=>ok({skills:[],roots:[],errors:[],includeInstructions:true}),listSkills:()=>ok([])
@@ -124,6 +127,29 @@ app.whenReady().then(async () => {
     assert.equal(await visible('#chatPersonalityEdit'),false);
     assert.equal(await visible('#chatWritingStyleEdit'),false);
     await capture('access-en-dark');
+    const checkSharedManagement=async locale=>{
+      await js(`document.querySelector('[data-tab="agents-tools"]').click()`);
+      await until(`document.querySelector('.automation-content').dataset.agentsCurrent==='tools'`);
+      for(const selector of ['[data-tab="agents-goal"]','[data-tab="agents-models"]','[data-tab="agents-workers"]','#goalPrompt','#goalProvider','#goalPick','#maWorkers','#swarmReset'])assert.equal(await js(`document.querySelector(${JSON.stringify(selector)})===null`),true,selector);
+      for(const id of ['goalKey','goalKeyRemove','goalCustomKey','goalCustomKeyRemove'])assert.ok(await visible('#'+id),id);
+      await js(`document.getElementById('goalKeyField').scrollIntoView({block:'center'})`);
+      if(locale==='en-desktop') {
+        const before=await js(`window.fixtureCalls.filter(c=>c.method==='saveSettings').length`);
+        await js(`const key=document.getElementById('goalKey');key.value='synthetic-native-key';key.dispatchEvent(new Event('blur'))`);
+        await until(`window.fixtureKeys.length===1 && document.getElementById('goalKey').value===''`);
+        assert.deepEqual(await js('window.fixtureKeys'),[{kind:'openrouter',value:'synthetic-native-key'}]);
+        assert.equal(await js(`window.fixtureCalls.filter(c=>c.method==='saveSettings').length`),before);
+      }
+      assert.equal(await js(`document.getElementById('goalKey').placeholder`),await js(`import('/i18n.ts').then(({t})=>t('•••••••• stored'))`));
+      await capture('stored-keys-'+locale);
+      assert.equal(await js(`window.fixtureCalls.filter(c=>c.method==='listWorktreeCleanupOffers').length`),locale==='en-desktop'?0:1);
+      await js(`document.getElementById('worktreeCleanupReview').scrollIntoView({block:'center'});document.getElementById('worktreeCleanupReview').click()`);
+      await until(`document.querySelector('#worktreeCleanupList .worktree-checkout-row')?.textContent.includes('Synthetic retained checkout')`);
+      assert.ok(await visible('#worktreeCleanupList [data-worktree-remove]'));
+      assert.equal(await js(`document.getElementById('worktreeCleanupList').scrollWidth<=document.getElementById('worktreeCleanupList').clientWidth+1`),true);
+      await capture('retained-checkouts-'+locale);
+    };
+    await checkSharedManagement('en-desktop');
     const checkConnection=async locale=>{
       assert.ok(await visible('[data-tab="agents-browser"]'));
       await js(`document.querySelector('[data-tab="agents-browser"]').click()`);
@@ -160,6 +186,7 @@ app.whenReady().then(async () => {
     await until(`document.querySelector('[data-panel="general"]').classList.contains('is-active') && document.getElementById('followOutput').closest('.setting').textContent.includes('ローカルのタイムライン')`);
     await capture('general-ja-narrow');
     await checkConnection('ja-narrow');
+    await checkSharedManagement('ja-narrow');
     await js(`document.getElementById('backToChat').click()`);
     assert.ok(await visible('#sidebarPlugins'));
     await js(`document.getElementById('sidebarPlugins').click()`);
@@ -178,7 +205,7 @@ app.whenReady().then(async () => {
     assert.deepEqual([savedSettings.sessions.advisoryTokens,savedSettings.sessions.limitTokens,savedSettings.sessions.checkWebChatTitles],[12345,77777,true]);
     assert.deepEqual([savedSettings.compaction.auto,savedSettings.compaction.autoTokens,savedSettings.compaction.handoffLength],[false,45678,'short']);
     const calls=await js('window.fixtureCalls');
-    const forbidden=['sendInput','planTask','goalOpening','requestChatModels','resetSwarm','runScheduleNow','chatgptProjectChoices','markTourDone','openChatGpt','signOutChatGpt','showCosBrowser','browserPreferences','resetPluginRefresh','answerPluginRefreshOffer','clearImageStorage'];
+    const forbidden=['sendInput','planTask','goalOpening','requestChatModels','resetSwarm','runScheduleNow','chatgptProjectChoices','markTourDone','openChatGpt','signOutChatGpt','showCosBrowser','browserPreferences','resetPluginRefresh','answerPluginRefreshOffer','clearImageStorage','listGoalModels','requestChatModels','resetSwarm'];
     assert.deepEqual(calls.filter(c=>forbidden.includes(c.method)),[]);
     for (const [locale,width] of [['en',1280],['ja',800]]) {
       await resizeWindow(win,width,900);
@@ -193,9 +220,9 @@ app.whenReady().then(async () => {
       await js(`document.getElementById('incompleteGitCheck').remove()`);
     }
     const errors=await js('window.fixtureErrors');assert.deepEqual(errors,[]);
-    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,incompleteGitSnapshot:true,locales:['en','ja'],widths:[1280,800],errors};
+    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,incompleteGitSnapshot:true,sharedStoredApiKeys:true,retainedCheckoutReview:true,locales:['en','ja'],widths:[1280,800],errors};
     fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(result,null,2));
-    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','connection-en-desktop.png','connection-ja-narrow.png','recording-storage-en-desktop.png','recording-storage-ja-narrow.png','incomplete-git-en.png','incomplete-git-ja.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
+    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','connection-en-desktop.png','connection-ja-narrow.png','recording-storage-en-desktop.png','recording-storage-ja-narrow.png','incomplete-git-en.png','incomplete-git-ja.png','stored-keys-en-desktop.png','stored-keys-ja-narrow.png','retained-checkouts-en-desktop.png','retained-checkouts-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
     console.log('PASS: Venice workspace, General preferences, retained history and shared access. '+output);
   } finally {win?.destroy();await server?.close()}
   app.exit(0);

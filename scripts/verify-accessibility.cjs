@@ -11,7 +11,7 @@ const output = path.join(root, 'outputs/accessibility');
 app.setPath('userData', path.join(output, 'runtime'));
 
 /** Pages as the settings tabs name them; `chat` is the chat screen itself. */
-const PAGES = ['home', 'general', 'usage', 'setup', 'agents-goal', 'agents-models', 'agents-workers', 'agents-tools', 'agents-browser', 'appearance', 'activity', 'chat'];
+const PAGES = ['home', 'general', 'usage', 'setup', 'agents-tools', 'agents-browser', 'appearance', 'activity', 'chat'];
 /**
  * Known findings, each with its reason. Anything not listed here fails the check, so a new
  * unlabeled control or unreadable text cannot ship unnoticed.

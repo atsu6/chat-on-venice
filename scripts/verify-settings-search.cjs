@@ -96,7 +96,7 @@ app.whenReady().then(async () => {
       const onPage=()=>js(`(()=>({current:document.querySelector('.automation-content').dataset.agentsCurrent,tab:document.querySelector('#tabs button.is-sel')?.dataset.tab,
         shownBlocks:[...new Set([...document.querySelectorAll('.automation-content > [data-agents-page]')].filter(n=>n.checkVisibility()).map(n=>n.dataset.agentsPage))]}))()`);
       assert.deepEqual(await onPage(),{current:'browser',tab:'agents-browser',shownBlocks:['browser']},'Storage size opens Browser and shows only its blocks');
-      for(const [query,page] of [['continue prompt','goal'],['browser bridge port','browser'],['sub-agent model','models'],['auto-select skills','tools'],['chats working at once','workers']]){
+      for(const [query,page] of [['openrouter api key','tools'],['browser bridge port','browser'],['endpoint api key','tools'],['auto-select skills','tools'],['worker checkouts','tools']]){
         await type(query); await pause(300);
         const found=await js(`(()=>{const rows=[...document.querySelectorAll('#settingsFindResults .search-result')];return rows[0]?.innerText||''})()`);
         assert.ok(found, 'Search finds '+query);

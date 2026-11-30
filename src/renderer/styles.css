@@ -26,7 +26,6 @@
 .plugin-search { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; height: 44px; margin: 0; padding: 0 15px; border: 1px solid var(--edge); border-radius: var(--pill); background: var(--card); color: var(--soft); }
 .plugin-search:focus-within { border-color: var(--soft); box-shadow: 0 0 0 3px var(--ring); }
 .plugin-search .ico { --ico: 18px; flex: 0 0 auto; }
-.goal-model-search { margin-bottom: 8px; }
 .plugin-search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: calc(13px * var(--text-scale, 1)); }
 .plugin-search input::placeholder { color: var(--soft); opacity: 1; }
 .plugin-search-actions .plugin-add { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; margin: 0; padding: 0; border: 1px solid var(--edge); background: var(--card); color: var(--ink); }
@@ -3965,60 +3964,6 @@ nav button:hover, nav button.is-sel { background: var(--hover); color: var(--ink
   white-space: normal;
 }
 
-/* The model picker. Closed until somebody asks for it, twenty at a time, and scrolling
-   rather than growing — the pane below it is a settings sheet, not a catalogue. */
-.goal-models {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 260px;
-  overflow-y: auto;
-  margin-bottom: 8px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-
-.goal-model {
-  display: block;
-  width: 100%;
-  padding: 7px 9px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.goal-model:hover {
-  background: var(--hover);
-}
-
-.goal-model[data-chosen='1'] {
-  background: var(--hover);
-  box-shadow: inset 2px 0 0 var(--blue);
-}
-
-.goal-model-name {
-  display: block;
-  font-size: calc(12.5px * var(--text-scale, 1));
-  font-weight: 550;
-}
-
-/* The id and the release date, which is what the list is sorted by and therefore the thing
-   somebody is scanning for. */
-.goal-model-meta {
-  display: block;
-  font-style: normal;
-  font-size: calc(11px * var(--text-scale, 1));
-  color: var(--faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .input-queue { display: flex; flex-direction: column; width: 100%; margin: 0 auto; }
 .pending-message { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: 4px 0 26px auto; width: fit-content; max-width: 82%; text-align: start; }
 /* Match the canonical user row's padding and footer before receipt arrives. */
@@ -4123,13 +4068,6 @@ nav button:hover, nav button.is-sel { background: var(--hover); color: var(--ink
 /* A switch that needs another one first (Allow actions needs the control API) reads as inactive. */
 .setting > input[type='checkbox']:disabled { opacity: .45; cursor: default; }
 .setting:has(> input[type='checkbox']:disabled) .setting-text { opacity: .6; }
-.setting-timing { margin: -4px 0 8px; padding: 0 0 10px; border-bottom: 1px solid var(--line); color: var(--faint); font-size: calc(11px * var(--text-scale, 1)); }
-.setting-timing > summary { display: flex; align-items: center; gap: 6px; width: fit-content; cursor: pointer; color: var(--soft); list-style: none; }
-.setting-timing > summary::-webkit-details-marker { display: none; }
-.setting-timing[open] .sum-chev { transform: rotate(90deg); }
-.setting-timing > summary:hover { color: var(--ink); }
-.setting-timing p { max-width: 64ch; margin: 8px 0 0; line-height: 1.55; }
-.model-verification { flex: 0 0 auto; padding: 3px 7px; border: 1px solid #d9a44170; border-radius: 99px; background: #d9a44118; color: #d9a441; font-size: calc(10px * var(--text-scale, 1)); }
 .sidebar-sessions h2 { display: flex; justify-content: space-between; align-items: center; font-size: calc(11px * var(--text-scale, 1)); font-weight: 500; color: var(--faint); }
 .sidebar-sessions h2 .btn { font-size: 0; padding: 4px; }
 .sidebar-sessions h2 .btn .ico { --ico: 14px; }

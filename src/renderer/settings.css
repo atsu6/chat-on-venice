@@ -279,12 +279,9 @@
 .usage-days-daily .usage-bars-scale { margin-top: 0; }
 .app[data-screen='settings'] #chatBody { flex: 1; padding: 46px 36px 64px; }
 .automation-content { min-width: 0; }
-/* One view holds the five Agents pages; the page shown is the one named by data-agents-current. */
-.automation-content[data-agents-current="goal"] > :is([data-agents-page="models"],[data-agents-page="workers"],[data-agents-page="tools"],[data-agents-page="browser"]) { display: none; }
-.automation-content[data-agents-current="models"] > :is([data-agents-page="goal"],[data-agents-page="workers"],[data-agents-page="tools"],[data-agents-page="browser"]) { display: none; }
-.automation-content[data-agents-current="workers"] > :is([data-agents-page="goal"],[data-agents-page="models"],[data-agents-page="tools"],[data-agents-page="browser"]) { display: none; }
-.automation-content[data-agents-current="tools"] > :is([data-agents-page="goal"],[data-agents-page="models"],[data-agents-page="workers"],[data-agents-page="browser"]) { display: none; }
-.automation-content[data-agents-current="browser"] > :is([data-agents-page="goal"],[data-agents-page="models"],[data-agents-page="workers"],[data-agents-page="tools"]) { display: none; }
+/* Shared tools and connection/history pages reuse one settings host. */
+.automation-content[data-agents-current="tools"] > [data-agents-page="browser"],
+.automation-content[data-agents-current="browser"] > [data-agents-page="tools"] { display: none; }
 
 .automation-section-head { margin-top: 32px; }
 .automation-page-head + .automation-section-head { margin-top: 0; }
@@ -296,9 +293,10 @@
 /* A note between rows reads like their hints and keeps the row separators on both sides. */
 .automation-content > .pane > p.muted { margin: 0; padding: 12px 0 14px; border-top: 1px solid var(--line); font-size: calc(12px * var(--text-scale, 1)); line-height: 1.45; }
 .automation-content > .pane > p.muted + .setting { border-top: 1px solid var(--line); }
-.automation-content #swarmList + .step-actions { justify-content: flex-end; margin: 0; padding: 12px 0 4px; border-top: 1px solid var(--line); }
-/* Retained worker checkouts are a separate Settings group, not scrollable agent cards.
-   Every row shares the same content edge, spacing and divider as the other settings. */
+/* The two credential types are independent stores, not two fields of one key. */
+#storedEndpointKey { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+
+/* Retained checkouts use the shared settings content edge and row dividers. */
 .worktree-cleanup-surface { padding: 4px 18px; gap: 0; overflow: visible; }
 .worktree-cleanup-list { min-width: 0; }
 .worktree-cleanup-section .setting { align-items: center; min-width: 0; }

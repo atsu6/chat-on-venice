@@ -354,7 +354,7 @@ $('sidebarConnection').addEventListener('contextmenu', event => {
   event.preventDefault();
   setConnectionPopover(true);
 });
-$('chatSettingsBtn').addEventListener('click', () => showTab('agents-goal'));
+$('chatSettingsBtn').addEventListener('click', () => showTab('agents-tools'));
 $('sessionList').addEventListener('click', event => {
   if ((event.target as HTMLElement).closest('[data-id], [data-new-project]')) showTab('chat');
 }, { capture: true });
@@ -878,19 +878,10 @@ function save(over: { readOnly?: boolean; theme?: ThemeChoice; appearance?: Appe
     },
     ui: {
       ...previous.ui,
-      defaultChatModel: $<HTMLSelectElement>('defaultChatModel').value || undefined,
-      defaultChatReasoning: ($<HTMLSelectElement>('defaultChatReasoning').value || undefined) as Config['ui']['defaultChatReasoning'],
       desktopAsk: ($<HTMLSelectElement>('desktopAsk').value || 'off') as NonNullable<Config['ui']['desktopAsk']>,
       desktopUnattributed: $<HTMLInputElement>('desktopUnattributed').checked,
       linuxDesktopEnabled: $<HTMLInputElement>('linuxDesktopEnabled').checked,
-      finishTool: $<HTMLInputElement>('finishTool').checked,
-      finishHoldOnStop: $<HTMLInputElement>('finishHoldOnStop').checked,
-      planBackend: $<HTMLSelectElement>('planBackend').value as 'chatgpt' | 'api',
-      finishLeadMinutes: Number($<HTMLSelectElement>('finishLeadMinutes').value),
-      rotateTurnMinutes: Number($<HTMLSelectElement>('rotateTurnMinutes').value),
-      rotateStopFallback: $<HTMLInputElement>('rotateStopFallback').checked,
       browserBridgePort: (selectedBridgePort === 'auto' ? 'auto' : Number(selectedBridgePort)) as BrowserBridgePort,
-      autoContinue: $<HTMLInputElement>('autoContinue').checked,
       autoSelectSkills: $<HTMLInputElement>('autoSelectSkills').checked,
       autoConnect: $<HTMLInputElement>('autoConnect').checked,
       startAtLogin: $<HTMLInputElement>('startAtLogin').checked,
@@ -903,7 +894,6 @@ function save(over: { readOnly?: boolean; theme?: ThemeChoice; appearance?: Appe
       developerMode: $<HTMLInputElement>('developerMode').checked,
       playfulStatus: $<HTMLInputElement>('playfulStatus').checked,
       announceTurns: $<HTMLInputElement>('announceTurns').checked,
-      customContinue: $<HTMLTextAreaElement>('customContinue').value.trim() || undefined,
       chatPersonality: chatStyleDraft('chatPersonality', DEFAULT_CHAT_PERSONALITY),
       chatWritingStyle: chatStyleDraft('chatWritingStyle', DEFAULT_CHAT_WRITING_STYLE),
       sendCheckUrl: sendCheckDraft(previous),
@@ -1855,31 +1845,12 @@ function apply(next: AppState): void {
   ($('linuxScreenshotConsent').closest('.linux-consent-row') as HTMLElement).hidden = next.platform?.family !== 'linux';
   $<HTMLButtonElement>('linuxScreenshotConsent').disabled = linuxScreenshotConsentBusy ||
     next.platform?.family !== 'linux' || config.ui.linuxDesktopEnabled !== true || config.capabilities.screen !== true;
-  $<HTMLSelectElement>('planBackend').value = config.ui.planBackend ?? 'chatgpt';
-  applyChecked($<HTMLInputElement>('finishTool'), config.ui.finishTool === true, previousState?.config.ui.finishTool);
-  applyChecked($<HTMLInputElement>('finishHoldOnStop'), config.ui.finishHoldOnStop === true, previousState?.config.ui.finishHoldOnStop);
-  applyValue($<HTMLSelectElement>('finishLeadMinutes'), String(config.ui.finishLeadMinutes ?? 5), String(previousState?.config.ui.finishLeadMinutes ?? 5));
-  $<HTMLSelectElement>('finishLeadMinutes').disabled = config.ui.finishTool !== true;
-  // A value the list does not offer (set in the config) gets its own option; without one the select
-  // reads empty and the next save of any setting turned fresh turns Off (2.1.39 release round).
-  const rotate = $<HTMLSelectElement>('rotateTurnMinutes');
-  const rotateMinutes = String(config.ui.rotateTurnMinutes ?? 30);
-  if (![...rotate.options].some(option => option.value === rotateMinutes)) {
-    rotate.querySelector('option[data-configured]')?.remove();
-    const option = document.createElement('option');
-    option.value = rotateMinutes; option.textContent = t("{0} min", [rotateMinutes]); option.dataset.configured = '';
-    rotate.add(option);
-  }
-  applyValue(rotate, rotateMinutes, previousState ? String(previousState.config.ui.rotateTurnMinutes ?? 30) : undefined);
-  applyChecked($<HTMLInputElement>('rotateStopFallback'), config.ui.rotateStopFallback !== false, previousState?.config.ui.rotateStopFallback);
-  $<HTMLInputElement>('rotateStopFallback').disabled = (config.ui.rotateTurnMinutes ?? 30) === 0;
   const bridgePortControl = $<HTMLSelectElement>('browserBridgePort');
   applyValue(bridgePortControl, String(config.ui.browserBridgePort ?? 'auto'), String(previousState?.config.ui.browserBridgePort ?? 'auto'));
   bridgePortControl.disabled = next.bridge.portOverridden === true;
   ui($('browserBridgePortHint'), 'textContent', () => next.bridge.portOverridden
     ? t('Controlled by CLF_BRIDGE_PORTS. Change the environment override to choose a port here.')
     : t('Auto uses the first available port. A fixed port must be available.'));
-  applyChecked($<HTMLInputElement>('autoContinue'), config.ui.autoContinue !== false, previousState?.config.ui.autoContinue);
   applyChecked($<HTMLInputElement>('autoSelectSkills'), config.ui.autoSelectSkills === true, previousState?.config.ui.autoSelectSkills);
   $('startAtLoginRow').hidden = next.loginStartupAvailable !== true;
   $<HTMLInputElement>('startAtLogin').disabled = next.loginStartupAvailable !== true;
@@ -1895,7 +1866,6 @@ function apply(next: AppState): void {
   applyChecked($<HTMLInputElement>('developerMode'), config.ui.developerMode === true, previousState?.config.ui.developerMode);
   applyChecked($<HTMLInputElement>('playfulStatus'), config.ui.playfulStatus === true, previousState?.config.ui.playfulStatus);
   applyChecked($<HTMLInputElement>('announceTurns'), config.ui.announceTurns === true, previousState?.config.ui.announceTurns);
-  applyValue($<HTMLTextAreaElement>('customContinue'), config.ui.customContinue ?? '', previousState ? previousState.config.ui.customContinue ?? '' : undefined);
   applyValue($<HTMLTextAreaElement>('chatPersonality'), config.ui.chatPersonality ?? DEFAULT_CHAT_PERSONALITY, previousState ? previousState.config.ui.chatPersonality ?? DEFAULT_CHAT_PERSONALITY : undefined);
   applyValue($<HTMLTextAreaElement>('chatWritingStyle'), config.ui.chatWritingStyle ?? DEFAULT_CHAT_WRITING_STYLE, previousState ? previousState.config.ui.chatWritingStyle ?? DEFAULT_CHAT_WRITING_STYLE : undefined);
   // What new chats get, as saved: the built-in text, the person's own, or nothing (Haz on #1859).

@@ -935,6 +935,12 @@ renderer/mainのimport / initだけを外し、共通処理・保存値とIPCは
 共有保存は旧ui値と未設定、sessionsの閾値・compaction設定を再計算しない。record=true / retainDays=0の不変条件と既存APIは維持する。
 境界・専用11ケース廃止と新規7ケースは`venice-browser-settings-retirement.md`。
 
+旧Goal / Models / Workers設定ページと専用catalog / roster presenterを削除した。
+共有ToolsへAPIキー管理と既存checkoutの明示review・確認付きcleanupを残し、旧page routeもToolsへ解決する。
+共有保存は旧ui / goal / compaction / multiAgentの値・optionalの未設定を保持する。secret IPCはSettingsPatchと分離したまま。
+ページ遷移でモデル探索やworker resetを開始しない。main / preload / sharedとVenice送信・grant・履歴・通知・Core Stopは変更しない。
+範囲と専用40ケース廃止・新規7ケース、共通assertの継続先は`venice-agent-settings-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。

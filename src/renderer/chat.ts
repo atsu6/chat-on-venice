@@ -1,3 +1,4 @@
+import { applyStoredApiKeys, initStoredApiKeys } from './stored-api-keys.js';
 import { chatgptUiAvailable, CHATGPT_UNAVAILABLE } from '../shared/chat-provider.js';
 import type { VeniceGrantPending } from '../shared/venice-integration.js';
 import { ageOf, countdownClock } from '../shared/age.js';
@@ -22,7 +23,7 @@ import { imageStorageButton } from './image-storage.js';
 import { applyChatModels, applyComposerSessionModel, initChatModels, confirmedComposerModel, composerSendModel, ensureComposerModel, chatModelName } from './chat-models.js';
 import { marked, Marked, type TokenizerAndRendererExtension } from 'marked';
 import { safeExternalLink } from '../shared/external-link.js';
-import { AGENT_STATE_WORDS, createAgentPanel, workerName, workerSlotLimit } from './agent-panel.js';
+import { createAgentPanel, workerName, workerSlotLimit } from './agent-panel.js';
 import type { ChatGroup, ChatGroupsState } from '../shared/chat-groups.js';
 import { chatGroupName, chatGroupOf } from '../shared/chat-groups.js';
 import { requestName } from './name-dialog.js';
@@ -35,8 +36,6 @@ import { USER_REQUEST_ID, type UserRequestView } from '../shared/user-requests.j
 import { userPromptText } from '../shared/user-prompt.js';
 import { messageReaction, withoutMessageReaction } from '../shared/message-reaction.js';
 import { goalErrorMessage } from '../shared/goal-errors.js';
-import type { GoalModel } from '../shared/goal-reasoning.js';
-import { renderGoalReasoning } from './goal-reasoning.js';
 import { MAX_TASK_REQUEST_CHARS, taskRequestProblem } from '../shared/task-progress.js';
 import { shownSessionTitle } from './session-title.js';
 import { preserveTimelineViewport, ROUNDING_PX } from './timeline-scroll.js';
@@ -51,7 +50,7 @@ import { renderEditCards } from './tool-artifacts.js';
 import { chatErrorPresentation, duplicateChatErrors } from './chat-error.js';
 import { renderRecoveryCountdowns } from './recovery.js';
 import { recoveryEpisode, type EpisodeItem, type RecoveryEpisode } from './recovery-episode.js';
-import { CUSTOM_CONTINUE_MAX_CHARS, type RecoveryCountdown } from '../shared/recovery.js';
+import type { RecoveryCountdown } from '../shared/recovery.js';
 import { communicationTitle, foldAgentCommunication, participatingWorkers, workerAvatar } from './agent-communication.js';
 import { structureTimeline, type RoundPart } from './timeline-rounds.js';
 import type { TurnTrace } from '../shared/turn-trace.js';
@@ -60,7 +59,7 @@ import { installComposerDockMotion, installComposerHeightMotion } from './compos
 import { sanitizeHtmlTree } from './sanitize-html.js';
 import { drawMath, mathExtensions, separateDisplayMath, type MathSlots } from './math.js';
 import { installFormulaMenu } from './formula-menu.js';
-import { DEFAULT_HELPER_CHAT_MODEL, isAstraModel } from '../shared/chat-models.js';
+import { isAstraModel } from '../shared/chat-models.js';
 import { supportsFinishAutomation } from '../shared/finish.js';
 import { answerAnchors, messageAnswerAnchors } from '../shared/markdown-export.js';
 import type { InputImage, InputAttachment, InputAutomation } from '../shared/input.js';
@@ -109,14 +108,6 @@ import {
 } from '../shared/session.js';
 import { authoredTimeOf, chronological, positionOf, residenceOf } from '../shared/chronology.js';
 import { recentChatActivity, sessionWorkingAt, workerReportedFinish } from '../shared/session-activity.js';
-import {
-  DEFAULT_GOAL_MODEL,
-  DEFAULT_GOAL_LOOP_SYSTEM_PROMPT,
-  DEFAULT_GOAL_OBJECTIVE_SYSTEM_PROMPT,
-  DEFAULT_GOAL_SYSTEM_PROMPT,
-  MAX_GOAL_SYSTEM_PROMPT_CHARS
-} from '../shared/goal.js';
-import { DEFAULT_HANDOFF_PROMPT, MAX_HANDOFF_PROMPT_CHARS } from '../shared/handoff.js';
 import { browserExtensionRequired, type AppState, type Config } from '../shared/types.js';
 import { $, ago, clockTime, compactAgeText, compactNumber, disclosureChevron, el, elapsedDurationText, icon, rowTime, run, setIcon, toast } from './dom.js';
 import { APPROVAL_ANSWERED_TEXT, APPROVAL_PROGRESS_PREFIX, APPROVAL_REPAIR_DEFERRED_TEXT, APPROVAL_WAITING_TEXT, type ApprovalCardView } from '../shared/approval-wait.js';
@@ -140,12 +131,6 @@ let chatSearch: ChatSearch | null = null;
 let chatFind: ReturnType<typeof initChatFind> | null = null;
 let quoteSelection: QuoteSelection | null = null;
 
-
-/**
- * How close to the end of the model list counts as asking for the next page, in pixels.
- * A little over one row, so the fetch starts while there is still something to read.
- */
-const GOAL_SCROLL_MARGIN = 72;
 /** Page size and bounded staging capacity. A page is not a viewport: hundreds of
  * collapsed tool records can occupy less space than one authored message. */
 const MAX_TIMELINE_ROWS = 160;
@@ -8518,62 +8503,8 @@ async function showExtensionPath(): Promise<void> {
 function paintSwarm(state: SwarmState): void {
   swarm = state;
   paintStateLine();
-  // Session rows borrow their live badge from the swarm, so a worker that just went to sleep
-  // must not keep saying "active" until some unrelated session update repaints the list.
+  // Retained histories still need current worker badges; no retired settings list owns them.
   paintSessions();
-  const list = $('swarmList');
-  if (state.agents.length === 0) {
-    list.replaceChildren(
-      el(
-        'p',
-        'hint',
-        () => state.retainedHistory
-          ? t("No workers are running. Their histories stay available to the chats that started them; Clear workers removes them for good.")
-          : t("No agents. The prime agent creates workers with the agents tool’s spawn action.")
-      )
-    );
-  } else {
-    list.replaceChildren(
-      ...state.agents.map((agent) => {
-        const row = el('div', 'agent');
-        const top = el('div', 'model-top');
-        // The prime is the chat the person started; its internal id says nothing to them.
-        if (agent.role === 'prime') top.append(el('b', '', () => t('Main chat')));
-        else {
-          top.append(el('b', '', () => workerName(agent.id, agent.label)));
-          // The id is what the main chat calls it; worth showing beside a name of its own.
-          if (agent.label?.trim() && agent.label.trim() !== agent.id) top.append(el('span', 'chip', agent.id));
-        }
-        top.append(el('span', `chip is-${agent.state}`, () => t(AGENT_STATE_WORDS[agent.state] ?? agent.state)));
-        // Clearing is offered where the agent is, not only as one global reset at the
-        // bottom of a settings form. The two rows mean different things and the tooltip
-        // says which: the prime is the run, a worker is one slot.
-        const over = agent.state === 'finished' || agent.state === 'failed';
-        if (!over) {
-          const clear = el('button', 'btn btn-quiet agent-clear');
-          clear.append(icon('i-x'));
-          clear.dataset.clear = agent.id;
-          if (agent.runId) clear.dataset.runId = agent.runId;
-          ui(clear, 'title', () => agent.role === 'prime'
-              ? t("Clear session — ends this run and every worker in it")
-              : t("Clear session — ends {0} and frees its slot", [agent.id]));
-          top.append(clear);
-        }
-        const sub = el('div', 'model-sub');
-        ui(sub, 'textContent', () => [tn("{0} pending", "{0} pending", agent.pending), tn("{0} delivered", "{0} delivered", agent.delivered)].join(' · '));
-        row.append(top, sub);
-        if (agent.task) row.append(el('p', 'hint', agent.task));
-        // Why it failed, not just that it did. A worker only reaches this state when its
-        // chat could not be opened, and the reason is the only actionable part.
-        if (agent.state === 'failed' && agent.result) row.append(el('p', 'hint is-warn', agent.result));
-        return row;
-      })
-    );
-  }
-  // Usable whenever there is a run to clear, not only while a worker is still going.
-  // Gating on `running` left finished-but-present swarm state with no way out, which is
-  // exactly the state a user wants to clear before starting the next run.
-  $<HTMLButtonElement>('swarmReset').disabled = state.agents.length === 0 && state.retainedHistory !== true;
 }
 
 /** A presentation of already verified cleanup offers; no marker or filesystem discovery here. */
@@ -8643,7 +8574,7 @@ async function showWorktreeCleanupOffers(): Promise<void> {
   }
 }
 
-/** Reads the three config sections this panel owns, for the renderer's save path. */
+/** Shared recording/access edits preserve the retired provider settings verbatim. */
 export function chatSettingsPatch(current: Config): {
   sessions: Config['sessions'];
   compaction: Config['compaction'];
@@ -8651,203 +8582,26 @@ export function chatSettingsPatch(current: Config): {
   goal: Config['goal'];
   mcp: Config['mcp'];
 } {
-  const number = (id: string, fallback: number, min: number, max: number): number => {
-    // An emptied field means no new value, not 0: Number('') is 0, and an emptied threshold was
-    // saved as its 10,000-token minimum.
-    const text = $<HTMLInputElement>(id).value.trim();
-    if (!text) return fallback;
-    const raw = Number(text);
-    if (!Number.isFinite(raw)) return fallback;
-    return Math.min(max, Math.max(min, Math.round(raw)));
-  };
   return {
     sessions: {
       ...current.sessions,
-      // Main enforces these invariants too. Keeping the canonical values in the complete
-      // renderer snapshot prevents an old/foreign control value from being proposed at all.
+      // Shared history remains always recorded, with no age-based expiration.
       record: true,
       retainDays: 0,
       storageLimitGiB: (RECORDING_STORAGE_LIMITS_GIB as readonly number[]).includes(Number($<HTMLSelectElement>('recordingStorageLimit').value))
         ? Number($<HTMLSelectElement>('recordingStorageLimit').value) as RecordingStorageLimitGiB
         : current.sessions.storageLimitGiB ?? DEFAULT_RECORDING_STORAGE_GIB
     },
-    compaction: {
-      ...current.compaction,
-      handoffPrompt: $<HTMLTextAreaElement>('handoffPrompt').value.trim() || DEFAULT_HANDOFF_PROMPT
-    },
+    compaction: current.compaction,
     multiAgent: {
-      defaultModel: $<HTMLSelectElement>('workerModel').value,
-      defaultReasoning: $<HTMLSelectElement>('workerReasoning').value as Config['multiAgent']['defaultReasoning'],
-      // The exposure switch lives with every other ChatGPT tool switch, on Home. Settings owns
-      // the per-family worker limit and the optional broker-wide admission cap below.
+      ...current.multiAgent,
       enabled: $<HTMLInputElement>('homeMaEnabled').checked,
-      maxWorkers: number('maWorkers', current.multiAgent.maxWorkers, 1, 8),
-      globalMaxWorkers: number('globalMaWorkers', current.multiAgent.globalMaxWorkers ?? 0, 0, 64),
-      chatsAtOnce: Math.min(10, Math.max(0, Number.parseInt($<HTMLSelectElement>('chatsAtOnce').value, 10) || 0)),
       allowUnattributedCalls: $<HTMLInputElement>('allowUnattributedCalls').checked,
-      strictChatAllowlist: $<HTMLInputElement>('strictChatAllowlist').checked,
-      recoverAgentTabs: $<HTMLInputElement>('recoverAgentTabs').checked,
-      waitForSubAgents: $<HTMLInputElement>('waitForSubAgents').checked,
-      autoWorktrees: $<HTMLInputElement>('autoWorktrees').checked,
-      endSleepingWorkerProcesses: $<HTMLInputElement>('endSleepingWorkerProcesses').checked,
-      archiveWorkerChats: $<HTMLInputElement>('archiveWorkerChats').checked
+      strictChatAllowlist: $<HTMLInputElement>('strictChatAllowlist').checked
     },
-    goal: {
-      enabled: current.goal.enabled, mode: current.goal.mode,
-      includeToolCalls: $<HTMLInputElement>('goalIncludeToolCalls').checked,
-      backend: $<HTMLSelectElement>('goalBackend').value as Config['goal']['backend'],
-      loopBackend: $<HTMLSelectElement>('loopBackend').value as Config['goal']['loopBackend'],
-      helperModel: $<HTMLSelectElement>('helperModel').value || current.goal.helperModel || DEFAULT_HELPER_CHAT_MODEL,
-      helperReasoning: ($<HTMLSelectElement>('helperReasoning').value || current.goal.helperReasoning || 'high') as Config['goal']['helperReasoning'],
-      reviewerModel: $<HTMLSelectElement>('goalReviewer').value,
-      provider: {
-        kind: ($<HTMLSelectElement>('goalProvider').value || current.goal.provider?.kind || 'openrouter') as Config['goal']['provider']['kind'],
-        baseUrl: $<HTMLInputElement>('goalBaseUrl').value
-      },
-      // The api-backend model is picked from the catalogue and never typed, except on a
-      // custom endpoint whose id is typed in its own field instead. `current` is the
-      // fallback for the first save after a repaint.
-      model:
-        $<HTMLSelectElement>('goalProvider').value === 'custom'
-          ? $<HTMLInputElement>('goalCustomModel').value.trim() || current.goal.model
-          : goalModel || current.goal.model,
-      reasoning: $<HTMLSelectElement>('goalReasoning').value as Config['goal']['reasoning'],
-      // Blank means "restore the safe default", not "send an unconstrained system message".
-      prompt: $<HTMLTextAreaElement>('goalPrompt').value.trim() || DEFAULT_GOAL_SYSTEM_PROMPT,
-      objectivePrompt:
-        $<HTMLTextAreaElement>('goalObjectivePrompt').value.trim() ||
-        DEFAULT_GOAL_OBJECTIVE_SYSTEM_PROMPT,
-      loopPrompt:
-        $<HTMLTextAreaElement>('goalLoopPrompt').value.trim() || DEFAULT_GOAL_LOOP_SYSTEM_PROMPT
-    },
-    // The retired editor no longer owns this stored configuration.
+    goal: current.goal,
     mcp: current.mcp ?? { instructions: '' }
   };
-}
-
-// --------------------------------------------------------------- the goal loop
-
-/**
- * The OpenRouter model this panel currently has chosen.
- *
- * Kept beside the controls rather than in one, because the picker is a list that is not
- * loaded most of the time: an `<input>` would have to hold an id nobody typed, and a
- * `<select>` would have to hold several hundred options nobody asked for.
- */
-let goalModel = DEFAULT_GOAL_MODEL;
-/** The catalogue as far as it has been paged in, and how long it actually is. */
-let goalModels: GoalModel[] = [];
-let selectedGoalModel: GoalModel | undefined;
-let goalCatalogEpoch = 0;
-let goalTotal = 0;
-let goalLoading = false;
-let goalModelQuery = '';
-
-function invalidateGoalModels(): void {
-  goalCatalogEpoch++;
-  goalModels = [];
-  selectedGoalModel = undefined;
-  goalTotal = 0;
-}
-
-function paintGoalReasoning(selected?: Config['goal']['reasoning'], changingModel = false): void {
-  const select = $<HTMLSelectElement>('goalReasoning');
-  const model = goalModels.find(model => model.id === goalModel) ?? (selectedGoalModel?.id === goalModel ? selectedGoalModel : undefined);
-  const custom = $<HTMLSelectElement>('goalProvider').value === 'custom';
-  renderGoalReasoning(select, custom ? undefined : model, custom,
-    selected ?? (select.value || 'default') as Config['goal']['reasoning'], changingModel);
-}
-
-/** The release date OpenRouter publishes, as a person would date a model. */
-function releasedOn(created: number): string {
-  if (!created) return t("release date not published");
-  return new Date(created * 1000).toLocaleDateString(currentLanguage(), { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
-/**
- * Loads the next twenty models, newest first.
- *
- * Paged rather than fetched whole because the catalogue is several hundred entries long and
- * the question this list answers — what is new — is answered by the first screen of it.
- */
-async function loadGoalModels(reset: boolean): Promise<void> {
-  // A new query invalidates an older in-flight page immediately. The older request may still
-  // finish, but its epoch can no longer paint rows for the new query.
-  if (reset) invalidateGoalModels();
-  if (goalLoading) return;
-  goalLoading = true;
-  const epoch = goalCatalogEpoch;
-  const query = goalModelQuery;
-  ui($('goalModelsState'), 'textContent', () => t("Loading models from OpenRouter…"));
-  $<HTMLButtonElement>('goalMore').disabled = true;
-  const page = await run(api.listGoalModels(goalModels.length, query));
-  goalLoading = false;
-  if (epoch !== goalCatalogEpoch || query !== goalModelQuery) {
-    // If search changed while the request was in flight, service the newest query now that the
-    // old request released the single-flight guard. It starts at offset zero because reset()
-    // cleared the visible rows when the query changed.
-    void loadGoalModels(false);
-    return;
-  }
-  if (!page) {
-    // `run` has already shown the reason. Say what it means *here*: the list is empty and
-    // the model in use has not changed.
-    ui($('goalModelsState'), 'textContent', () => t("OpenRouter could not be reached. The model in use is unchanged."));
-    $<HTMLButtonElement>('goalMore').disabled = goalModels.length === 0;
-    return;
-  }
-  goalModels = [...goalModels, ...page.models];
-  selectedGoalModel = page.selectedModel;
-  goalTotal = page.total;
-  paintGoalReasoning();
-  paintGoalModels();
-}
-
-function paintGoalModels(): void {
-  const list = $('goalModelList');
-  // Emptying an element scrolls it back to the top, and this repaints the whole list every
-  // time a page lands. Without holding the offset, paging in the next twenty threw the
-  // reader back to the newest model — which is the one place they had already decided
-  // against by scrolling away from it.
-  const keep = list.scrollTop;
-  list.textContent = '';
-  for (const model of goalModels) {
-    const row = el('button', 'goal-model');
-    row.setAttribute('type', 'button');
-    row.dataset.model = model.id;
-    if (model.id === goalModel) row.dataset.chosen = '1';
-    row.append(el('b', 'goal-model-name', model.name));
-    const meta = [releasedOn(model.created), model.contextLength > 0 ? t("{0} ctx", [compactNumber(model.contextLength)]) : '']
-      .filter(Boolean)
-      .join(' · ');
-    row.append(el('em', 'goal-model-meta', `${model.id} · ${meta}`));
-    list.append(row);
-  }
-  const shown = goalModels.length;
-  ui($('goalModelsState'), 'textContent', () => shown === 0 ? t("No models came back.") : tn("Showing the {0} newest of {1}, newest release first.", "Showing the {0} newest of {1}, newest release first.", shown, [shown, goalTotal]));
-  $<HTMLButtonElement>('goalMore').disabled = shown >= goalTotal;
-  $<HTMLButtonElement>('goalMore').hidden = shown >= goalTotal;
-  list.scrollTop = keep;
-  // A page that did not fill the box leaves nothing to scroll, so the scroll handler can
-  // never fire and the list would stop at twenty with more still to come. Ask again here.
-  maybePageGoalModels();
-}
-
-/**
- * Pages the catalogue in as the list is scrolled.
- *
- * "Load 20 more" is the deliberate way to ask; scrolling to the bottom is the way people
- * actually ask. It fires a screenful early rather than at the exact bottom, so the next
- * twenty are usually already in place by the time the scroll arrives where they go.
- */
-function maybePageGoalModels(): void {
-  if (goalLoading || goalModels.length === 0 || goalModels.length >= goalTotal) return;
-  const list = $('goalModelList');
-  // A closed picker measures zero in every direction, which reads as "scrolled to the end"
-  // and would page the whole catalogue in behind a panel nobody has open.
-  if (list.clientHeight === 0) return;
-  if (list.scrollHeight - list.scrollTop - list.clientHeight > GOAL_SCROLL_MARGIN) return;
-  void loadGoalModels(false);
 }
 
 /** Keep an in-progress form edit when an unrelated main-process push carries the old value. */
@@ -8866,96 +8620,7 @@ function applyChatChecked(input: HTMLInputElement, value: boolean, previous: boo
   input.checked = value;
 }
 
-/** Writes the goal block from app state. Called from chatApply, so it never guesses. */
-function applyGoal(state: AppState, previous?: Config): void {
-  const { config } = state;
-  applyChatChecked($<HTMLInputElement>('goalIncludeToolCalls'), config.goal.includeToolCalls === true, previous?.goal.includeToolCalls);
-  const automation = $<HTMLSelectElement>('chatAutomation');
-  automation.disabled = false;
-  ui(automation, 'title', () => t("Continue this chat automatically"));
-  paintAutomationSwitch();
-  const secureStorageAvailable = state.secureStorage?.available ?? true;
-  // This picker owns the last known OpenRouter selection. A custom deployment uses
-  // its own input and must not replace that selection during an unrelated repaint.
-  // A session opened directly on custom starts with the picker's defined default.
-  if (config.goal.provider?.kind !== 'custom') goalModel = config.goal.model;
-  const reasoningSelect = $<HTMLSelectElement>('goalReasoning');
-  const reasoning = document.activeElement === reasoningSelect && previous && reasoningSelect.value !== previous.goal.reasoning
-    ? reasoningSelect.value as Config['goal']['reasoning'] : config.goal.reasoning;
-  if (previous && JSON.stringify(previous.goal.provider) !== JSON.stringify(config.goal.provider)) invalidateGoalModels();
-  applyChatValue($<HTMLTextAreaElement>('goalPrompt'), config.goal.prompt, previous?.goal.prompt);
-  applyChatValue(
-    $<HTMLTextAreaElement>('goalObjectivePrompt'),
-    config.goal.objectivePrompt,
-    previous?.goal.objectivePrompt
-  );
-  applyChatValue(
-    $<HTMLTextAreaElement>('goalLoopPrompt'),
-    config.goal.loopPrompt,
-    previous?.goal.loopPrompt
-  );
-  // Which endpoint the api backend talks to. The key sentence below only applies to
-  // OpenRouter: a custom endpoint is often keyless, so a missing key never means custom.
-  const customProvider = config.goal.provider?.kind === 'custom';
-  const providerBaseUrl = config.goal.provider?.baseUrl ?? '';
-  applyChatValue($<HTMLSelectElement>('goalProvider'), customProvider ? 'custom' : 'openrouter', previous?.goal.provider?.kind);
-  applyChatValue($<HTMLInputElement>('goalBaseUrl'), providerBaseUrl, previous?.goal.provider?.baseUrl);
-  applyChatValue($<HTMLInputElement>('goalCustomModel'), config.goal.model, previous?.goal.model);
-  $('goalCustomPanel').hidden = !customProvider;
-  $('goalPickerRow').hidden = customProvider;
-  if (customProvider) $('goalModels').hidden = true;
-  $('goalKeyField').hidden = customProvider;
-  $('goalModelName').textContent = config.goal.model;
-  const goalKey = $<HTMLInputElement>('goalKey');
-  ui(goalKey, 'placeholder', () => state.hasGoalKey ? t("•••••••• stored") : 'sk-or-v1-…');
-  goalKey.disabled = !secureStorageAvailable;
-  ui($('goalKeyState'), 'textContent', () => !secureStorageAvailable
-    ? (state.secureStorage?.detail ?? t("Secure credential storage is unavailable."))
-    : state.hasGoalKey
-      ? t("A key is stored with secure OS credential storage. Type a new one to replace it.")
-      : t("Stored with secure OS credential storage. It never leaves this app, and the browser is only ever handed the reply."));
-  $('goalKeyState').classList.toggle('is-warn', !secureStorageAvailable);
-  $<HTMLButtonElement>('goalKeyRemove').disabled = !state.hasGoalKey || !secureStorageAvailable;
-  const goalCustomKey = $<HTMLInputElement>('goalCustomKey');
-  ui(goalCustomKey, 'placeholder', () => state.hasCustomProviderKey ? t("•••••••• stored") : t("leave empty for a keyless local server"));
-  goalCustomKey.disabled = !secureStorageAvailable;
-  ui($('goalCustomKeyState'), 'textContent', () => !secureStorageAvailable
-    ? (state.secureStorage?.detail ?? t("Secure credential storage is unavailable."))
-    : state.hasCustomProviderKey
-      ? t("A key is stored with secure OS credential storage. Type a new one to replace it.")
-      : t("Optional. Stored with secure OS credential storage and sent only by the app to your configured API endpoint. The browser receives only the reply."));
-  $('goalCustomKeyState').classList.toggle('is-warn', !secureStorageAvailable);
-  $<HTMLButtonElement>('goalCustomKeyRemove').disabled = !state.hasCustomProviderKey || !secureStorageAvailable;
-  paintGoalReasoning(reasoning);
-  if (goalModels.length > 0) paintGoalModels();
-}
-
-function wireGoal(save: () => Promise<boolean>): void {
-  $<HTMLTextAreaElement>('handoffPrompt').maxLength = MAX_HANDOFF_PROMPT_CHARS;
-  $('handoffPromptEdit').addEventListener('click', () => {
-    const panel = $('handoffPromptPanel');
-    panel.hidden = !panel.hidden;
-    $('handoffPromptEdit').textContent = panel.hidden ? 'Edit prompt' : 'Close prompt';
-    if (!panel.hidden) $<HTMLTextAreaElement>('handoffPrompt').focus();
-  });
-  $('handoffPromptReset').addEventListener('click', async () => {
-    $<HTMLTextAreaElement>('handoffPrompt').value = DEFAULT_HANDOFF_PROMPT;
-    await save();
-    toast('Handoff prompt restored to default');
-  });
-  // Empty means the built-in phrases; main.ts owns the ui field it saves into.
-  $<HTMLTextAreaElement>('customContinue').maxLength = CUSTOM_CONTINUE_MAX_CHARS;
-  $('customContinueEdit').addEventListener('click', () => {
-    const panel = $('customContinuePanel');
-    panel.hidden = !panel.hidden;
-    ui($('customContinueEdit'), 'textContent', () => panel.hidden ? t('Edit prompt') : t('Close prompt'));
-    if (!panel.hidden) $<HTMLTextAreaElement>('customContinue').focus();
-  });
-  $('customContinueReset').addEventListener('click', async () => {
-    $<HTMLTextAreaElement>('customContinue').value = '';
-    if (await save()) toast(t('Continue prompt restored to default'));
-  });
-  // #1856: Personality and Writing style of new chats; main.ts owns the ui fields they save into.
+function wireChatStyles(save: () => Promise<boolean>): void {
   for (const [id, fallback, restored] of [
     ['chatPersonality', DEFAULT_CHAT_PERSONALITY, () => t('Personality restored to default')],
     ['chatWritingStyle', DEFAULT_CHAT_WRITING_STYLE, () => t('Writing style restored to default')]
@@ -8986,162 +8651,12 @@ function wireGoal(save: () => Promise<boolean>): void {
       if (await save()) toast(restored());
     });
   }
-  $<HTMLTextAreaElement>('goalPrompt').maxLength = MAX_GOAL_SYSTEM_PROMPT_CHARS;
-  $('goalPromptEdit').addEventListener('click', () => {
-    const panel = $('goalPromptPanel');
-    panel.hidden = !panel.hidden;
-    ui($('goalPromptEdit'), 'textContent', () => panel.hidden ? t('Edit prompt') : t('Close prompt'));
-    if (!panel.hidden) $<HTMLTextAreaElement>('goalPrompt').focus();
-  });
-  $('goalPromptReset').addEventListener('click', async () => {
-    $<HTMLTextAreaElement>('goalPrompt').value = DEFAULT_GOAL_SYSTEM_PROMPT;
-    await save();
-    toast(t('Goal prompt (no task) restored to default'));
-  });
-  $<HTMLTextAreaElement>('goalObjectivePrompt').maxLength = MAX_GOAL_SYSTEM_PROMPT_CHARS;
-  $('goalObjectivePromptEdit').addEventListener('click', () => {
-    const panel = $('goalObjectivePromptPanel');
-    panel.hidden = !panel.hidden;
-    ui($('goalObjectivePromptEdit'), 'textContent', () => panel.hidden ? t('Edit prompt') : t('Close prompt'));
-    if (!panel.hidden) $<HTMLTextAreaElement>('goalObjectivePrompt').focus();
-  });
-  $('goalObjectivePromptReset').addEventListener('click', async () => {
-    $<HTMLTextAreaElement>('goalObjectivePrompt').value = DEFAULT_GOAL_OBJECTIVE_SYSTEM_PROMPT;
-    await save();
-    toast(t('Goal prompt (with a task) restored to default'));
-  });
-  $<HTMLTextAreaElement>('goalLoopPrompt').maxLength = MAX_GOAL_SYSTEM_PROMPT_CHARS;
-  $('goalLoopPromptEdit').addEventListener('click', () => {
-    const panel = $('goalLoopPromptPanel');
-    panel.hidden = !panel.hidden;
-    ui($('goalLoopPromptEdit'), 'textContent', () => panel.hidden ? t('Edit prompt') : t('Close prompt'));
-    if (!panel.hidden) $<HTMLTextAreaElement>('goalLoopPrompt').focus();
-  });
-  $('goalLoopPromptReset').addEventListener('click', async () => {
-    $<HTMLTextAreaElement>('goalLoopPrompt').value = DEFAULT_GOAL_LOOP_SYSTEM_PROMPT;
-    await save();
-    toast(t('Loop prompt restored to default'));
-  });
-  // The catalogue is fetched on the first press and kept afterwards: the picker closing is
-  // not a reason to spend another round trip on a list that changes weekly.
-  $('goalPick').addEventListener('click', () => {
-    const panel = $('goalModels');
-    panel.hidden = !panel.hidden;
-    ui($('goalPick'), 'textContent', () => panel.hidden ? t('Select model') : t('Close'));
-    if (!panel.hidden && goalModels.length === 0) void loadGoalModels(true);
-  });
-  const modelSearch = $<HTMLInputElement>('goalModelSearch');
-  modelSearch.maxLength = 160;
-  modelSearch.addEventListener('input', () => {
-    const next = modelSearch.value.slice(0, 160);
-    if (next === goalModelQuery) return;
-    goalModelQuery = next;
-    void loadGoalModels(true);
-  });
-  $('goalMore').addEventListener('click', () => void loadGoalModels(false));
-  $('goalReasoning').addEventListener('focus', () => {
-    if ($<HTMLSelectElement>('goalProvider').value !== 'custom' && !goalModels.some(model => model.id === goalModel) && selectedGoalModel?.id !== goalModel)
-      void loadGoalModels(true);
-  });
-  $('goalModelList').addEventListener('scroll', maybePageGoalModels);
-  $('goalModelList').addEventListener('click', (event) => {
-    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-model]');
-    if (!row?.dataset.model) return;
-    goalModel = row.dataset.model;
-    $('goalModelName').textContent = goalModel;
-    paintGoalReasoning(undefined, true);
-    paintGoalModels();
-    void save();
-    toast(t('Goal model set to {0}', [goalModel]));
-  });
-  // On blur, like every other key in this app: not saved keystroke by keystroke, and the
-  // field is emptied the moment it has been handed over.
-  $('goalKey').addEventListener('blur', async () => {
-    const input = $<HTMLInputElement>('goalKey');
-    const submitted = input.value;
-    const key = submitted.trim();
-    // Whitespace is not a key. Passing it through trim as an empty string used to invoke the
-    // remove-key path and then claim a key was stored.
-    if (key === '') return;
-    const next = await run(api.setGoalKey(key));
-    if (next) {
-      invalidateGoalModels();
-      // A blur can be followed immediately by refocus + new typing while IPC is in flight.
-      // Clear only the exact value that successfully crossed the secret-store boundary.
-      if (input.value === submitted) input.value = '';
-      applyGoal(next);
-      toast(t('OpenRouter key stored'));
-    }
-  });
-  $('goalKeyRemove').addEventListener('click', async () => {
-    const next = await run(api.setGoalKey(''));
-    if (next) {
-      invalidateGoalModels();
-      applyGoal(next);
-      toast(t('OpenRouter key removed'));
-    }
-  });
-  // Same blur-to-save discipline as the OpenRouter key above. Empty submits nothing:
-  // a keyless local endpoint is a supported configuration, not a key being removed.
-  $('goalCustomKey').addEventListener('blur', async () => {
-    const input = $<HTMLInputElement>('goalCustomKey');
-    const submitted = input.value;
-    const key = submitted.trim();
-    if (key === '') return;
-    const next = await run(api.setCustomProviderKey(key));
-    if (next) {
-      if (input.value === submitted) input.value = '';
-      applyGoal(next);
-      toast(t('Custom provider key stored'));
-    }
-  });
-  $('goalCustomKeyRemove').addEventListener('click', async () => {
-    const next = await run(api.setCustomProviderKey(''));
-    if (next) {
-      applyGoal(next);
-      toast(t('Custom provider key removed'));
-    }
-  });
 }
 
-/**
- * Every control on the settings sheet, and the whole of it.
- *
- * A field that is not here does not save: it keeps what was typed until the next repaint
- * and then quietly reverts. Retired browser and compaction controls leave their saved values alone.
- * Recording and age retention are absent because history is always recorded and does not
- * expire by age.
- */
+// Only remaining shared controls save settings; credentials use their separate secret IPC.
 const CHAT_INPUTS = [
-  'browserBridgePort',
-  'goalIncludeToolCalls',
-  'planBackend',
-  'finishTool', 'finishHoldOnStop', 'finishLeadMinutes', 'rotateTurnMinutes', 'rotateStopFallback', 'localAppUsage', 'defaultChatModel', 'defaultChatReasoning', 'workerModel', 'workerReasoning', 'autoSelectSkills',
-  'goalBackend',
-  'loopBackend',
-  'helperModel', 'helperReasoning',
-  'goalReviewer',
-  'maWorkers', 'globalMaWorkers', 'chatsAtOnce',
-  'allowUnattributedCalls',
-  'strictChatAllowlist',
-  'recoverAgentTabs',
-  'waitForSubAgents',
-  'autoWorktrees',
-  'endSleepingWorkerProcesses',
-  'archiveWorkerChats',
-  'autoContinue',
-  'customContinue',
-  'goalProvider',
-  'goalBaseUrl',
-  'goalCustomModel',
-  'goalReasoning',
-  'handoffPrompt',
-  'recordingStorageLimit',
-  'goalPrompt',
-  'goalObjectivePrompt',
-  'goalLoopPrompt',
-  'chatPersonality',
-  'chatWritingStyle'
+  'browserBridgePort', 'localAppUsage', 'autoSelectSkills', 'allowUnattributedCalls',
+  'strictChatAllowlist', 'recordingStorageLimit', 'chatPersonality', 'chatWritingStyle'
 ];
 
 /** Writes app state into this panel's controls. Called from the renderer's apply(). */
@@ -9212,11 +8727,6 @@ export function chatApply(state: AppState, previous?: Config): void {
   paintContextMeter(sessions.find(session => session.id === selectedId) ?? null, config, confirmedComposerModel());
 
   applyChatValue(
-    $<HTMLTextAreaElement>('handoffPrompt'),
-    config.compaction.handoffPrompt ?? DEFAULT_HANDOFF_PROMPT,
-    previous?.compaction.handoffPrompt
-  );
-  applyChatValue(
     $<HTMLSelectElement>('recordingStorageLimit'),
     String(config.sessions.storageLimitGiB ?? DEFAULT_RECORDING_STORAGE_GIB),
     previous === undefined ? undefined : String(previous.sessions.storageLimitGiB ?? DEFAULT_RECORDING_STORAGE_GIB)
@@ -9227,13 +8737,6 @@ export function chatApply(state: AppState, previous?: Config): void {
     refreshRowMenu();
   }
 
-  applyChatValue($<HTMLInputElement>('maWorkers'), String(config.multiAgent.maxWorkers), previous?.multiAgent.maxWorkers);
-  applyChatValue(
-    $<HTMLInputElement>('globalMaWorkers'),
-    String(config.multiAgent.globalMaxWorkers ?? 0),
-    previous?.multiAgent.globalMaxWorkers
-  );
-  applyChatValue($<HTMLSelectElement>('chatsAtOnce'), String(config.multiAgent.chatsAtOnce ?? 0), previous?.multiAgent.chatsAtOnce);
   if (previous && workerSlotLimit(previous.multiAgent) !== workerSlotLimit(config.multiAgent)) agentPanel?.refreshSlots();
   applyChatChecked(
     $<HTMLInputElement>('allowUnattributedCalls'),
@@ -9246,40 +8749,12 @@ export function chatApply(state: AppState, previous?: Config): void {
     previous?.multiAgent.strictChatAllowlist
   );
   $<HTMLInputElement>('allowUnattributedCalls').disabled = config.multiAgent.strictChatAllowlist === true;
-  applyChatChecked(
-    $<HTMLInputElement>('recoverAgentTabs'),
-    config.multiAgent.recoverAgentTabs,
-    previous?.multiAgent.recoverAgentTabs
-  );
-  applyChatChecked(
-    $<HTMLInputElement>('waitForSubAgents'),
-    config.multiAgent.waitForSubAgents === true,
-    previous?.multiAgent.waitForSubAgents
-  );
-  applyChatChecked(
-    $<HTMLInputElement>('autoWorktrees'),
-    config.multiAgent.autoWorktrees === true,
-    previous?.multiAgent.autoWorktrees
-  );
-  applyChatChecked(
-    $<HTMLInputElement>('endSleepingWorkerProcesses'),
-    config.multiAgent.endSleepingWorkerProcesses === true,
-    previous?.multiAgent.endSleepingWorkerProcesses
-  );
-  applyChatChecked(
-    $<HTMLInputElement>('archiveWorkerChats'),
-    config.multiAgent.archiveWorkerChats === true,
-    previous?.multiAgent.archiveWorkerChats
-  );
 
-  // The model and reasoning selects are painted by applyChatModels above, which resolves a saved
-  // value (an old short label such as "6") to the catalog's id. Writing the raw saved value here
-  // again matched no option and showed those settings blank (2.1.31 release check).
-  applyChatValue($<HTMLSelectElement>('goalBackend'), config.goal.backend ?? 'chatgpt', previous?.goal.backend);
-  applyChatValue($<HTMLSelectElement>('loopBackend'), config.goal.loopBackend ?? 'chatgpt', previous?.goal.loopBackend);
-  // The step reviewer is a worker chat (#1832): chosen while Sub-agents are off, it says so and offers them.
-  $('goalReviewerWorkersRow').hidden = !config.goal.reviewerModel || config.multiAgent.enabled;
-  applyGoal(state, previous);
+  applyStoredApiKeys(state);
+  const automation = $<HTMLSelectElement>('chatAutomation');
+  automation.disabled = false;
+  ui(automation, 'title', () => t('Continue this chat automatically'));
+  paintAutomationSwitch();
 
   // Extension bridge. Connecting is automatic, so this reports rather than asks.
   const browserRequired = browserExtensionRequired(config);
@@ -11111,7 +10586,6 @@ export function initChat(next: Deps): void {
     showView(button.dataset.view);
   });
 
-
   $('chatAgentFilter').addEventListener('click', (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-agent]');
     if (!button) return;
@@ -11128,17 +10602,6 @@ export function initChat(next: Deps): void {
     if (!handoff) return;
     const copied = await run(api.writeClipboard(handoff.text));
     if (copied) toast(t('Handoff copied'));
-  });
-
-  $('swarmReset').addEventListener('click', async () => {
-    // Permanent, like removing recorded images: ask first. A misclick used to end running
-    // workers and delete every worker history at once.
-    if (!window.confirm(t('Clear all workers? Running workers stop, and their saved histories are removed for good. Their chats stay in ChatGPT.'))) return;
-    const state = await run(api.resetSwarm());
-    if (state) {
-      paintSwarm(state);
-      toast(t('Workers cleared; retained Git checkouts can be reviewed below.'));
-    }
   });
 
   // Which of the two things happened is decided in the main process and reported back,
@@ -11180,41 +10643,13 @@ export function initChat(next: Deps): void {
       return;
     }
   });
-  $('swarmList').addEventListener('click', async (event) => {
-    const target = event.target as HTMLElement;
-    const button = target.closest<HTMLElement>('[data-clear]');
-    const id = button?.dataset.clear;
-    if (!id) return;
-    const outcome = await run(api.clearAgent(id, button?.dataset.runId));
-    if (!outcome) return;
-    paintSwarm(outcome.swarm);
-    toast(
-      outcome.cleared === 'run'
-        ? t('Run cleared — worker Git checkouts can be reviewed below')
-        : outcome.cleared === 'worker'
-          ? t('{0} cleared — its checkout can be reviewed below', [id])
-          : t(outcome.reason)
-    );
-  });
 
   for (const id of CHAT_INPUTS) {
     $(id).addEventListener('change', () => void deps.save());
   }
 
-  wireGoal(() => deps.save());
-  // Only the person's press turns Sub-agents on for the reviewer, through Home's own switch and save.
-  $('goalReviewerWorkers').addEventListener('click', async () => {
-    const workers = $<HTMLInputElement>('homeMaEnabled');
-    if (workers.checked) return;
-    workers.checked = true;
-    // The saved state hides this row with the focused button in it; the reviewer's choice keeps the keyboard's place.
-    const button = $<HTMLButtonElement>('goalReviewerWorkers');
-    if (document.activeElement === button) $<HTMLSelectElement>('goalReviewer').focus();
-    if (await deps.save()) return;
-    // Refused (an invalid field elsewhere): Sub-agents stay off, and the switch must not say otherwise.
-    workers.checked = false;
-    if (document.activeElement === $('goalReviewer') && !$('goalReviewerWorkersRow').hidden) button.focus();
-  });
+  wireChatStyles(() => deps.save());
+  initStoredApiKeys();
 
   $('bridgeUnpair').addEventListener('click', async () => {
     const state = await run(api.unpairExtension());

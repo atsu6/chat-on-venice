@@ -4,12 +4,13 @@ const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const root = path.join(__dirname, '..');
+const output = path.join(root, 'outputs/dropdown-layout');
+app.setPath('userData', path.join(output, 'runtime'));
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 900, height: 800,
     webPreferences: { sandbox: true, backgroundThrottling: false } });
-  const root = path.join(__dirname, '..');
-  const output = path.join(root, 'outputs/dropdown-layout');
   fs.mkdirSync(output, { recursive: true });
   const css = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
   const html = withoutScripts(fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8'))
@@ -17,11 +18,11 @@ app.whenReady().then(async () => {
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html.replace('</head>', `<style>${css}</style></head>`)));
   await win.webContents.executeJavaScript(`(() => {
     const menu = document.querySelector('#composerSettings .composer-popover').cloneNode(true);
-    const source = document.getElementById('goalBackend').closest('.setting').cloneNode(true);
+    const source = document.getElementById('browserBridgePort').closest('.setting').cloneNode(true);
     document.body.innerHTML = '';
     const host = document.createElement('main'); host.id = 'fixture'; host.dataset.view = 'settings';
     host.style.cssText = 'padding:32px;max-width:680px;margin:auto';
-    const title = document.createElement('h2'); title.textContent = 'Goal & Loop'; host.append(title, source);
+    const title = document.createElement('h2'); title.textContent = 'Connection & history'; host.append(title, source);
     const composer = document.createElement('div'); composer.id = 'composerSettings';
     composer.style.cssText = 'position:relative;width:280px;margin:42px auto';
     menu.style.cssText = 'position:relative;bottom:auto;left:0;translate:none';
@@ -51,7 +52,7 @@ app.whenReady().then(async () => {
     assert.equal(measured.fits, true);
     assert.equal(measured.overflow, false);
     results.push({ theme, zoom, ...measured });
-    for (const id of ['loopDelivery', 'goalBackend']) {
+    for (const id of ['loopDelivery', 'browserBridgePort']) {
       await win.webContents.executeJavaScript(`document.getElementById('${id}').showPicker(); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`, true);
       const options = await win.webContents.executeJavaScript(`(() => {
         const select = document.getElementById('${id}');
@@ -87,7 +88,7 @@ app.whenReady().then(async () => {
   }
   // Selection remains a native form action, with one change event and Escape cancellation.
   await win.webContents.executeJavaScript(`(() => {
-    const select = document.getElementById('goalBackend'); select.value = 'chatgpt';
+    const select = document.getElementById('browserBridgePort'); select.value = 'auto';
     window.changes = 0; select.addEventListener('change', () => window.changes++);
     select.showPicker();
   })()`, true);
@@ -95,8 +96,8 @@ app.whenReady().then(async () => {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode });
   }
-  const selected = await win.webContents.executeJavaScript(`({ value: document.getElementById('goalBackend').value, changes: window.changes })`);
-  assert.deepEqual(selected, { value: 'api', changes: 1 });
+  const selected = await win.webContents.executeJavaScript(`({ value: document.getElementById('browserBridgePort').value, changes: window.changes })`);
+  assert.deepEqual(selected, { value: '8765', changes: 1 });
   const translations = JSON.parse(fs.readFileSync(path.join(root, 'src/renderer/locales/zh-CN.json'), 'utf8'));
   await win.webContents.executeJavaScript(`(() => {
     const translations = ${JSON.stringify(translations)};

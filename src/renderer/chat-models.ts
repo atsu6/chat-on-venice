@@ -1,6 +1,6 @@
 import { ui, uiText, t } from './i18n.js';
 import type { ChatModelCatalog } from '../shared/chat-models.js';
-import { chatModelDisplayLabel, DEFAULT_HELPER_CHAT_MODEL, resolveChatModel } from '../shared/chat-models.js';
+import { chatModelDisplayLabel, resolveChatModel } from '../shared/chat-models.js';
 import type { Config } from '../shared/types.js';
 import type { ReasoningEffort } from '../shared/session.js';
 import { $, el, icon, run } from './dom.js';
@@ -44,10 +44,7 @@ function chooseAutomatic(): void {
   paintStatus();
 }
 const pairs = [
-  ['composerModel', 'composerReasoning', false],
-  ['defaultChatModel', 'defaultChatReasoning', true],
-  ['workerModel', 'workerReasoning', false],
-  ['helperModel', 'helperReasoning', false]
+  ['composerModel', 'composerReasoning', false]
 ] as const;
 const effortNames: Record<string, string> = { none: "Instant", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra", pro: 'Pro' } satisfies Record<ReasoningEffort, string>;
 const composerEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'pro'] as const;
@@ -104,10 +101,8 @@ function options(select: HTMLSelectElement, choices: Array<{ id: string; label: 
     const unavailable = option(() => t("No observed choices"), ''); unavailable.disabled = true; desired.push(unavailable);
   }
   if (value && !choices.some(choice => choice.id === value)) {
-    // The worker and helper selects show an Unverified badge beside them; every other select
-    // (the composer and the reasoning pickers) keeps saying so in the option itself.
-    const badged = select.id === 'workerModel' || select.id === 'helperModel';
-    const unverified = option(badged ? value : () => t("{0} · not verified", [value]), value);
+    // Preserve an unavailable exact selection visibly rather than choosing a different model.
+    const unverified = option(() => t("{0} · not verified", [value]), value);
     unverified.disabled = true;
     desired.push(unverified);
   }
@@ -117,22 +112,6 @@ function options(select: HTMLSelectElement, choices: Array<{ id: string; label: 
     return !current || current.value !== node.value || current.text !== node.text || current.disabled !== node.disabled;
   })) select.replaceChildren(...desired);
   select.value = value;
-  if (select.id === 'workerModel' || select.id === 'helperModel') {
-    let badge = select.nextElementSibling as HTMLElement | null;
-    if (!badge?.classList.contains('model-verification')) {
-      badge = el('span', 'model-verification');
-      badge.id = `${select.id}Verification`;
-      select.after(badge);
-      select.setAttribute('aria-describedby', badge.id);
-    }
-    const unverified = !!value && !choices.some(choice => choice.id === value);
-    badge.hidden = !unverified;
-    if (unverified) {
-      ui(badge, 'textContent', () => t('Unverified'));
-      // Workers and the Goal helper both fall back to ChatGPT's current model (#499); say so.
-      ui(badge, 'title', () => t("This ChatGPT account doesn't offer this model, so ChatGPT's current model is used."));
-    }
-  }
 }
 
 function distinctModelChoices(models: ChatModelCatalog['models']): Array<{ id: string; label: string | (() => string) }> {
@@ -165,25 +144,10 @@ function paintPair(modelId: string, effortId: string, modelValue?: string, effor
   const effort = document.getElementById(effortId) as HTMLSelectElement | null;
   if (!model || !effort) return;
   const models = modelId === 'composerModel' ? composerModels() : catalog.models;
-  // No saved sub-agent default starts workers on ChatGPT's current model. The select says so as
-  // Automatic instead of naming a model nothing would use; a model picked there still gets its
-  // preferred effort.
-  const automaticModel = allowEmpty || modelId === 'workerModel';
+  const automaticModel = allowEmpty;
   let nextModel = modelValue ?? model.value;
   let nextEffort = effortValue ?? effort.value;
   const observed = observedModel(nextModel);
-  if (modelId !== 'composerModel' && observed?.id !== nextModel && observed?.aliases?.includes(nextModel)) {
-    // A saved execution alias is an exact lane request. The family effort union
-    // cannot prove which efforts that alias supports. Retain both requested values
-    // until the user deliberately selects a family; native selection proves the pair.
-    const modelChoices = [...distinctModelChoices(models), { id: nextModel, label: `${observed.label} · ${nextModel}` }];
-    if (automaticModel) modelChoices.unshift({ id: '', label: () => t('Automatic') });
-    options(model, modelChoices, nextModel);
-    const effortChoices = [{ id: nextEffort, label: () => nextEffort ? effortLabel(nextEffort) : t('Keep requested model settings') }];
-    if (allowEmpty && nextEffort) effortChoices.unshift({ id: '', label: () => t('Automatic') });
-    options(effort, effortChoices, nextEffort);
-    return;
-  }
   nextModel = observed?.id ?? nextModel;
   if (models.length && !nextModel && !automaticModel && !(modelId === 'composerModel' && composerContext?.automatic)) {
     // A preference selects only a model/effort actually observed in this catalog.
@@ -426,14 +390,14 @@ function paintStatus(): void {
     : catalog.error ? (catalog.models.length ? t('Refresh failed. Previously observed choices remain available. {0}', [error()]) : error())
     : catalog.state === 'ready' ? t("Available in your ChatGPT account · checked {0}", [new Date(catalog.observedAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])
     : t("Connect to ChatGPT to load your models.");
-  for (const id of ['chatModelStatus', 'composerModelStatus']) {
+  for (const id of ['composerModelStatus']) {
     const node = document.getElementById(id);
     if (node) {
       ui(node, 'textContent', message);
       if (id === 'composerModelStatus') node.hidden = catalog.state === 'ready' && !catalog.error;
     }
   }
-  for (const id of ['refreshChatModels', 'refreshComposerModels']) {
+  for (const id of ['refreshComposerModels']) {
     const button = document.getElementById(id) as HTMLButtonElement | null;
     if (button) {
       // Refresh can promote passive discovery; main coalesces repeated explicit clicks.
@@ -460,7 +424,6 @@ function discoverModels(): Promise<void> {
     if (requested !== generation) return;
     catalog = result ?? { ...catalog, state: 'unavailable', error: t("Model discovery could not start.") };
     for (const [modelId, effortId, allowEmpty] of pairs) paintPair(modelId, effortId, undefined, undefined, allowEmpty);
-    paintReviewer();
     paintComposerContext(); paintStatus();
   })();
   discovery = work.finally(() => { discovery = null; });
@@ -483,34 +446,8 @@ export async function ensureComposerModel(refresh = false): Promise<SendModel | 
   return catalog.state === 'ready' && !catalog.error ? composerSendModel() : automaticApplies() ? { ...AUTOMATIC } : null;
 }
 
-/**
- * Who reviews each Goal step that edited files (#1832): Off, the Goal chat's own model, or one this
- * account offers. A saved model the account no longer lists stays chosen and marked: the review then
- * uses the chat's model.
- */
-let reviewerChoice = '';
-function paintReviewer(value = reviewerChoice): void {
-  reviewerChoice = value;
-  const select = document.getElementById('goalReviewer') as HTMLSelectElement | null;
-  if (!select) return;
-  options(select, [
-    { id: '', label: () => t('Off') },
-    { id: 'same', label: () => t('Same model as the Goal chat') },
-    ...catalog.models.map(model => ({ id: model.id, label: model.label }))
-  ], resolveChatModel(catalog.models, value)?.id ?? value);
-}
-
-export function applyChatModels(config: Config, previous?: Config): void {
-  // Preserve configured values even before an observation arrives; unrelated saves must not erase them.
-  const chosen = (id: string, value: string, prior?: string) => {
-    const select = document.getElementById(id) as HTMLSelectElement | null;
-    return select && document.activeElement === select && previous && select.value !== (prior ?? '') ? select.value : value;
-  };
+export function applyChatModels(config: Config, _previous?: Config): void {
   ordinaryDefaults = { model: config.ui?.defaultChatModel ?? '', reasoningEffort: config.ui?.defaultChatReasoning ?? '' };
-  paintPair('defaultChatModel', 'defaultChatReasoning', chosen('defaultChatModel', ordinaryDefaults.model, previous?.ui?.defaultChatModel), chosen('defaultChatReasoning', ordinaryDefaults.reasoningEffort, previous?.ui?.defaultChatReasoning), true);
-  paintPair('workerModel', 'workerReasoning', chosen('workerModel', config.multiAgent.defaultModel ?? '', previous?.multiAgent.defaultModel), chosen('workerReasoning', config.multiAgent.defaultReasoning ?? '', previous?.multiAgent.defaultReasoning));
-  paintPair('helperModel', 'helperReasoning', chosen('helperModel', config.goal.helperModel ?? DEFAULT_HELPER_CHAT_MODEL, previous?.goal.helperModel ?? DEFAULT_HELPER_CHAT_MODEL), chosen('helperReasoning', config.goal.helperReasoning ?? 'high', previous?.goal.helperReasoning ?? 'high'));
-  paintReviewer(chosen('goalReviewer', config.goal.reviewerModel ?? '', previous?.goal.reviewerModel ?? ''));
   paintComposerContext();
   if (catalogSubscribed && catalog.state !== 'unknown') return;
   const requested = ++generation;
@@ -518,7 +455,6 @@ export function applyChatModels(config: Config, previous?: Config): void {
     if (requested !== generation || !result?.ok || !result.data) return;
     catalog = result.data;
     for (const [modelId, effortId, allowEmpty] of pairs) paintPair(modelId, effortId, undefined, undefined, allowEmpty);
-    paintReviewer();
     paintComposerContext();
     paintStatus();
   });
@@ -532,7 +468,6 @@ export function initChatModels(onPaint?: () => void): void {
       // A current push supersedes every older startup/read/refresh response.
       ++generation; catalog = value;
       for (const [modelId, effortId, allowEmpty] of pairs) paintPair(modelId, effortId, undefined, undefined, allowEmpty);
-      paintReviewer();
       paintComposerContext(); paintStatus();
     });
   }
@@ -603,8 +538,7 @@ export function initChatModels(onPaint?: () => void): void {
       paintStatus();
     });
   }
-  for (const id of ['refreshChatModels', 'refreshComposerModels']) document.getElementById(id)?.addEventListener('click', () => { void discoverModels(); });
+  for (const id of ['refreshComposerModels']) document.getElementById(id)?.addEventListener('click', () => { void discoverModels(); });
   for (const [modelId, effortId, allowEmpty] of pairs) paintPair(modelId, effortId, undefined, undefined, allowEmpty);
-  paintReviewer();
   paintStatus();
 }

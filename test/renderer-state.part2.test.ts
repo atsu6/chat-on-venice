@@ -94,53 +94,9 @@ it('saves and restores the Code checkpoints switch on the Workspace page, and fi
   expect(found.find(entry => entry.target.contains(toggle))?.tab).toBe('home');
 });
 
-it('saves and restores the global worker admission cap from Settings', async () => {
-  const mounted = await mountChat();
-  const w = mounted.window;
-  const globalWorkers = w.document.getElementById('globalMaWorkers') as HTMLInputElement;
-  expect(globalWorkers.value).toBe('0');
 
-  globalWorkers.value = '5';
-  globalWorkers.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(1));
-  expect(mounted.calls[0].multiAgent.globalMaxWorkers).toBe(5);
 
-  mounted.push({
-    ...mounted.state,
-    config: {
-      ...mounted.state.config,
-      multiAgent: { ...mounted.state.config.multiAgent, globalMaxWorkers: 7 }
-    }
-  });
-  expect(globalWorkers.value).toBe('7');
-});
 
-it('saves and clears ordinary new-chat model defaults from either selector independently', async () => {
-  const catalog = {
-    state: 'ready', requestedAt: 1, observedAt: 2,
-    models: [{ id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', efforts: ['high', 'xhigh'] }]
-  };
-  const mounted = await mountChat({}, [], { getChatModels: () => Promise.resolve({ ok: true, data: catalog }) });
-  const w = mounted.window;
-  const model = w.document.getElementById('defaultChatModel') as HTMLSelectElement;
-  const reasoning = w.document.getElementById('defaultChatReasoning') as HTMLSelectElement;
-  await waitFor(() => expect([...model.options].map(option => option.value)).toContain('gpt-5.6-sol'));
-  expect(model.value).toBe(''); expect(reasoning.value).toBe('');
-
-  model.value = 'gpt-5.6-sol'; model.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(1));
-  expect(mounted.calls[0].ui).toMatchObject({ defaultChatModel: 'gpt-5.6-sol' });
-  expect(mounted.calls[0].ui.defaultChatReasoning).toBeUndefined();
-
-  reasoning.value = 'xhigh'; reasoning.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(2));
-  expect(mounted.calls[1].ui).toMatchObject({ defaultChatModel: 'gpt-5.6-sol', defaultChatReasoning: 'xhigh' });
-
-  model.value = ''; model.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(3));
-  expect(mounted.calls[2].ui.defaultChatModel).toBeUndefined();
-  expect(mounted.calls[2].ui.defaultChatReasoning).toBeUndefined();
-});
 
 it('loads, explains and saves both command policy modes without losing rules', async () => {
   const mounted = await mountChat();
@@ -767,18 +723,7 @@ it('says a switched-off permission group is off in the app\'s language', async (
   expect(count('desktop')).toBe('off');
 });
 
-it("keeps a worker's delivery line in the app's language when the language changes", async () => {
-  const worker = { id: 'worker-1', role: 'worker', label: 'Docs', task: 'Update the docs', jobTitle: 'Docs', runId: 'run-1', reasoningEffort: null, model: null, state: 'active',
-    createdAt: 1, activatedAt: 2, finishedAt: null, result: null, pending: 0, awaitingAck: 0, delivered: 1, conversationId: 'worker-chat', primeConversationId: 'prime-chat', detachedAt: null };
-  const mounted = await mountChat({}, [], { getSwarm: async () => ({ ok: true, data: { enabled: true, running: true, runId: 'run-1', agents: [worker], maxWorkers: 2, pendingReports: 0 } }) });
-  const line = () => mounted.window.document.querySelector('#swarmList .model-sub')?.textContent;
-  await waitFor(() => expect(line()).toBe('0 pending · 1 delivered'));
-  const { setLanguage } = await import('../src/renderer/i18n.js');
-  setLanguage('de');
-  // The line was joined once when the list was painted, so it stayed English.
-  expect(line()).toBe('0 ausstehend · 1 zugestellt');
-  setLanguage('en');
-});
+
 
 it('highlights missing required setup fields while respecting drafts and a stored API key', async () => {
   const mounted = await mountChat();

@@ -13,7 +13,7 @@
  * not compete with actions for the same row, and nothing anywhere may scroll sideways.
  */
 
-import { promises as fs } from 'node:fs';
+import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -100,10 +100,10 @@ it('keeps recorded DIL surfaces on CoS tokens across themes and high-contrast pa
 
 it('finds settings on every settings page by name, description and section, never a row its page hides', () => {
   const entries = collectSettings(document);
-  expect(new Set(entries.map(entry => entry.tab))).toEqual(new Set(['home', 'setup', 'general', 'appearance', 'agents-goal', 'agents-models', 'agents-workers', 'agents-tools', 'agents-browser', 'usage']));
-  const [finish] = searchSettings(entries, '  SESSION FINISH  ', 'en');
-  expect([finish!.title, finish!.page, finish!.section, finish!.tab]).toEqual(['Session finish', 'Goal & Loop', 'Keep the turn open', 'agents-goal']);
-  expect(finish!.target.contains(document.getElementById('finishTool'))).toBe(true);
+  expect(new Set(entries.map(entry => entry.tab))).toEqual(new Set(['home', 'setup', 'general', 'appearance', 'agents-tools', 'agents-browser', 'usage']));
+  const [storage] = searchSettings(entries, '  STORAGE SIZE  ', 'en');
+  expect([storage!.title, storage!.page, storage!.tab]).toEqual(['Storage size', 'Connection & history', 'agents-browser']);
+  expect(storage!.target.contains(document.getElementById('recordingStorageLimit'))).toBe(true);
   // Names come before descriptions; words match in any order, across a name and its section.
   const privacy = searchSettings(entries, 'privacy', 'en').map(entry => entry.title);
   expect(privacy[0]).toBe('Privacy');
@@ -113,7 +113,7 @@ it('finds settings on every settings page by name, description and section, neve
   // A Setup step is found by its name, although only the open step shows.
   expect(searchSettings(entries, 'api key', 'en')[0]!.target.dataset.railStep).toBe('key');
   // Conditional rows hidden on their page are not offered.
-  const conditional = document.getElementById('goalModels')!;
+  const conditional = document.getElementById('chatPersonalityPanel')!;
   expect(conditional.hidden).toBe(true);
   expect(entries.some(entry => conditional.contains(entry.target))).toBe(false);
   expect(searchSettings(entries, 'no-such-setting-123', 'en')).toEqual([]);
@@ -123,9 +123,9 @@ it('finds settings on every settings page by name, description and section, neve
   expect([language.title, language.section]).toEqual(['Language', 'Preferences']);
 });
 
-it('splits Agents into five pages, each block on exactly one, each page with one title and no setting lost', async () => {
+it('keeps shared settings on two pages, each block on exactly one, each page with one title and no setting lost', async () => {
   const view = document.querySelector<HTMLElement>('[data-view="settings"]')!;
-  const pages = ['goal', 'models', 'workers', 'tools', 'browser'];
+  const pages = ['tools', 'browser'];
   const blocks = [...view.children] as HTMLElement[];
   // Every direct child belongs to a page, so no setting can be left visible on all of them.
   expect(blocks.filter(node => !pages.includes(node.dataset.agentsPage ?? '')).map(node => node.className)).toEqual([]);
@@ -151,8 +151,7 @@ it('splits Agents into five pages, each block on exactly one, each page with one
   const targets = entries.map(entry => entry.target);
   expect(new Set(targets).size).toBe(targets.length);
   // Controls of the remaining pages retain their entry points.
-  for (const id of ['autoContinue', 'goalReviewer', 'helperModel', 'planBackend', 'finishHoldOnStop', 'customContinueEdit',
-    'workerModelTitle', 'chatsAtOnceTitle', 'swarmReset', 'autoSelectSkills', 'strictChatAllowlist', 'chatPersonalityEdit']) {
+  for (const id of ['goalKey', 'goalKeyRemove', 'goalCustomKey', 'goalCustomKeyRemove', 'worktreeCleanupReview', 'autoSelectSkills', 'strictChatAllowlist', 'chatPersonalityEdit']) {
     expect(document.getElementById(id), id).not.toBeNull();
   }
 });
@@ -161,7 +160,7 @@ it('splits Agents into five pages, each block on exactly one, each page with one
 // navigation must scroll inside the sidebar instead of being clipped (Usage, Activity and the bottom control unreachable).
 it('lets the Settings navigation scroll in the sidebar when the window is short', () => {
   const nav = document.querySelector('#tabs')!;
-  expect(nav.querySelectorAll('button[data-tab]').length).toBeGreaterThanOrEqual(10);
+  expect([...nav.querySelectorAll<HTMLButtonElement>('button[data-tab]')].map(button => button.dataset.tab)).toEqual(['home', 'setup', 'general', 'appearance', 'agents-tools', 'agents-browser', 'usage', 'activity']);
   expect(css).toMatch(/\.sidebar\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*min-height:\s*0/);
   const rule = [...css.matchAll(/([^{}]*#tabs[^{}]*)\{([^}]*)\}/g)].find(match => /overflow-y:\s*auto/.test(match[2]!) && /min-height:\s*0/.test(match[2]!));
   expect(rule, 'a #tabs rule with min-height: 0 and overflow-y: auto').toBeTruthy();
@@ -181,16 +180,7 @@ it('titles every settings page the same way, Activity included', () => {
   expect(activity.querySelector('#fullFeed')?.closest('.activity-content')).not.toBeNull();
 });
 
-it('limits the existing tool-detail preference to handoff briefs', () => {
-  const toggle = document.getElementById('goalIncludeToolCalls') as HTMLInputElement;
-  expect(toggle.type).toBe('checkbox');
-  expect(toggle.checked).toBe(false);
-  expect(toggle.closest('label')?.textContent).toContain('Include tool details in handoffs');
-  expect(toggle.closest('label')?.textContent).toContain('Compact & Resume briefs keep tool calls and their results');
-  expect(toggle.closest('label')?.textContent).toContain("Goal and Loop always read only your messages and the assistant's updates and answers");
-  expect(chatSource).toContain("includeToolCalls: $<HTMLInputElement>('goalIncludeToolCalls').checked");
-  expect(chatSource).toContain("applyChatChecked($<HTMLInputElement>('goalIncludeToolCalls')");
-});
+
 
 it('places context before the model picker and keeps native compaction actions in its dialog', () => {
   const group = document.getElementById('composerSettings')!.parentElement!;
@@ -233,10 +223,10 @@ it('uses the fork back-to-chat control and separates the Usage cost sections', a
   expect(css).toMatch(/\.usage-days-daily\s*\{[^}]*border-top: 1px solid var\(--line\);/);
 });
 
-it('uses the robot for Sub-agents in Workspace as well as settings navigation', async () => {
+it('keeps the Home Sub-agents tool icon and shared Tools navigation', async () => {
   const main = await fs.readFile(path.join(process.cwd(), 'src/renderer/main.ts'), 'utf8');
   expect(main).toContain("groupShell('agents', 'Sub-agents', 'i-agents', enabled)");
-  expect(document.querySelector('#tabs [data-tab="agents-workers"] .ph-robot')).not.toBeNull();
+  expect(document.querySelector('#tabs [data-tab="agents-tools"] .ph-shield-check')).not.toBeNull();
 });
 
 it('keeps the fork settings spacing for empty folders and flat Setup connectors', () => {
@@ -528,12 +518,7 @@ describe('the session-row chat actions', () => {
   });
 });
 
-describe('the live worker list', () => {
-  it('shows the exact broker id instead of a generic worker role chip', () => {
-    expect(chatSource).toMatch(/!== agent\.id\)[^\n]*'chip', agent\.id/);
-    expect(chatSource).not.toContain("el('span', 'chip', agent.role)");
-  });
-});
+
 
 /**
  * Every card in this app is a grid with an explicit row for each of its children. The
@@ -713,37 +698,19 @@ describe('the settings sheet', () => {
    * before the picker, because a picker that cannot reach OpenRouter without one is not the
    * first thing to meet.
    */
-  it('puts the goal key above the model picker', () => {
-    const pane = document.querySelector('.view[data-view="settings"]')!;
-    const order = [...pane.querySelectorAll('[id^="goal"]')].map((node) => node.id);
-    expect(document.getElementById('goalEnabled')).toBeNull();
-    expect(document.getElementById('chatAutomation')!.closest('#composerSettings')).not.toBeNull();
-    expect(order.indexOf('goalKey')).toBeLessThan(order.indexOf('goalPick'));
-    expect(order.indexOf('goalPick')).toBeLessThan(order.indexOf('goalReasoning'));
-    // The key, picker and reasoning are the API provider's, on Models; the editable prompt is
-    // beside the Goal and Loop settings it belongs to.
-    const page = (id: string) => document.getElementById(id)!.closest<HTMLElement>('[data-agents-page]')!.dataset.agentsPage;
-    expect([page('goalKey'), page('goalPick'), page('goalReasoning'), page('goalPromptEdit')]).toEqual(['models', 'models', 'models', 'goal']);
-    // Closed until asked for: the catalogue is several hundred long and costs a round trip.
-    expect(document.getElementById('goalModels')!.hasAttribute('hidden')).toBe(true);
-    expect(document.getElementById('handoffPromptPanel')!.hasAttribute('hidden')).toBe(true);
-    expect(document.getElementById('handoffPrompt')?.tagName).toBe('TEXTAREA');
-    expect(document.getElementById('goalPromptPanel')!.hasAttribute('hidden')).toBe(true);
-    expect(document.getElementById('goalPrompt')?.tagName).toBe('TEXTAREA');
+  it('keeps stored key management separate from retired Goal prompts and model pickers', () => {
+    for (const id of ['goalKey', 'goalCustomKey', 'goalKeyRemove', 'goalCustomKeyRemove']) {
+      const node = document.getElementById(id)!;
+      expect(node, id).not.toBeNull();
+      expect(node.closest('[data-agents-page]')?.getAttribute('data-agents-page')).toBe('tools');
+    }
+    for (const id of ['goalPick', 'goalModels', 'goalReasoning', 'goalPrompt', 'handoffPrompt']) expect(document.getElementById(id), id).toBeNull();
   });
 
   /** Retained numeric controls and recording invariants. */
-  it('keeps worker limits and invariant recording without retired compaction inputs', () => {
+  it('keeps invariant recording without retired worker or compaction inputs without retired compaction inputs', () => {
     const pane = document.querySelector('.view[data-view="settings"]')!;
-    const numbers = [...pane.querySelectorAll('input[type="number"]')].map((input) => input.id);
-    expect(numbers).toEqual(['maWorkers', 'globalMaWorkers']);
-    const globalWorkers = document.getElementById('globalMaWorkers') as HTMLInputElement;
-    expect([globalWorkers.min, globalWorkers.max, globalWorkers.step]).toEqual(['0', '64', '1']);
-    const globalSetting = globalWorkers.closest('.setting')!;
-    expect(globalSetting.querySelector('b')?.textContent).toBe('Workers across all chats');
-    expect(globalSetting.querySelector('em')?.textContent).toBe(
-      'The most workers that may run at once over all your chats together. 0 means no extra limit; each chat still keeps the limit above.'
-    );
+    expect(pane.querySelectorAll('input[type=number]')).toHaveLength(0);
     for (const id of ['sessRecord', 'sessRetain', 'sessAdvisory', 'sessLimit']) {
       expect(document.getElementById(id), `#${id} is back`).toBeNull();
     }
@@ -760,17 +727,13 @@ describe('the settings sheet', () => {
     const listened = /const CHAT_INPUTS[^=]*=\s*\[([^\]]*)\]/.exec(chatSource);
     expect(listened, 'CHAT_INPUTS is gone or renamed').not.toBeNull();
     for (const input of pane.querySelectorAll<HTMLInputElement>('.pane input')) {
-      // Search narrows a transient provider listing; it is not an app setting and must never
-      // enter config. Keep the exception explicit and prove the local input listener exists.
-      if (input.id === 'goalModelSearch') {
-        expect(chatSource).toMatch(/const modelSearch = \$<HTMLInputElement>\('goalModelSearch'\);[\s\S]{0,260}modelSearch\.addEventListener\('input'/);
-        continue;
-      }
       // A credential is the one exception, and it is an exception on purpose: it is written
       // on blur through its own channel rather than saved with the settings snapshot, so
       // that a half-typed key never travels. It still has to be wired to something.
       if (input.type === 'password') {
-        expect(chatSource, `#${input.id} is never read`).toContain(`$('${input.id}').addEventListener('blur'`);
+        const keys = readFileSync('src/renderer/stored-api-keys.ts', 'utf8');
+        expect(keys, `#${input.id} is never read`).toContain(`'${input.id}'`);
+        expect(keys).toContain("input.addEventListener('blur'");
         continue;
       }
       expect(listened![1], `#${input.id} never saves`).toContain(`'${input.id}'`);
