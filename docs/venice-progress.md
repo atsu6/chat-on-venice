@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-30
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧Browser動作設定とrefresh案内を削除し、共通の「接続と履歴」を可視化した。資格情報・権限・記録管理と保存済み設定は維持。次は残るGoal / Models / Workers設定UIを共通管理から分離する。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧Goal / Models / Workers設定ページを物理削除し、APIキー管理と既存checkoutの確認は共通「ツールとアクセス」へ残した。保存済み設定・資格情報・権限・履歴は維持。次はToolsに残るChatGPT専用の会話スタイル設定を整理する。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -196,8 +196,8 @@ Core exec / stdin / poll / プロセスStopは変更せず、合成実プロセ�
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-文字作業の通し基準と通信失敗時の停止は確認済み。ChatGPT専用UI・配送の整理は、旧Setupの画像ガイドと承認説明まで完了した。
-次は残る旧接続案内・ブラウザー選択を、共通の資格情報・権限管理と拡張導入から分離する。共通Project・承認・ツール・履歴・通知・Core Stopと既存記録は維持する。
+文字作業の通し基準と通信失敗時の停止は確認済み。旧接続案内・Browser設定に続き、Goal / Models / Workers設定ページも共有管理から分離した。
+次はToolsに残るChatGPT専用のPersonality / Writing style設定を整理する。共通Project・資格情報・権限・承認・ツール・履歴・通知・Core Stopと既存記録は維持する。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |
@@ -466,3 +466,19 @@ Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確�
 CJS142件、関連386件と最終layout / i18n / main texts 80件、typecheck / build、実Electronの2検査が成功した。
 ja/en・1280px / 800pxの共有設定・記録容量dialogと設定検索を確認し、PNG17枚・結果JSON1件を保持する。
 通常版・個人用Chromeは未操作。常用開発版の再起動、実Venice送信、push・PR操作も0。範囲と台帳は`venice-browser-settings-retirement.md`。
+
+
+### ChatGPT整理 — 旧Goal / Models / Workers設定ページを共有管理から分離
+
+実装`4dd898a0`。旧設定ページ・35コントロールと専用Goal catalog / worker roster presenterを物理削除した。
+APIキー管理と既存checkoutの明示review・確認付きcleanupは「ツールとアクセス」へ残し、旧routeも同じ共有ページへ解決する。
+共有保存では旧ui / goal / compaction / multiAgentの値とoptionalの未設定を保持する。secret IPC・権限・履歴・通知・Core Stopのbackendは変更していない。
+
+最終標準verifyは**10,785 passed / 0 failed / 222 skipped、535 passed / 0 failed / 20 skippedファイル**（555ファイル）。
+親10,818から専用40件廃止・新規7件で差し引き−33、全ファイル照合で説明不能な増減0・skip不変。
+初回4失敗は旧タブ参照2件・孤立plural form・旧worker補足文への混在参照で、対象実行で切り分けて修復した。
+CJS142件・typecheck / buildと実Electron7検査が成功。ja/en・1280px / 800pxの共有キー・checkout管理も確認した。
+`settings-layout`のHealth整列だけは比較元でも同値で失敗する既存不具合として未解消。閾値を緩めず、別件として保持する。
+
+専用翻訳base120キーと未参照3系列の派生plural formを13カタログから除き、残る既存訳の変更は0。新規2キーはja/enへ登録した。
+通常版・個人Chromeは未操作、実Venice送信・push / PRなし。範囲・全廃止名と継続検査は`venice-agent-settings-retirement.md`、証拠は`outputs/venice-agent-settings-checks/`。

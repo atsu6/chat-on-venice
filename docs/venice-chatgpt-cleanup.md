@@ -304,8 +304,18 @@ profile / APIキー・権限とMCP設定、ローカルProject・承認・ツー
 専用11ケース廃止・新規7ケースと混在検査の継続先は`venice-browser-settings-retirement.md`。
 最終標準verifyは10,778 passed / 0 failed / 218 skipped。CJS142件、typecheck / buildと実Electron2検査も成功した。
 
+## 第十五段階: 旧Goal / Models / Workers設定と共有管理を分離する
+
+実装`4dd898a0`。旧設定ページ・catalog / roster presenterと35コントロールを物理削除した。
+共有APIキー管理と既存checkoutの明示review・確認付きcleanupはToolsへ残し、旧routeを同じ共有ページへ解決する。
+旧ui / goal / compaction / multiAgentの値・optionalの未設定、secret IPC・権限・記録・履歴・通知・Core Stopは維持する。
+専用40件廃止・新規7件の最終標準verifyは10,785 passed / 0 failed / 222 skipped。CJS142件・typecheck / buildと実Electron7検査が成功した。
+Health整列のnative checkは比較元でも同値で失敗する既存課題として残した。全UI成功とは扱わない。
+範囲・全廃止名・混在assertの継続先と再実行は`venice-agent-settings-retirement.md`。
+
 ## 次のまとまり
 
-残る非表示Goal / Models / Workers設定UIの参照を、共通の資格情報・ツール管理から分離する。
-参照中の翻訳や保存済み設定だけを先に削除しない。ローカルProject・承認・ツール・履歴・通知・Core Stopと互換receiptを維持する。
+Toolsに残る非表示の旧ChatGPT会話スタイル（Personality / Writing style）設定を、共通管理から分離する。
+非表示composerの所有者整理はその後の別のまとまりにする。参照中の翻訳や保存済み設定だけを先に削除しない。
+ローカルProject・資格情報・権限・承認・ツール・履歴・通知・Core Stopと互換receiptを維持する。
 Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。

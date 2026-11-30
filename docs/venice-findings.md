@@ -4515,3 +4515,49 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - 既存キューどおり、残るGoal / Models / Workers設定UIを共通資格情報・権限・履歴から分離する。
   通常版と共通承認・ツール・履歴・通知・CoreプロセスStopを維持する。
+
+
+## 2026-11-30 — 旧Goal / Models / Workers設定と共有管理を分離
+
+### 分かったこと
+
+- 実装`4dd898a0`、比較元`367b141d`。Goal / Loop / Continue / turn rotation / finish / handoff、モデル・provider選択、worker起動設定のページ・専用presenter・保存参照を物理削除した。
+  全77 DOM ID・35コントロールを削除し、残る106コントロールの開始タグ変更と追加controlは0。旧routeは共通Toolsへ解決する。
+- 共通のOpenRouter / custom APIキー管理と既存checkoutの確認付きcleanupを「ツールとアクセス」へ残した。
+  secretは既存IPCを使い、空欄no-op・成功値だけclear・IPC中の新入力と失敗した入力を保持する。SettingsPatchへキーを混ぜず、モデル探索やVenice輸送の変更を開始しない。
+  checkoutのreviewは明示操作だけ。既存run / agent identityとmainの確認を維持し、キャンセル後に行・action・focusが復帰する。
+- 共有Settings保存は旧ui / goal / compaction / multiAgentの値・optionalの未設定を保持する。
+  Homeのtool exposure、共通アクセス・Skills・接続・記録容量は残す。main / preload / shared・拡張・package / 依存・CIの変更は0。
+  worker設定rosterを消しても共有state・session live badgeの更新は継続する。ローカルProject・承認・ツール・履歴・通知・Core Stopは変更しない。
+- renderer mainの89関数中87、chatの360関数中348、chat-modelsの23関数中16が本文不変。
+  chatは専用8削除・shared style wiring 1分離、chat-modelsは専用reviewer 1削除。それ以外の変更関数をpreservation-auditへ記録した。
+- 専用base key120と、参照が消えたcatalog件数・pending / deliveredの派生plural formを13カタログから削除した。
+  言語別の削除合計は120〜129、新規の共有見出し・説明はja/enへ2キー。残存既存訳の変更は全言語0。
+  共有のgeneric base keyと動的文言は残す。全件のkey一覧・言語別収支をcatalog-audit / retired-plural-keysに記録した。
+- 専用37宣言・展開後40ケース廃止、新規7ケース。全廃止名と理由は`venice-agent-settings-retirement.md`。
+  混在のdirty-field / 遅延save・reject / focus / caret / 言語切替 / 検索 / scroller・ページ切替は現行共有UIへ対象を移して継続した。
+  共有pickerの形状・change 1回・Escape・focus後の幾何と画素不変も共有portで継続した。assert / timeout緩和・新規skipはない。
+- 初回全体通常群は10,775 passed / 4 failed / 198 skipped（531 passed / 3 failed / 19 skippedファイル）。
+  renderer-timeline.part5の2件は旧agents-goal等のclickでnull、renderer-i18n-sourceの1件は残った孤立plural form、runtime-enable-and-extensionの1件は廃止worker上限の補足文参照だった。
+  同じ実行logから調査し、旧参照だけを共有Tools / 接続と履歴・拡張導入statusへ移した。pluralは製品catalogを修正し、テストは変更していない。
+  対象3ファイル97件とtimelineの該当2件が成功した。timelineの残る147件は切り分け時の-tによる対象外で、skip化していない。
+- 修復後の標準verifyは終了コード0、**10,785 passed / 0 failed / 222 skipped、535 passed / 0 failed / 20 skippedファイル**（555ファイル）。
+  通常群10,779 / 198とnative直列群6 / 24の合計。10,818 − 40 ＋ 7 = 10,785、全554→555ファイル照合で説明不能な増減0・ファイル削除0・skip不変。
+  CJS通常入口は別集計で142 passed / 0 failed / 0 skipped。typecheck / buildとprivacy / notices / native source metadata / ripgrepも成功した。
+- 実Electronのvenice-workspace / accessibility / chat-stays-at-end / chats-at-once / settings-search / dropdown-layout / settings-focusの7本が成功した。
+  ja/en・1280px / 800pxのキーとcheckout管理を目視し、既存の配色・書体・共有settings構成を使用した。
+  `settings-layout`のHealth figures整列は候補・隔離した比較元の再buildとも同じ17.1015625px / 14.4921875pxで失敗した。
+  HealthのDOM / CSSと差2px以内のassertは変更していない。既存の未解消課題として、成功7本と分けて保持する。
+- 証拠はGit除外の`outputs/venice-agent-settings-checks/`。PNG124枚・JSON2件は全て存在・非0サイズ。失敗したsettings-layoutの資料も含む。
+  最終全体はverify-final.log、初回はverify.log、画像台帳・件数収支・静的保持監査と残存script参照の理由も保持した。
+  通常版と個人Chromeは未操作、アプリの手動再起動・実Venice送信・push / PRなし。
+
+### 不明なこと
+
+- 常用開発版を使った実機受け入れ、Windows / Linuxとパッケージ生成は未実施。今回は隔離userData・合成backendの実Electronで、実キーや実checkoutは操作していない。
+- 共有Healthの微小な上下整列差は未解消のまま引き継ぐ。Toolsに残る非表示ChatGPTのPersonality / Writing styleとcomposerの所有者はまだ削除していない。
+
+### 次に確認したいこと
+
+- 次は会話スタイル設定のDOM・保存・専用presenterを分離する。共通資格情報・権限・ローカルProject・承認・ツール・履歴・通知・Core Stopと保存済み値は維持する。
+  非表示composerの整理は別のまとまりにし、Desktop AX / visionより先に行う。
