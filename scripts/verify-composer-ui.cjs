@@ -59,7 +59,7 @@ app.whenReady().then(async () => {
   await until(`!!document.querySelector('#skillPicker .slash-menu-option[title="/review"]')`);
   await check('App commands retain Review without retired Plan, Goal, Loop or provider image generation', `!!document.querySelector('#skillPicker .slash-menu-option[title="/review"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/plan"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/image"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/goal"]')&&!document.querySelector('#skillPicker .slash-menu-option[title="/loop"]')`);
   await js(`{const input=document.getElementById('chatInput');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));}`);
-  await check('Retired Goal controls are absent', `['composerSettings','activeGoalRow','goalLifecycle','generateFinishGoal'].every(id=>!document.getElementById(id))`);
+  await check('Retired Goal controls are absent', `['composerSettings','activeGoalRow','goalLifecycle','generateFinishGoal','compactSession','cancelCompaction','resumeLastSummary','contextMeterNotice','sessionControlStatus'].every(id=>!document.getElementById(id))`);
   await capture('composer');
   await click('#modelMenu > summary');
   await check('Effort popover initially hides the model list', `document.getElementById('composerModelChoices').hidden&&document.getElementById('composerModelToggle').getAttribute('aria-expanded')==='false'`);
@@ -188,26 +188,6 @@ app.whenReady().then(async () => {
   await check('Context values toggle in the original meter', `document.getElementById('contextMeterCompact').textContent==='152K / 300K'`);
   await js(`document.getElementById('contextDisplay').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await pause(180);
   await check('Escape closes context and restores focus', `getComputedStyle(document.getElementById('contextMeterInfo')).display==='none'&&document.activeElement.id==='contextMeterButton'`);
-  await click('#contextMeterButton'); await click('#compactSession'); await pause(350);
-  await check('Compact reaches native controller', `composerFixture.controls.job?.phase==='requesting'`);
-  await click('#contextMeterButton'); await click('#cancelCompaction'); await pause(300);
-  await check('Cancel reaches native controller', `composerFixture.controls.job===null`);
-  // 2026-11-01: a Compact & Resume waiting too long for ChatGPT's summary offers the last saved one,
-  // and the context meter carries a dot until the person acts on it.
-  // Nothing else repaints this quiet chat: the controls are asked again when the 15 minutes run out (CodeRabbit on #2019).
-  await js(`window.offerAt=Date.now()+1500;composerFixture.controls.job={busy:true,phase:'requesting',stage:'handoff-pending',handoffId:null,startedAt:Date.now()-15*60000+1500};composerFixture.notify()`);
-  await pause(400);
-  await check('No offer before the deadline', `!document.getElementById('contextMeter').hasAttribute('data-attention')&&document.getElementById('resumeLastSummary').hidden`);
-  await until(`document.getElementById('contextMeter').hasAttribute('data-attention')`, 8000);
-  await check('The offer is said to screen readers', `/15 minutes/.test(document.getElementById('contextMeterNotice').textContent)&&document.getElementById('contextMeterButton').getAttribute('aria-describedby')==='contextMeterNotice'`);
-  await click('#contextMeterButton'); await pause(200);
-  await check('The popover\'s status line does not announce the offer a second time', `document.getElementById('sessionControlStatus').getAttribute('aria-live')==='off'`);
-  await check('A stuck Compact & Resume offers the last summary', `!document.getElementById('resumeLastSummary').hidden&&getComputedStyle(document.getElementById('resumeLastSummary')).display!=='none'&&/15 minutes/.test(document.getElementById('sessionControlStatus').textContent)`);
-  await capture('context-last-summary');
-  await click('#resumeLastSummary'); await pause(300);
-  await check('Continuing from the last summary reaches the native controller', `window.resumedFrom==='2026-11-01-36ad1800'&&document.getElementById('resumeLastSummary').hidden&&!document.getElementById('contextMeter').hasAttribute('data-attention')&&document.getElementById('contextMeterNotice').textContent===''`);
-  await js(`window.offerAt=0`);
-  await js(`composerFixture.controls.job=null;composerFixture.notify()`); await pause(200);
   await click('#attachmentMenu > summary'); await capture('add');
   await click('#composerSkills');
   await check('Slash commands and skills use original picker', `!document.getElementById('skillPicker').hidden&&document.querySelectorAll('.slash-menu-option').length>=7`);
@@ -244,14 +224,6 @@ app.whenReady().then(async () => {
   await check('Narrow work-dock column compacts labels by column width', `getComputedStyle(document.getElementById('contextMeterCompact')).display==='none'`);
   await capture('dock-900');
   await click('#rightDockToggle');
-  // The offer belongs to its chat: New chat must not keep the dot or the screen-reader notice (CodeRabbit on #2019).
-  await js(`window.offerAt=Date.now()-1;composerFixture.controls.job={busy:true,phase:'requesting',stage:'handoff-pending',handoffId:null,startedAt:Date.now()-16*60000};composerFixture.notify()`);
-  await until(`document.getElementById('contextMeter').hasAttribute('data-attention')`, 8000);
-  // \`until\` gives up quietly: say it here, so the step below cannot pass without an offer to remove.
-  await check('The offer shows before New chat', `document.getElementById('contextMeter').hasAttribute('data-attention')&&/15 minutes/.test(document.getElementById('contextMeterNotice').textContent)`);
-  await click('#newChat'); await pause(300);
-  await check('New chat drops the previous chat\'s summary offer', `!document.getElementById('contextMeter').hasAttribute('data-attention')&&document.getElementById('contextMeterNotice').textContent===''&&document.getElementById('resumeLastSummary').hidden`);
-  await js(`window.offerAt=0;composerFixture.controls.job=null;composerFixture.controls.lastSummary=null`);
   for (const width of [1440, 900, 700, 640]) {
     win.setContentSize(width, 960); await pause(250);
     await click('#newChat'); await type('');

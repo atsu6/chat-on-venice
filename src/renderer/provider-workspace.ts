@@ -7,7 +7,7 @@ export function applyProviderWorkspace(state: AppState): void {
   if (chatgptUiAvailable(state)) return;
   document.documentElement.dataset.chatProvider = 'venice';
   const selectors = [
-    '#composer', '#timelineEmpty', '#newChat', '#compactSession', '#cancelCompaction', '#resumeLastSummary', '#sidebarScheduled', '#sidebarConnection', '#headerSub',
+    '#composer', '#timelineEmpty', '#newChat', '#sidebarScheduled', '#sidebarConnection', '#headerSub',
     '[data-tab="setup"]', '[data-panel="setup"]',
     '#groups [data-group="agents"]', '#inputQueue', '#recoveryStatus', '#finishQueue', '#scheduleLine'
   ];

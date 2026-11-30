@@ -713,7 +713,7 @@ it('keeps an unregistered /image intact without setting the provider-only flag',
 it('lists the Codex slash commands in the composer menu', async () => {
   const { w, input } = await slash('');
   const listed = [...w.document.querySelectorAll<HTMLElement>('#skillPicker .slash-menu-option')].map(row => row.title);
-  expect(listed).toEqual(expect.arrayContaining(['/compact', '/model', '/reasoning', '/new', '/rename', '/pin',
+  expect(listed).toEqual(expect.arrayContaining(['/model', '/reasoning', '/new', '/rename', '/pin',
     '/status', '/review', '/init', '/usage', '/plugins', '/pet', '/feedback', '/copy', '/export', '/find']));
   expect(listed).not.toContain('/goal');
   expect(listed).not.toContain('/loop');

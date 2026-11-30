@@ -1563,11 +1563,9 @@ it('offers to open a new chat with the summary an abandoned compaction already s
   const { w, live } = await boot([request!, start!, brief!, end!, handoff!, abandoned]);
   const card = w.document.querySelector<HTMLDetailsElement>('details.compaction')!;
   expect(card.className).toContain('tone-bad');
-  const reuse = card.querySelector<HTMLButtonElement>('.compaction-reuse')!;
-  expect(reuse.textContent).toBe('Open a new chat with this summary');
-  reuse.click();
-  await waitFor(() => expect(live.controlCalls).toContainEqual(
-    expect.objectContaining({ action: `resume:${(handoff as Extract<SessionEvent, { kind: 'handoff' }>).handoffId}` })));
+  expect(card.textContent).toContain('Handoff saved');
+  expect(card.querySelector('.compaction-reuse')).toBeNull();
+  expect(live.controlCalls).toEqual([]);
 });
 
 it('offers no summary reuse when the abandoned run never saved a summary', async () => {

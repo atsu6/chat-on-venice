@@ -258,35 +258,7 @@ it('keeps a reaction on the native question across 100 interim messages, tool ca
   expect(w.document.getElementById('timeline')!.textContent).not.toContain('message_reaction');
 });
 
-it.each(['compaction', 'blocked', 'worker'])('retires %s control status when leaving its session, including late IPC and locale refresh', async kind => {
-  const { w, append } = await boot([]);
-  const api = (w as any).api;
-  const controls = { sessionId: summary([]).id, automation: 'off', objective: '',
-    blocked: kind === 'compaction' ? '' : kind, job: kind === 'compaction' ? { busy: true } : null };
-  api.getSessionControls = async () => ({ ok: true, data: controls });
-  await append([]);
-  const status = w.document.getElementById('sessionControlStatus')!;
-  expect(status.textContent).not.toBe('');
-  let release!: (value: unknown) => void;
-  api.getSessionControls = () => new Promise(resolve => { release = resolve; });
-  await append([]);
-  // An ordinary refresh of the same selected owner retains its last known status.
-  expect(status.textContent).not.toBe('');
-  w.document.getElementById('newChat')!.click();
-  expect(status.textContent).toBe('');
-  expect(w.document.getElementById('compactSession')!.hidden).toBe(true);
-  expect(w.document.getElementById('cancelCompaction')!.hidden).toBe(true);
-  release({ ok: true, data: controls }); await settle();
-  const { setLanguage } = await import('../src/renderer/i18n.js');
-  setLanguage('zh-CN');
-  expect(status.textContent).toBe('');
-  setLanguage('en');
-  // Returning to A is a new selection epoch; only its new read may restore status.
-  (w.document.querySelector('#sessionList [data-id]') as HTMLElement).click();
-  expect(status.textContent).toBe('');
-  release({ ok: true, data: controls }); await settle();
-  expect(status.textContent).not.toBe('');
-});
+
 
 it('localizes only the exact app-authored Goal helper stop note at draw time', async () => {
   const source = 'The helper says the goal is met, but this has not been checked. No follow-up was sent. Review the chat and continue if work remains.';
@@ -519,23 +491,17 @@ it('clears control projections on an existing-session switch and fences A to B t
     recovery: [{ kind: 'unattributed', deadline: Date.now() + 60_000 }] };
   api.getSessionControls = async () => ({ ok: true, data: busy });
   await append([]);
-  const status = w.document.getElementById('sessionControlStatus')!;
-  expect(status.textContent).toContain('Compaction');
   expect(w.document.getElementById('recoveryStatus')!.textContent).toContain('Reload in');
   const pending: Array<(value: unknown) => void> = [];
   api.getSessionControls = () => new Promise(resolve => pending.push(resolve));
   await append([]); // old A refresh
   (w.document.querySelector(`#sessionList [data-id="${second.id}"]`) as HTMLElement).click();
-  expect(status.textContent).toBe('');
   expect(w.document.getElementById('recoveryStatus')!.hidden).toBe(true);
-  expect(w.document.getElementById('cancelCompaction')!.hidden).toBe(true);
   (w.document.querySelector(`#sessionList [data-id="${first.id}"]`) as HTMLElement).click();
   expect(pending).toHaveLength(3);
   pending[2]!({ ok: true, data: { ...busy, job: null, recovery: [] } }); await settle();
   pending[1]!({ ok: true, data: busy });
   pending[0]!({ ok: true, data: busy }); await settle();
-  expect(status.textContent).toBe('');
-  expect(w.document.getElementById('cancelCompaction')!.hidden).toBe(true);
   expect(w.document.getElementById('recoveryStatus')!.hidden).toBe(true);
 });
 
@@ -558,7 +524,6 @@ it.each(['immediate', 'deferred'] as const)('keeps the prior transcript inert un
   expect(timeline.textContent).toContain('A QUESTION');
   expect(timeline.querySelector('img[alt="a-only.png"]')).not.toBeNull();
   expect(w.document.getElementById('handoffBox')!.textContent).toContain('A HANDOFF');
-  expect(w.document.getElementById('sessionControlStatus')!.textContent).toContain('Compaction');
 
   type Reply = (value: unknown) => void;
   const details: Array<{ id: string; reply: Reply }> = [];
@@ -580,7 +545,6 @@ it.each(['immediate', 'deferred'] as const)('keeps the prior transcript inert un
   expect(timeline.getAttribute('aria-busy')).toBe('true');
   expect(w.document.getElementById('timelineEmpty')!.hidden).toBe(true);
   expect(w.document.getElementById('handoffBox')!.textContent).toBe('');
-  expect(w.document.getElementById('sessionControlStatus')!.textContent).toBe('');
   await waitFor(() => expect(details.map(entry => entry.id)).toEqual([first.id, second.id]));
   // The queue read also repaints detail while the destination read remains pending.
   await settle();
@@ -604,7 +568,6 @@ it.each(['immediate', 'deferred'] as const)('keeps the prior transcript inert un
   expect(timeline.textContent).not.toContain('STALE A QUESTION');
   expect(timeline.textContent).toContain('A QUESTION');
   expect(timeline.hasAttribute('inert')).toBe(true);
-  expect(w.document.getElementById('sessionControlStatus')!.textContent).toBe('');
 
   // A detail read also awaits turn traces before painting. Defer that reply past the old
   // timer-only settle boundary so the test must wait for the resulting UI, not elapsed ticks.
@@ -1702,7 +1665,7 @@ it('does not request conversation-only controls for a local chat without a provi
   (w as any).api.getSessionControls = controls;
   await append([]); await append([]);
   expect(controls).not.toHaveBeenCalled();
-  expect(w.document.getElementById('compactSession')!.hidden).toBe(true);
+  expect(w.document.getElementById('compactSession')).toBeNull();
 });
 
 it('removes a withdrawn newest chat after sidebar pagination while preserving the older page', async () => {

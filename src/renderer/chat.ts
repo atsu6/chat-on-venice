@@ -97,7 +97,6 @@ import {
   DEFAULT_RECORDING_STORAGE_GIB,
   isUnattributedSession,
   RECORDING_STORAGE_LIMITS_GIB,
-  STUCK_SUMMARY_MS,
   TURN_OUTCOME_LABELS,
   foldProgress,
   toolCallSummary
@@ -1463,11 +1462,10 @@ function sessionRow(summary: SessionSummary): HTMLElement {
 let renaming: { id: string; original: string; value: string; start: number; end: number } | null = null;
 
 /** Slash commands that act on the open chat; New Chat does not offer them. */
-const CHAT_COMMANDS = new Set(['rename', 'pin', 'status', 'compact', 'copy', 'export', 'share', 'find']);
+const CHAT_COMMANDS = new Set(['rename', 'pin', 'status', 'copy', 'export', 'share', 'find']);
 
 /** What a slash command does, picked from the composer menu or typed at the start of a message. */
 function runComposerCommand(name: string): void {
-  if (name === 'compact') { $('compactSession').click(); return; }
   runSlashCommand(name);
 }
 
@@ -3180,19 +3178,6 @@ function mergeDetailDelta(delta: SessionEvent[]): boolean {
 }
 
 let controlsGeneration = 0;
-let lastSummaryTimer: ReturnType<typeof setTimeout> | null = null;
-/** The stuck compaction already asked again once after its deadline passed during a controls read. */
-let lastSummaryLateRefresh = '';
-/** Chats whose "Continue from the last summary" request is still running, with the selection it was pressed in. */
-const summaryActions = new Map<string, number>();
-
-/** Retires the saved-summary offer: the dot, the screen-reader notice and its binding, the action, the timer. */
-function clearSummaryOffer(): void {
-  if (lastSummaryTimer) { clearTimeout(lastSummaryTimer); lastSummaryTimer = null; }
-  ui($('contextMeterNotice'), 'textContent', () => '');
-  $('contextMeter').removeAttribute('data-attention');
-  $('resumeLastSummary').hidden = true;
-}
 let controlledSessionId: string | null = null;
 let controlledTurnId: string | null = null;
 /** A turn the page still holds after the app stopped counting it as work: Stop only, no Working (2.1.47 round). */
@@ -3352,22 +3337,12 @@ async function refreshSessionControls(): Promise<void> {
   const planHost = $('agentPlan');
   if (planHost.dataset.sessionId !== (id ?? '')) renderAgentPlan(planHost, id, null);
   if ((userRequestsFor?.sessionId ?? null) !== id) applyUserRequests(id, null);
-  if (controlledSessionId !== id || controlledSelection !== selectionGeneration) {
-    // Retire the previous selection's projection before awaiting the new owner's IPC.
-    // Replace the translation binding too, so a locale refresh cannot revive its status.
-    ui($('sessionControlStatus'), 'textContent', () => '');
-    for (const action of ['compactSession', 'cancelCompaction', 'resumeLastSummary']) $(action).hidden = true;
-    // The previous chat's offer must not stay on the next one (CodeRabbit on #2019).
-    clearSummaryOffer();
-  }
   if (!id) { controlledSessionId = null; controlledTurnId = null; controlledHeldTurnId = null; controlledPageless = false; paintDeliveryControls();
-    for (const action of ['compactSession', 'cancelCompaction', 'resumeLastSummary']) $(action).hidden = true;
     return; }
   if (!sessions.find(row => row.id === id)?.conversationId) {
     controlledSessionId = id; controlledSelection = selectionGeneration; controlledTurnId = null; controlledHeldTurnId = null;
     controlledCanInject = false; controlledCanSendDirectly = false; controlledQueueAtFinish = false;
     controlledStopPending = false; controlledPageless = false;
-    for (const action of ['compactSession', 'cancelCompaction', 'resumeLastSummary']) $(action).hidden = true;
     controlledRecovery = [];
     paintDeliveryControls(); repaintHeld();
     return;
@@ -3392,37 +3367,6 @@ async function refreshSessionControls(): Promise<void> {
   paintDeliveryControls();
   paintStateLine();
   repaintHeld();
-  $('compactSession').hidden = !controls;
-  if (!controls) { $('cancelCompaction').hidden = true; clearSummaryOffer(); return; }
-  $<HTMLButtonElement>('compactSession').disabled = !!controls.blocked || !!controls.job?.busy;
-  $('cancelCompaction').hidden = !controls.job?.busy;
-  // A Compact & Resume that ChatGPT never wrote a summary for (it may no longer serve the chat at all)
-  // can go on from the last saved one; the context meter carries a dot until then (2026-11-01).
-  const lastSummary = controls.blocked ? null : controls.lastSummary ?? null;
-  // The offer appears on its own once the 15 minutes pass, also in a quiet chat nothing else repaints
-  // (CodeRabbit on #2019), and is said to screen readers, since the dot and the popover are not.
-  if (lastSummaryTimer) { clearTimeout(lastSummaryTimer); lastSummaryTimer = null; }
-  const waitingJob = controls.job;
-  if (!lastSummary && !controls.blocked && waitingJob?.stage === 'handoff-pending' && !waitingJob.handoffId) {
-    const due = waitingJob.startedAt + STUCK_SUMMARY_MS - Date.now();
-    // A deadline that passed while this read was on its way is asked about once more, not again and again.
-    const late = `${id}:${waitingJob.startedAt}`;
-    const wait = due > 0 ? due + 1_000 : lastSummaryLateRefresh !== late ? 1_000 : null;
-    if (due <= 0) lastSummaryLateRefresh = late;
-    if (wait !== null) lastSummaryTimer = setTimeout(() => { lastSummaryTimer = null; if (selectedId === id) void refreshSessionControls(); }, wait);
-  }
-  ui($('contextMeterNotice'), 'textContent', () => lastSummary
-    ? t("ChatGPT has not written the summary for 15 minutes. The last saved summary can continue the work in a new chat.") : '');
-  $('resumeLastSummary').hidden = !lastSummary;
-  $('resumeLastSummary').dataset.handoffId = lastSummary?.handoffId ?? '';
-  $<HTMLButtonElement>('resumeLastSummary').disabled = summaryActions.has(id);
-  $('contextMeter').toggleAttribute('data-attention', !!lastSummary);
-  // The saved-summary offer is announced once, by the notice: the popover's status line shows the same words
-  // without announcing them again (CodeRabbit on #2019).
-  $('sessionControlStatus').setAttribute('aria-live', lastSummary ? 'off' : 'polite');
-  ui($('sessionControlStatus'), 'textContent', () => controls.blocked === 'worker' ? t("This sub-agent is managed by its prime.") : controls.blocked === 'blocked' ? t("This chat is blocked.")
-    : lastSummary ? t("ChatGPT has not written the summary for 15 minutes. The last saved summary can continue the work in a new chat.")
-    : controls.job?.busy ? t("Compaction is running in ChatGPT.") : '');
 }
 
 async function loadDetail(navigate = false, olderBefore?: number, newerFrom?: number): Promise<boolean> {
@@ -6173,7 +6117,7 @@ function compactionState(block: CompactionBlock): { text: string; tone: Compacti
   return { text: t("Summary requested — waiting for ChatGPT…"), tone: 'wait' };
 }
 
-function compactionRow(block: CompactionBlock, previous?: HTMLElement, latest = true): HTMLElement {
+function compactionRow(block: CompactionBlock, previous?: HTMLElement): HTMLElement {
   const key = `compaction:${block.token}`;
   const state = compactionState(block);
 
@@ -6229,21 +6173,6 @@ function compactionRow(block: CompactionBlock, previous?: HTMLElement, latest = 
     );
   }
   for (const note of block.notes) raw.append(el('p', 'raw-facts', `${clockTime(note.time)} — ${note.message.text}`));
-  // An abandoned run that already saved ChatGPT's summary can open the new chat with it,
-  // without asking ChatGPT to write it again (#1215). The app refuses a summary that is no
-  // longer the chat's latest, so only the newest Compact & Resume row offers it.
-  const abandoned = block.notes.some((note) => ABANDONED_NOTE.test(note.message.text));
-  if (chatgptUiAvailable(deps.state()) && latest && abandoned && block.handoff && !block.resume && selectedId) {
-    const sessionId = selectedId, handoffId = block.handoff.handoffId;
-    const reuse = el('button', 'btn compaction-reuse', () => t("Open a new chat with this summary")) as HTMLButtonElement;
-    reuse.type = 'button';
-    reuse.addEventListener('click', () => void (async () => {
-      reuse.disabled = true;
-      try { if (await run(api.resumeFromHandoff(sessionId, handoffId))) toast(t("Opening a new chat with the saved summary")); }
-      finally { if (reuse.isConnected) reuse.disabled = false; }
-    })());
-    raw.append(reuse);
-  }
   const oldRaw = box.querySelector<HTMLElement>('.raw');
   if (oldRaw) {
     // Streaming changes only the affected section. Keep the disclosure, focus and
@@ -6767,7 +6696,6 @@ function paintDetail(followBottom = historyBefore === null): void {
   const workedSegments = exchangeSegments(events, steeredAsks);
   const workers = sessions.filter(entry => entry.origin?.kind === 'worker' && entry.origin.fromSessionId === selectedId && selectedId !== null);
   const items = timelineItems(shown);
-  const latestCompaction = items.filter(item => item.kind === 'compaction').at(-1);
   const writing = messageBeingWritten();
   heldAtPaint = writing?.seq ?? null;
   const laterMessages = laterMessageCounts(items);
@@ -6799,7 +6727,6 @@ function paintDetail(followBottom = historyBefore === null): void {
       : itemSignature(item)) + (item.kind === 'event' && item.event.kind === 'chat_error'
       ? JSON.stringify(chatErrorPresentation(item.event, events)) : '') + (answerTurn || looseAnswer ? '\u0000answer' : '') + (changedFiles ? `\u0000changes:${loadedEdits}:${project?.id ?? ''}` : '') +
       (item.kind === 'event' && stoppedTurnEnd(item.event, events) ? '\u0000stopped' : '') +
-      (item.kind === 'compaction' && item !== latestCompaction ? '\u0000superseded' : '') +
       (item.kind === 'event' && editableQuestion(item.event, events) ? `\u0000edit:${laterMessages.get(item.event.seq) ?? 0}` : '');
     keep.add(key);
     const cached = rowCache.get(key);
@@ -6816,7 +6743,7 @@ function paintDetail(followBottom = historyBefore === null): void {
       timelineRows.push(cached.row);
       continue;
     }
-    const built = item.kind === 'compaction' ? compactionRow(item.block, cached?.row, item === latestCompaction)
+    const built = item.kind === 'compaction' ? compactionRow(item.block, cached?.row)
       : item.kind === 'earlier' ? earlierVersionsRow(item.fold, key) : eventRow(held ?? item.event);
     if (answerTurn || looseAnswer) built.querySelector('.said')?.append(answerActions(answerTurn,
       item.kind === 'event' && item.event.kind === 'assistant_message' ? item.event.messageId : undefined,
@@ -9398,30 +9325,6 @@ export function initChat(next: Deps): void {
     $<HTMLSelectElement>('sendMode').value = button.dataset.delivery!;
     paintDeliveryControls();
   });
-  $('resumeLastSummary').addEventListener('click', async () => {
-    const id = selectedId, button = $<HTMLButtonElement>('resumeLastSummary'), handoffId = button.dataset.handoffId;
-    // One request per chat at a time, each chat on its own (CodeRabbit on #2019); its answer belongs to the
-    // chat and selection it was asked in.
-    if (!id || !handoffId || summaryActions.has(id)) return;
-    const selection = selectionGeneration;
-    summaryActions.set(id, selection);
-    button.disabled = true;
-    try {
-      const resumed = await run(api.resumeFromHandoff(id, handoffId));
-      if (resumed && selectedId === id && selectionGeneration === selection) toast(t("Opening a new chat with the saved summary"));
-    } finally {
-      if (summaryActions.get(id) === selection) summaryActions.delete(id);
-      if (selectedId === id) { button.disabled = false; void refreshSessionControls(); }
-    }
-  });
-  for (const [buttonId, cancel] of [['compactSession', false], ['cancelCompaction', true]] as const) {
-    $(buttonId).addEventListener('click', async () => {
-      const id = selectedId; if (!id) return;
-      const button = $<HTMLButtonElement>(buttonId); button.disabled = true;
-      try { await run(cancel ? api.cancelSessionCompaction(id) : api.compactSession(id)); }
-      finally { button.disabled = false; if (selectedId === id) void refreshSessionControls(); }
-    });
-  }
   const appendImages = (owner: ComposerDraftOwner, chosen: InputAttachment[] | null | undefined): boolean => {
     if (!chosen?.length) return false;
     if (!ownsComposerDraft(owner)) { toast(t("Files were not added because the draft changed.")); return false; }

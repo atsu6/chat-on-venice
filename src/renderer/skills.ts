@@ -92,7 +92,6 @@ const scopeLabel = (skill: LibrarySkill): string => skill.scope === 'repo' ? t('
 /** PR #260's library/chips are projections of the existing authored draft, not a second selection ledger. */
 /** The app's own slash commands, offered in the composer menu and recognized when typed at the start of a message. */
 export const APP_COMMANDS = [
-  { command: 'compact', name: 'Compact', description: 'Compact this chat and resume it in a fresh conversation.', glyph: 'i-copy' },
   // Codex's slash commands, each opening what the app already has.
   { command: 'model', name: 'Model', description: 'Choose the model for this chat.', glyph: 'i-sparkle' },
   { command: 'reasoning', name: 'Reasoning', description: 'Choose how long the model thinks.', glyph: 'i-bolt' },

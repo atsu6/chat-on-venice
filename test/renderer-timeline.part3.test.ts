@@ -312,19 +312,7 @@ it('keeps an artifact action as the activity title rather than its tool tag', as
   expect(group.querySelector('.tool-change-count')!.textContent).toContain('approx.');
 });
 
-it('controls the selected session without submitting another user message', async () => {
-  const { w, live } = await boot([]);
-  expect(live.sent).toEqual([]);
-  w.document.getElementById('compactSession')!.click(); await settle();
-  expect(live.controlCalls.at(-1)).toEqual({ id: summary([]).id, action: 'compact' });
-  expect((w.document.getElementById('compactSession') as HTMLButtonElement).disabled).toBe(true);
-  expect((w.document.getElementById('cancelCompaction') as HTMLElement).hidden).toBe(false);
-  w.document.getElementById('cancelCompaction')!.click(); await settle();
-  expect(live.controlCalls.at(-1)).toEqual({ id: summary([]).id, action: 'cancel' });
-  w.document.getElementById('newChat')!.click(); await settle();
-  expect(live.sent).toEqual([]);
-  expect(w.document.getElementById('compactSession')!.hidden).toBe(true);
-});
+
 
 it('offers deliberate helper retry only for the selected source session', async () => {
   const sourceSessionId = summary([]).id;

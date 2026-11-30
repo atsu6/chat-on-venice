@@ -184,12 +184,10 @@ it('titles every settings page the same way, Activity included', () => {
 
 
 
-it('places context before the model picker and keeps native compaction actions in its dialog', () => {
+it('places context before the model picker and retains its read-only context dialog', () => {
   const group = document.getElementById('attachmentMenu')!.parentElement!;
   expect(group.classList.contains('composer-primary-controls')).toBe(true);
   expect(document.getElementById('contextMeter')!.nextElementSibling?.id).toBe('modelMenu');
-  expect(document.getElementById('compactSession')!.closest('[role=dialog]')?.id).toBe('contextMeterInfo');
-  expect(document.getElementById('cancelCompaction')!.closest('[role=dialog]')?.id).toBe('contextMeterInfo');
   expect(document.getElementById('contextMeterInfo')!.parentElement?.id).toBe('contextMeter');
 });
 
