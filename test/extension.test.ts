@@ -895,130 +895,6 @@ describe('accepted helper tab cleanup', () => {
     expect(call).toHaveBeenCalledTimes(1);
   });
 
-  for (const outcome of ['accepted', 'rejected', 'navigated', 'pinned', 'busy', 'draft', 'pinned-during-proof'] as const) {
-    it(`closes only the exact accepted helper document (${outcome})`, async () => {
-      const helper = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-      const other = '11111111-2222-4333-8444-555555555555';
-      let url = `https://chatgpt.com/c/${helper}`;
-      let pinned = outcome === 'pinned';
-      const worker = loadWorker({
-        local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
-        tabsGet: async () => ({ id: 1, url, pinned }),
-        tabsSendMessage: async (_id, message) => {
-          if (message.type !== 'clf-tab-close-check') return { ok: true };
-          if (outcome === 'pinned-during-proof') pinned = true;
-          return { safe: outcome !== 'busy' && outcome !== 'draft', conversationId: helper, navigationEpoch: 0 };
-        },
-        fetch: async (input) => {
-          const route = new URL(input).pathname;
-          if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-          if (route === '/input/answer') {
-            if (outcome === 'navigated') url = `https://chatgpt.com/c/${other}`;
-            return response(200, { ok: outcome !== 'rejected' });
-          }
-          return response(200, {});
-        }
-      });
-      await worker.registerTab(1);
-      const result = await worker.send({ type: 'desktop_input', id: 'ffffffff-1111-4222-8333-444444444444',
-        owner: '1:document-1-0:0', response: '{"action":"stop","reply":""}' });
-      expect(result.ok).toBe(true);
-      if (outcome === 'accepted') expect(worker.tabsRemove).toHaveBeenCalledExactlyOnceWith(1);
-      else expect(worker.tabsRemove).not.toHaveBeenCalled();
-    });
-  }
-});
-
-describe('a linked Project ChatGPT no longer has (#1759)', () => {
-  const inputId = 'ffffffff-1111-4222-8333-444444444444';
-  const project = 'g-p-11111111222233334444555555555555';
-  it.each([
-    ['the opened tab on that Project', 1, `https://chatgpt.com/g/${project}-work/project?cos-input=${inputId}`, project, true],
-    ['another tab', 2, `https://chatgpt.com/g/${project}/project`, project, false],
-    ['a tab that moved away', 1, 'https://chatgpt.com/', project, false],
-    ['another Project', 1, `https://chatgpt.com/g/${project}/project`, 'g-p-99999999888877776666555555555555', false],
-    ['a tab already leaving the Project', 1, `https://chatgpt.com/g/${project}/project`, project, false, 'https://chatgpt.com/']
-  ] as const)('is reported only by %s', async (_name, tabId, url, reportedProject, posted, pendingUrl?: string) => {
-    const calls: any[] = [];
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token', inputOpenings: { [inputId]: { tab: 1, stage: 'ready', project } } }),
-      session: new FakeStorageArea(),
-      tabsGet: async () => ({ id: tabId, url, ...(pendingUrl ? { pendingUrl } : {}) }),
-      fetch: async (input, init: any = {}) => {
-        const route = new URL(input).pathname;
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (route === '/project-create') calls.push(JSON.parse(init.body));
-        return response(200, { ok: true });
-      }
-    });
-    await worker.registerTab(tabId);
-    await worker.send({ type: 'project_unavailable', id: inputId, project: reportedProject }, tabId);
-    expect(calls).toEqual(posted ? [{ action: 'gone', inputId, chatgptId: project }] : []);
-  });
-
-  it('is not reported by a tab that closed while asking', async () => {
-    const calls: any[] = [];
-    let closed = false;
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token', inputOpenings: { [inputId]: { tab: 1, stage: 'ready', project } } }),
-      session: new FakeStorageArea(),
-      tabsGet: async () => { if (closed) throw new Error('No tab with id: 1.'); return { id: 1, url: `https://chatgpt.com/g/${project}/project` }; },
-      fetch: async (input, init: any = {}) => {
-        const route = new URL(input).pathname;
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (route === '/project-create') calls.push(JSON.parse(init.body));
-        return response(200, { ok: true });
-      }
-    });
-    await worker.registerTab(1);
-    closed = true;
-    const reply = await worker.send({ type: 'project_unavailable', id: inputId, project }, 1);
-    expect(reply).toEqual({ ok: false });
-    expect(calls).toEqual([]);
-  });
-});
-
-describe('a page\'s release reason', () => {
-  it.each(['send-not-ready', 'turn-progressed by app-tool_call', 'turn-progressed by page-text'])('reaches the app whole: %s', async (detail) => {
-    const posted: any[] = [];
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
-      tabsGet: async () => ({ id: 1, url: 'https://chatgpt.com/c/6adb3318-5500-83eb-afe8-d70d1bd49d1f' }),
-      fetch: async (input, init: any = {}) => {
-        const route = new URL(input).pathname;
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (route === '/input/fail') posted.push(JSON.parse(init.body));
-        return response(200, { ok: true });
-      }
-    });
-    await worker.registerTab(1);
-    await worker.send({ type: 'desktop_input', id: 'ffffffff-1111-4222-8333-444444444444', owner: '1:document-1-0:0',
-      fail: true, error: 'After-turn pickup was withdrawn before Send.', detail });
-    expect(posted.at(-1)?.detail).toBe(detail);
-  });
-
-  it('drops a reason that is not one of the page\'s own short codes', async () => {
-    const posted: any[] = [];
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
-      tabsGet: async () => ({ id: 1, url: 'https://chatgpt.com/c/6adb3318-5500-83eb-afe8-d70d1bd49d1f' }),
-      fetch: async (input, init: any = {}) => {
-        const route = new URL(input).pathname;
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (route === '/input/fail') posted.push(JSON.parse(init.body));
-        return response(200, { ok: true });
-      }
-    });
-    await worker.registerTab(1);
-    for (const [index, detail] of ['Some sentence. With dots', 'x'.repeat(81), 'UPPER-case'].entries()) {
-      await worker.send({ type: 'desktop_input', id: 'ffffffff-1111-4222-8333-444444444444', owner: '1:document-1-0:0',
-        fail: true, error: 'After-turn pickup was withdrawn before Send.', detail });
-      // The report itself still travels; only its reason is left out.
-      expect(posted).toHaveLength(index + 1);
-      expect(posted.at(-1)).toMatchObject({ error: 'After-turn pickup was withdrawn before Send.' });
-      expect(posted.at(-1)?.detail).toBeUndefined();
-    }
-  });
 });
 
 describe('browser identity', () => {
@@ -1086,47 +962,6 @@ describe('this install\'s Core app for fresh tabs (#1086)', () => {
       ok: true, command: { id: 'cmd-1' }, identity: { connectorNames: names, ownCoreApp } });
   });
 
-});
-
-describe('automatic Continue shares scheduled reload custody', () => {
-  it.each(['accepted', 'draft', 'navigated', 'rejected'] as const)('never reloads immediately after Stop (%s)', async outcome => {
-    const chat = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-    let url = `https://chatgpt.com/c/${chat}`;
-    const actions: string[] = [];
-    let consumed = false;
-    const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
-      tabsGet: async () => ({ id: 1, url }),
-      tabsSendMessage: async (_id, message) => {
-        if (message.type === 'clf-recovery-reload-check') return { safe: outcome !== 'draft' };
-        return { ok: true };
-      },
-      fetch: async (address, init) => {
-        const route = new URL(address).pathname;
-        if (route === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
-        if (route === '/input/claim') {
-          const body = JSON.parse(String(init?.body)); actions.push(body.recoveryAction);
-          if (body.recoveryAction === 'stopped') {
-            if (outcome === 'navigated') url = 'https://chatgpt.com/';
-            const allowed = !consumed && outcome !== 'rejected'; consumed = true;
-            return response(200, { ok: allowed });
-          }
-          return response(200, { ok: true });
-        }
-        return response(200, {});
-      }
-    });
-    await worker.registerTab(1);
-    const message = { type: 'desktop_input', id: 'ffffffff-1111-4222-8333-444444444444',
-      owner: '1:document-1-0:0', conversationId: chat, recoveryAction: 'stopped' };
-    await worker.send(message);
-    expect(worker.tabsReload).not.toHaveBeenCalled();
-    expect(actions.includes('reloaded')).toBe(false);
-    if (outcome === 'accepted') {
-      await worker.send(message);
-      expect(worker.tabsReload).not.toHaveBeenCalled();
-    }
-  });
 });
 
 /**
@@ -2495,11 +2330,12 @@ describe('active agent tab discard protection', () => {
     } finally { release?.(); }
   });
 
-  it('protects a newly created input tab until its conversation binds', async () => {
+  it('retains saved input-tab discard protection without creating or delivering new input', async () => {
     const inputId = 'ffffffff-1111-4222-8333-444444444444';
-    const session = new FakeStorageArea();
+    const session = new FakeStorageArea({discardProtectedTabs: {'99': true}});
     const worker = loadWorker({
-      local: new FakeStorageArea(paired),
+      local: new FakeStorageArea({...paired, inputOpenings: {[inputId]: {tab: 99, stage: 'ready'}}}),
+      tabsQuery: async () => [{id: 99, url: `https://chatgpt.com/?cos-input=${inputId}`}],
       session,
       fetch: vi.fn(async (input: string) => {
         const url = new URL(input);
@@ -2513,8 +2349,8 @@ describe('active agent tab discard protection', () => {
 
     await worker.fireAlarm();
 
-    expect(worker.tabsCreate).toHaveBeenCalledTimes(1);
-    expect(worker.tabsUpdate).toHaveBeenCalledWith(99, { autoDiscardable: false });
+    expect(worker.tabsCreate).not.toHaveBeenCalled();
+    expect(worker.tabsSendMessage.mock.calls.some(([, message]) => message.type === 'clf-desktop-input')).toBe(false);
     expect(session.data.discardProtectedTabs).toEqual({ '99': true });
 
     // The cos-input marker holds the protection across later passes; release belongs to the
@@ -6219,4 +6055,22 @@ it.each(['model_catalog', 'project_catalog', 'plugin_refresh', 'core_plugin'])('
     projects: [{id: `g-p-${'a'.repeat(32)}`, name: 'Synthetic'}]}, 73)).toEqual({ok: false, error: 'unknown_message'});
   expect(fetch.mock.calls.some(([url]) => ['/models', '/chatgpt-projects', '/plugin-refresh', '/core-plugin'].includes(new URL(url).pathname))).toBe(false);
   expect(local.data.ownCoreApp).toEqual(cached);
+});
+
+it.each(['project_create', 'project_unavailable', 'desktop_input'])('rejects retired Project and input RPC %s without forwarding or changing saved custody', async type => {
+  const id = '22222222-3333-4444-5555-666666666666';
+  const opening = {[id]: {tab: 73, stage: 'ready', project: `g-p-${'a'.repeat(32)}`}};
+  const local = new FakeStorageArea({port: 8765, token: 'paired-token', inputOpenings: opening});
+  const owner = {id, tab: 73, openedAt: Date.now()};
+  const session = new FakeStorageArea({projectCreateOwner: owner});
+  const fetch = vi.fn(async (input: string) => response(200, new URL(input).pathname === '/hello'
+    ? {app: 'chat-on-steroids', paired: true} : {ok: true}));
+  const worker = loadWorker({local, session, fetch,
+    tabsGet: async tab => ({id: tab, url: `https://chatgpt.com/g/${opening[id].project}/project?cos-input=${id}`})});
+  await worker.registerTab(73);
+  expect(await worker.send({type, id, action: 'claim', project: opening[id].project,
+    conversationId: null, requiresAuthorization: true}, 73)).toEqual({ok: false, error: 'unknown_message'});
+  expect(fetch.mock.calls.some(([url]) => /^\/(?:project-create|input\/)/.test(new URL(url).pathname))).toBe(false);
+  expect(local.data.inputOpenings).toEqual(opening);
+  expect(session.data.projectCreateOwner).toEqual(owner);
 });

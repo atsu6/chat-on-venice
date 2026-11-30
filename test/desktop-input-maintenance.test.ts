@@ -50,10 +50,9 @@ it.each(['helper', 'unmarked', 'other-command'])('terminal Project-entry failure
   if (mode === 'helper') expect(h.sendMessage).toHaveBeenCalledWith(8, { type: 'clf-tab-close-check', conversationId: secondId,
     failedCommand: { id: firstId, client: 'resume-client' } }, { documentId: source.documentId });
 });
-it('executes a due refresh before an unrelated input readiness probe settles', async () => {
+it('executes a due refresh without probing retired input readiness', async () => {
   const h = await worker([{ id: firstId, conversationId: null }]);
   h.tabs.push({ id: 8, url: `https://chatgpt.com/c/${secondId}` }, { id: 9, url: 'https://chatgpt.com/' });
-  await h.authorizeDocument({ tab: { id: 9 }, documentId: 'idle-page', frameId: 0, url: h.tabs[1]!.url }, { navigationEpoch: 1 });
   const originalFetch = h.fetch.getMockImplementation()!;
   h.fetch.mockImplementation(async (url, init) => {
     const reply = await originalFetch(url, init);
@@ -61,19 +60,10 @@ it('executes a due refresh before an unrelated input readiness probe settles', a
       inputs: [{ id: firstId, conversationId: null }], repairs: [{ conversationId: secondId, token: 'due-repair' }] }) };
     return reply;
   });
-  let release!: () => void, entered!: () => void;
-  const held = new Promise<void>(resolve => { release = resolve; });
-  const reached = new Promise<void>(resolve => { entered = resolve; });
-  h.sendMessage.mockImplementation(async (_tabId, message) => {
-    if (message.type === 'clf-input-reuse-state') { entered(); await held; }
-    return { ok: true };
-  });
-  const flight = h.maintain();
-  try {
-    await reached;
-    expect(h.reload).toHaveBeenCalledExactlyOnceWith(8);
-    expect(h.fetch.mock.calls.some(([url]) => new URL(url).searchParams.get('repaired') === 'due-repair')).toBe(true);
-  } finally { release(); await flight; }
+  await h.maintain();
+  expect(h.reload).toHaveBeenCalledExactlyOnceWith(8);
+  expect(h.fetch.mock.calls.some(([url]) => new URL(url).searchParams.get('repaired') === 'due-repair')).toBe(true);
+  expect(h.sendMessage.mock.calls.some(([, message]) => ['clf-input-reuse-state', 'clf-desktop-input'].includes(message.type))).toBe(false);
 });
 
 it('withholds queued input from a document being refreshed in the same pass', async () => {
@@ -89,15 +79,6 @@ it('withholds queued input from a document being refreshed in the same pass', as
   await h.maintain();
   expect(h.reload).toHaveBeenCalledExactlyOnceWith(8);
   expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-desktop-input')).toBe(false);
-  expect(h.create).not.toHaveBeenCalled();
-});
-
-it('carries the direct-turn offer only to the elected existing conversation', async () => {
-  const directTurn = { id: 'tool-free-turn', startedAt: 1000 };
-  const h = await worker([{ id: firstId, conversationId: secondId, directTurn }]);
-  h.tabs.push({ id: 8, url: `https://chatgpt.com/c/${secondId}` });
-  await h.maintain();
-  expect(h.sendMessage).toHaveBeenCalledWith(8, { type: 'clf-desktop-input', id: firstId, conversationId: secondId, directTurn });
   expect(h.create).not.toHaveBeenCalled();
 });
 
@@ -169,19 +150,14 @@ async function worker(inputs: Array<{ id: string; conversationId: string | null;
     fetch, URL, URLSearchParams, AbortController, setTimeout, clearTimeout, TextEncoder, console
   });
   vm.runInContext(activeTabsSource, context);
-  vm.runInContext(`${source}\nglobalThis.testMaintenance = { load, maintain, releaseTab, serializeTab, noteTabConversation, createChatTab, authorizeDocument, ackDesktopInput, drainCommandAcks, reloadForExtensionUpdate, setWorkerStamp: (value) => { workerStampValue = value; }, desktopInput: HANDLERS.desktop_input, events: HANDLERS.events, bind: HANDLERS.bind, closed: HANDLERS.closed, loadFailure: HANDLERS.load_failure, correlate: HANDLERS.correlate, unpair: HANDLERS.unpair, pair: HANDLERS.pair, applyRequestedBrowserPreferences };`, context);
+  vm.runInContext(`${source}\nglobalThis.testMaintenance = { load, maintain, releaseTab, serializeTab, noteTabConversation, createChatTab, authorizeDocument, drainCommandAcks, reloadForExtensionUpdate, setWorkerStamp: (value) => { workerStampValue = value; }, events: HANDLERS.events, bind: HANDLERS.bind, closed: HANDLERS.closed, loadFailure: HANDLERS.load_failure, correlate: HANDLERS.correlate, unpair: HANDLERS.unpair, pair: HANDLERS.pair, applyRequestedBrowserPreferences };`, context);
   const api = context.testMaintenance as { releaseTab(...args: any[]): Promise<any>; serializeTab(tab: number, operation: () => Promise<any>): Promise<any>; noteTabConversation(source: any, conversationId: string): Promise<any>; applyRequestedBrowserPreferences(request: object): Promise<void>; authorizeDocument(sender: unknown, message: unknown): Promise<any>; load(): Promise<void>; maintain(): Promise<void>; createChatTab(url: string, background: boolean): Promise<Tab> };
   await api.load();
   Object.assign(api, { query });
   const updated = (id: number, change: object) => tabUpdated.addListener.mock.calls[0]![0](id, change, tabs.find(tab => tab.id === id));
   vm.runInContext('Object.assign(testMaintenance, { offerStopTurns, noteTabConversation, ackCommand })', context);
-  return { ...api, scripting, updated, update, advance, navigator: browserNavigator, ackDesktopInput: (context.testMaintenance as any).ackDesktopInput as (...args: string[]) => Promise<any>, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, desktopInput: (context.testMaintenance as any).desktopInput as (...args: any[]) => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, bind: (context.testMaintenance as any).bind as (message: any, sender: any, source: any) => Promise<any>, correlate: (context.testMaintenance as any).correlate as (message: any, sender: any, source: any) => Promise<any>, closed: (context.testMaintenance as any).closed as (message: any, sender: any, source: any) => Promise<any>, loadFailure: (context.testMaintenance as any).loadFailure as (message: any, sender: any, source: any) => Promise<any>, unpair: (context.testMaintenance as any).unpair as () => Promise<any>, pair: (context.testMaintenance as any).pair as () => Promise<any>, reloadForExtensionUpdate: (context.testMaintenance as any).reloadForExtensionUpdate as (...args: any[]) => Promise<void>, setWorkerStamp: (context.testMaintenance as any).setWorkerStamp as (value: string) => void, query, create, sendMessage, tabs, fetch, windows, remove, reload, runtimeReload, local, localSaved, saved };
+  return { ...api, scripting, updated, update, advance, navigator: browserNavigator, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, bind: (context.testMaintenance as any).bind as (message: any, sender: any, source: any) => Promise<any>, correlate: (context.testMaintenance as any).correlate as (message: any, sender: any, source: any) => Promise<any>, closed: (context.testMaintenance as any).closed as (message: any, sender: any, source: any) => Promise<any>, loadFailure: (context.testMaintenance as any).loadFailure as (message: any, sender: any, source: any) => Promise<any>, unpair: (context.testMaintenance as any).unpair as () => Promise<any>, pair: (context.testMaintenance as any).pair as () => Promise<any>, reloadForExtensionUpdate: (context.testMaintenance as any).reloadForExtensionUpdate as (...args: any[]) => Promise<void>, setWorkerStamp: (context.testMaintenance as any).setWorkerStamp as (value: string) => void, query, create, sendMessage, tabs, fetch, windows, remove, reload, runtimeReload, local, localSaved, saved };
 }
-
-// 2.1.47 round: a chat tab that loaded offline in the app's background window stayed on Chrome's
-// error page (Chrome reloads those only in a visible tab), no recorder could be injected, and every
-// send to that chat expired. Online again, the maintenance pass reloads it, backing off.
-
 
 describe('one browser maintenance flight per desktop outbox publication', () => {
   it.each(['same', 'missing', 'wrong-document', 'wrong-url', 'wrong-frame', 'replaced-during-proof'])('uses exact Chrome document proof for loading+URL events (%s)', async scenario => {
@@ -241,260 +217,6 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     } finally { vi.useRealTimers(); }
   });
 
-  it('opens the native Project helper for the first pending request, past one whose page is gone (#1176)', async () => {
-    const h = await worker([]);
-    const original = h.fetch.getMockImplementation()!;
-    h.fetch.mockImplementation(async (url, init) => {
-      const reply = await original(url, init);
-      if (new URL(url).pathname !== '/status') return reply;
-      return { ...reply, json: async () => ({ ...(await reply.json() as object), projectCreateRequests: [
-        { id: firstId, projectId: secondId, name: 'held-by-a-closed-page', state: 'claimed' },
-        { id: secondId, projectId: firstId, name: 'my-app', state: 'requested' }] }) };
-    });
-    await h.maintain();
-    for (let i = 0; i < 10; i++) await new Promise(resolve => setTimeout(resolve, 0));
-    expect(h.create).toHaveBeenCalledWith(expect.objectContaining({ url: `https://chatgpt.com/projects?cos-project-create=${secondId}`, active: true }));
-    expect(h.create.mock.calls.some(([options]) => String(options.url).includes(firstId))).toBe(false);
-  });
-
-  it('preserves the project helper owner while its catalog is unavailable and still delivers unrelated input', async () => {
-    const owner = { id: firstId, tab: 7, openedAt: Date.now() };
-    const h = await worker([{ id: secondId, conversationId: null }], undefined, {}, { projectCreateOwner: owner });
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/projects?cos-project-create=${firstId}` });
-    const original = h.fetch.getMockImplementation()!;
-    h.fetch.mockImplementation(async (url, init) => {
-      const reply = await original(url, init);
-      if (new URL(url).pathname !== '/status') return reply;
-      return { ...reply, json: async () => ({ ...(await reply.json() as object), projectCreateRequests: null }) };
-    });
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringContaining(`cos-input=${secondId}`) }));
-    expect(h.saved.projectCreateOwner).toEqual(owner);
-    expect(h.remove).not.toHaveBeenCalledWith(7);
-    expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-project-create-state')).toBe(false);
-  });
-
-  it('clears the project helper owner when the catalog returns a valid empty list', async () => {
-    const owner = { id: firstId, tab: 7, openedAt: Date.now() };
-    const h = await worker([], undefined, {}, { projectCreateOwner: owner });
-    h.tabs.push({ id: owner.tab, url: `https://chatgpt.com/projects?cos-project-create=${owner.id}` });
-    h.sendMessage.mockImplementation(async (_tabId, message) => ({
-      ok: true, ready: true, safe: message.type === 'clf-project-create-state',
-    }));
-    const original = h.fetch.getMockImplementation()!;
-    h.fetch.mockImplementation(async (url, init) => {
-      const reply = await original(url, init);
-      if (new URL(url).pathname !== '/status') return reply;
-      return { ...reply, json: async () => ({ ...(await reply.json() as object), projectCreateRequests: [] }) };
-    });
-    await h.maintain();
-    // Project inspection runs separately from the awaited desktop-input pass.
-    await vi.waitFor(() => expect(h.saved).not.toHaveProperty('projectCreateOwner'), { timeout: 5_000 });
-    expect(h.sendMessage).toHaveBeenCalledWith(owner.tab, { type: 'clf-project-create-state', id: owner.id });
-    expect(h.remove).toHaveBeenCalledWith(owner.tab);
-  });
-
-  it.each(['complete', 'loading'] as const)('reports a linked Project ChatGPT no longer opens when its tab ends on the home page (%s)', async status => {
-    const project = `g-p-${'e'.repeat(32)}`;
-    const h = await worker([{ id: firstId, conversationId: null, project }], undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready', project } } });
-    h.tabs.push({ id: 7, url: 'https://chatgpt.com/', status } as never);
-    await h.maintain();
-    const gone = h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/project-create')
-      .map(([, init]) => JSON.parse(String(init?.body)));
-    expect(gone).toEqual(status === 'complete' ? [{ action: 'gone', inputId: firstId, chatgptId: project }] : []);
-    expect(h.create).not.toHaveBeenCalled();
-  });
-
-  it("opens a fresh tab for the Project a retry created, without blaming it for the earlier one's landing", async () => {
-    const earlier = `g-p-${'e'.repeat(32)}`, project = `g-p-${'f'.repeat(32)}`;
-    const h = await worker([{ id: firstId, conversationId: null, project }], undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready', project: earlier } } });
-    h.tabs.push({ id: 7, url: 'https://chatgpt.com/', status: 'complete' } as never);
-    await h.maintain();
-    expect(h.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/project-create')).toBe(false);
-    expect(h.create).toHaveBeenCalledWith(expect.objectContaining({ url: `https://chatgpt.com/g/${project}/project?cos-input=${firstId}#cos-input=${firstId}` }));
-  });
-
-  describe('branch in new chat (#482)', () => {
-    const source = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-    const branch = { conversationId: source, messageId: '2b06482d-0dc6-4847-bf7a-2e1a0f671e89' };
-    const offers = (h: Awaited<ReturnType<typeof worker>>) => h.sendMessage.mock.calls
-      .filter(([, message]) => message.type === 'clf-desktop-input').map(([tab, message]) => ({ ...message, tab }));
-
-    it('opens the source chat for the branch, never by borrowing a home tab', async () => {
-      const h = await worker([{ id: firstId, conversationId: null, branch }]);
-      const home = { id: 7, url: 'https://chatgpt.com/' };
-      h.tabs.push(home);
-      await h.authorizeDocument({ tab: home, documentId: 'idle-home', frameId: 0, url: home.url }, { navigationEpoch: 1 });
-      h.sendMessage.mockImplementation(async (_id, message): Promise<any> =>
-        message.type === 'clf-input-reuse-state' ? { safe: true, navigationEpoch: 1 } : { ok: true });
-      await h.maintain();
-      expect(h.sendMessage.mock.calls.some(([id, message]) => id === 7 && message.type === 'clf-prepare-desktop-input')).toBe(false);
-      expect(h.create).toHaveBeenCalledWith(expect.objectContaining({ url: `https://chatgpt.com/c/${source}?cos-input=${firstId}#cos-input=${firstId}` }));
-    });
-
-    it('offers the branch point to its tab, and again once that tab shows ChatGPT\'s local draft', async () => {
-      const h = await worker([{ id: firstId, conversationId: null, branch }], undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready' } } });
-      h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${source}?cos-input=${firstId}#cos-input=${firstId}`, status: 'complete' } as never);
-      await h.maintain();
-      expect(offers(h)).toEqual([expect.objectContaining({ tab: 7, id: firstId, conversationId: null, branch })]);
-      h.sendMessage.mockClear();
-      h.tabs[0] = { id: 7, url: 'https://chatgpt.com/c/local-chatgpt:4754b9e6-4fd8-4c76-87b2-731ee7a8cde0', status: 'complete' } as never;
-      await h.maintain();
-      expect(offers(h)).toEqual([expect.objectContaining({ tab: 7, id: firstId, conversationId: null, branch })]);
-      expect(h.create).not.toHaveBeenCalled();
-    });
-
-    it.each([[7, true], [8, false]] as const)('lets only the elected tab claim from a draft whose marker ChatGPT dropped (tab %s)', async (tabId, allowed) => {
-      // Live 2.1.41 (VM): ChatGPT rewrote the draft's URL after its own navigation, without the marker.
-      const h = await worker([{ id: firstId, conversationId: null, branch }], undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready' } } });
-      const url = 'https://chatgpt.com/c/local-chatgpt%3A18dba412-03e9-4b2d-a284-6ac4d6d4e5ac';
-      h.tabs.push({ id: tabId, url } as never);
-      const sender = { tab: { id: tabId }, documentId: 'draft', frameId: 0, url };
-      const owner = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-      h.fetch.mockClear();
-      const reply = await h.desktopInput({ id: firstId, conversationId: null, requiresAuthorization: true }, sender, owner);
-      const claimed = h.fetch.mock.calls.some(([target]) => new URL(target).pathname === '/input/claim');
-      expect(claimed).toBe(allowed);
-      if (!allowed) expect(reply).toEqual({ ok: false });
-    });
-
-    it("never takes another tab's local draft for this branch", async () => {
-      const h = await worker([{ id: firstId, conversationId: null, branch }], undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready' } } });
-      h.tabs.push({ id: 8, url: 'https://chatgpt.com/c/local-chatgpt:4754b9e6-4fd8-4c76-87b2-731ee7a8cde0', status: 'complete' } as never);
-      await h.maintain();
-      expect(offers(h)).toEqual([]);
-      expect(h.create).not.toHaveBeenCalled();
-    });
-  });
-
-  it("opens a new chat of a linked project on its native Project's page, never by borrowing a home tab (#1176)", async () => {
-    const project = `g-p-${'e'.repeat(32)}`;
-    const h = await worker([{ id: firstId, conversationId: null, project }]);
-    const home = { id: 7, url: 'https://chatgpt.com/' };
-    h.tabs.push(home);
-    await h.authorizeDocument({ tab: home, documentId: 'idle-home', frameId: 0, url: home.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message): Promise<any> =>
-      message.type === 'clf-input-reuse-state' ? { safe: true, navigationEpoch: 1 } : { ok: true });
-    await h.maintain();
-    expect(h.sendMessage.mock.calls.some(([id, message]) => id === 7 && message.type === 'clf-prepare-desktop-input')).toBe(false);
-    expect(h.create).toHaveBeenCalledWith(expect.objectContaining({
-      url: `https://chatgpt.com/g/${project}/project?cos-input=${firstId}#cos-input=${firstId}` }));
-  });
-
-  it.each(['home', 'catalog'])('protects a hidden %s before preparing and offering its first input', async surface => {
-    const rendered = new Set<number>(), inputs = [{ id: firstId, conversationId: null }];
-    const h = await worker(inputs, undefined, {}, {}, rendered);
-    const tab = { id: 7, url: surface === 'home' ? 'https://chatgpt.com/' : `https://chatgpt.com/?cos-model-catalog=${secondId}`, active: false };
-    h.tabs.push(tab);
-    await h.authorizeDocument({ tab, documentId: 'hidden-idle', frameId: 0, url: tab.url }, { navigationEpoch: 1 });
-    const observed: boolean[] = [];
-    h.sendMessage.mockImplementation(async (_id, message): Promise<any> => {
-      if (message.type === 'clf-input-reuse-state') return { safe: true, navigationEpoch: 1 };
-      if (message.type === 'clf-prepare-desktop-input') {
-        observed.push(rendered.has(7));
-        if (!rendered.has(7)) return { ready: false };
-        tab.url = `https://chatgpt.com/?cos-input=${firstId}#cos-input=${firstId}`;
-        h.updated(7, { status: 'loading', url: tab.url });
-        h.updated(7, { status: 'complete' });
-        return { ready: true };
-      }
-      if (message.type === 'clf-desktop-input') observed.push(rendered.has(7));
-      return { ok: true };
-    });
-    await h.maintain();
-    expect(observed.length).toBeGreaterThanOrEqual(2);
-    expect(observed.every(Boolean)).toBe(true);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-desktop-input')).toHaveLength(1);
-    expect([...rendered]).toEqual([7]);
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.update.mock.calls.some(([, patch]) => patch.active)).toBe(false);
-    inputs.splice(0);
-    await h.maintain();
-    expect([...rendered]).toEqual([]);
-  });
-
-  it.each(['owned-home', 'foreign-chat', 'replacement-document', 'extra-navigation'])('keeps a reused conversation rendering only through its authorized transition (%s)', async transition => {
-    const rendered = new Set<number>();
-    const h = await worker([{ id: firstId, conversationId: null }], undefined, {}, {}, rendered);
-    const tab: Tab = { id: 7, url: `https://chatgpt.com/c/${secondId}`, active: false };
-    h.tabs.push(tab);
-    const sender = { tab, documentId: 'reused-document', frameId: 0, url: tab.url };
-    await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    const originalFetch = h.fetch.getMockImplementation()!;
-    h.fetch.mockImplementation(async (url, init) => {
-      const response = await originalFetch(url, init);
-      return new URL(url).pathname === '/status'
-        ? { ...response, json: async () => ({ ...await response.json() as object, reusableConversations: [secondId] }) } : response;
-    });
-    const observed: boolean[] = [];
-    h.sendMessage.mockImplementation(async (_id, message): Promise<any> => {
-      if (message.type === 'clf-input-reuse-state') return { safe: true, navigationEpoch: 1 };
-      if (message.type === 'clf-prepare-desktop-input') {
-        observed.push(rendered.has(7));
-        tab.url = transition === 'foreign-chat' ? `https://chatgpt.com/c/${firstId}` : 'https://chatgpt.com/';
-        await h.authorizeDocument({ ...sender, url: tab.url,
-          documentId: transition === 'replacement-document' ? 'other-document' : sender.documentId },
-          { navigationEpoch: transition === 'extra-navigation' ? 3 : 2 });
-        h.updated(7, { status: 'loading', url: tab.url });
-        h.updated(7, { status: 'complete' });
-        await new Promise<void>(resolve => setImmediate(resolve));
-        observed.push(rendered.has(7));
-        if (transition !== 'owned-home') return { ready: false };
-        tab.url = `https://chatgpt.com/?cos-input=${firstId}`;
-        h.updated(7, { status: 'loading', url: tab.url });
-        h.updated(7, { status: 'complete' });
-        return { ready: true };
-      }
-      if (message.type === 'clf-desktop-input') observed.push(rendered.has(7));
-      return { ok: true };
-    });
-    await h.maintain();
-    if (transition === 'owned-home') {
-      expect(observed.length).toBeGreaterThanOrEqual(3);
-      expect(observed.every(Boolean)).toBe(true);
-    } else expect(observed).toEqual([true, false]);
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.update.mock.calls.some(([, patch]) => patch.active)).toBe(false);
-  });
-
-  it.each(['page-report', 'user-later'] as const)('tells the app that borrowing an idle chat\'s tab was its own doing (%s)', async variant => {
-    // #1086: a new chat took an idle app-owned chat's tab. The page then reported that chat as
-    // closed, the app read it as the user closing it on purpose, and paused its recovery for good.
-    const h = await worker([{ id: firstId, conversationId: null }]);
-    const tab: Tab = { id: 7, url: `https://chatgpt.com/c/${secondId}`, active: false };
-    h.tabs.push(tab);
-    const sender = { tab, documentId: 'reused-document', frameId: 0, url: tab.url };
-    const source = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    const originalFetch = h.fetch.getMockImplementation()!;
-    h.fetch.mockImplementation(async (url, init) => {
-      const response = await originalFetch(url, init);
-      return new URL(url).pathname === '/status'
-        ? { ...response, json: async () => ({ ...await response.json() as object, reusableConversations: [secondId] }) } : response;
-    });
-    h.sendMessage.mockImplementation(async (_id, message): Promise<any> => {
-      if (message.type === 'clf-input-reuse-state') return { safe: true, navigationEpoch: 1 };
-      if (message.type === 'clf-prepare-desktop-input') {
-        // The page moves to a new chat in the same document and reports the old one as left.
-        await h.closed({ conversationId: secondId }, sender, source);
-        tab.url = `https://chatgpt.com/?cos-input=${firstId}`;
-        return { ready: true };
-      }
-      return { ok: true };
-    });
-    await h.maintain();
-    const closes = () => h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/closed')
-      .map(([, init]) => JSON.parse(String(init!.body)));
-    expect(closes()).toEqual([{ conversationId: secondId, manual: false }]);
-    if (variant === 'user-later') {
-      // The record is spent: a later departure of the same chat is the user's again.
-      tab.url = `https://chatgpt.com/c/${secondId}`;
-      const back = await h.authorizeDocument({ ...sender, url: tab.url, documentId: 'reused-document' }, { navigationEpoch: 3 });
-      tab.pendingUrl = 'https://chatgpt.com/';
-      await h.closed({ conversationId: secondId }, { ...sender, url: tab.url }, back);
-      expect(closes().at(-1)).toEqual({ conversationId: secondId, manual: true });
-    }
-  });
-
   it.each([true, false])('does not take a chat leaving ChatGPT\'s "could not be loaded" page for the user closing it (reported: %s)', async reported => {
     // #1086: Retry on ChatGPT's load-failure surface (pressed by the page's own recovery or by the
     // user) took the tab to the home page, and the app paused the chat's recovery as if closed.
@@ -525,319 +247,6 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     expect(await h.loadFailure({ conversationId: 'not-a-chat' }, sender, source)).toEqual({ ok: false });
   });
 
-  it.each(['returned', 'absent', 'foreign', 'original-present'] as const)('resumes a pending exact-chat input only in an already returned tab (%s)', async state => {
-    const input = { id: firstId, conversationId: secondId };
-    const h = await worker([input], undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready', conversationId: secondId } } });
-    if (state !== 'absent') h.tabs.push({ id: 8, url: `https://chatgpt.com/c/${state === 'foreign' ? firstId : secondId}` });
-    if (state === 'original-present') h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    await h.maintain();
-    const offers = h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input');
-    expect(offers).toEqual(state === 'returned' || state === 'original-present'
-      ? [[state === 'returned' ? 8 : 7, { type: 'clf-desktop-input', ...input }]] : []);
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.reload).not.toHaveBeenCalled();
-  });
-
-  it('reoffers unclaimed input when its elected page finishes loading without waiting for the alarm', async () => {
-    const h = await worker([{ id: firstId, conversationId: secondId }]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    h.sendMessage.mockResolvedValue({ ok: false }); // Registration beat page readiness.
-    await h.maintain();
-    const offers = () => h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input');
-    expect(offers()).toHaveLength(1);
-    h.sendMessage.mockResolvedValue({ ok: true });
-    h.updated(7, { status: 'complete' });
-    await vi.waitFor(() => expect(offers()).toHaveLength(2));
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.reload).not.toHaveBeenCalled();
-    expect(h.localSaved.inputOpenings).toMatchObject({ [firstId]: { tab: 7 } });
-  });
-
-  it('a load-complete wake rereads cancelled input and ignores unrelated tab updates', async () => {
-    const inputs = [{ id: firstId, conversationId: secondId }];
-    const h = await worker(inputs);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    await h.maintain();
-    h.fetch.mockClear(); h.sendMessage.mockClear();
-    h.updated(8, { status: 'complete' });
-    h.updated(7, { title: 'Updated title' });
-    await Promise.resolve();
-    expect(h.fetch).not.toHaveBeenCalled();
-    inputs.splice(0);
-    h.updated(7, { status: 'complete' });
-    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/status')).toBe(true));
-    await h.maintain();
-    expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-desktop-input')).toBe(false);
-    expect(h.create).not.toHaveBeenCalled();
-  });
-
-  it('coalesces a burst of load-complete events into one follow-up pass', async () => {
-    const h = await worker([{ id: firstId, conversationId: secondId }]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    await h.maintain();
-    const original = h.fetch.getMockImplementation()!;
-    let release!: () => void;
-    const held = new Promise<void>(resolve => { release = resolve; });
-    let passes = 0;
-    h.fetch.mockImplementation(async (url, init) => {
-      if (new URL(url).pathname === '/status' && ++passes === 1) await held;
-      return original(url, init);
-    });
-    h.updated(7, { status: 'complete' });
-    await vi.waitFor(() => expect(passes).toBe(1));
-    for (let i = 0; i < 20; i++) h.updated(7, { status: 'complete' });
-    // Let every event join the held flight, without advancing an alarm or a retry timer.
-    await new Promise(resolve => setTimeout(resolve, 0));
-    const flight = h.maintain();
-    release();
-    await flight;
-    expect(passes).toBe(2);
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.reload).not.toHaveBeenCalled();
-  });
-
-  it('retains an unready input for later ordinary maintenance after the extra load wake', async () => {
-    const h = await worker([{ id: firstId, conversationId: secondId }]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    h.sendMessage.mockResolvedValue({ ok: false });
-    await h.maintain();
-    h.updated(7, { status: 'complete' });
-    const offers = () => h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input');
-    await vi.waitFor(() => expect(offers()).toHaveLength(2));
-    h.sendMessage.mockResolvedValue({ ok: true });
-    await h.maintain(); // The unchanged alarm/wake path when readiness arrives later.
-    expect(offers()).toHaveLength(3);
-    expect(offers().every(([tab]) => tab === 7)).toBe(true);
-    expect(h.create).not.toHaveBeenCalled();
-  });
-
-  it('moves a queued checkpoint to its existing compacted successor once, including legacy elections', async () => {
-    const input = { id: firstId, conversationId: secondId, supersededConversationId: firstId };
-    const h = await worker([input], undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready' } } });
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${firstId}` }, { id: 8, url: `https://chatgpt.com/c/${secondId}` });
-    await h.maintain();
-    expect(h.sendMessage).toHaveBeenCalledWith(8, expect.objectContaining({ type: 'clf-desktop-input', id: firstId, conversationId: secondId }));
-    expect(h.create).not.toHaveBeenCalled();
-    h.tabs.splice(1, 1, { id: 9, url: `https://chatgpt.com/c/${secondId}` });
-    h.sendMessage.mockClear();
-    await h.maintain();
-    expect(h.sendMessage.mock.calls.some(([id, message]) => id === 9 && message.type === 'clf-desktop-input')).toBe(true);
-    expect(h.create).not.toHaveBeenCalled();
-    const restarted = await worker([input], undefined, h.localSaved);
-    restarted.tabs.push({ id: 9, url: `https://chatgpt.com/c/${secondId}` });
-    await restarted.maintain();
-    expect(restarted.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-desktop-input')).toBe(true);
-    expect(restarted.create).not.toHaveBeenCalled();
-  });
-
-  it('does not open a missing successor for an already elected checkpoint', async () => {
-    const h = await worker([{ id: firstId, conversationId: secondId, supersededConversationId: firstId }], undefined,
-      { inputOpenings: { [firstId]: { tab: 7, conversationId: firstId, stage: 'ready' } } });
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${firstId}` });
-    await h.maintain();
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-desktop-input')).toBe(false);
-  });
-
-  it.each(['closed', 'navigated'])('does not reopen an elected input tab after it is %s, including browser restart', async reason => {
-    const input = { id: firstId, conversationId: null };
-    const h = await worker([input]);
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-    if (reason === 'closed') h.tabs.length = 0;
-    else { h.tabs[0]!.url = 'https://chatgpt.com/'; delete h.tabs[0]!.pendingUrl; }
-    await h.maintain(); await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-    const restarted = await worker([input], undefined, h.localSaved);
-    await restarted.maintain();
-    expect(restarted.create).not.toHaveBeenCalled();
-  });
-  it.each(['ready', 'preparing'])('reports a missing %s opening tab without replacing it, including after restart', async stage => {
-    const input = { id: firstId, conversationId: null };
-    const local = { inputOpenings: { [firstId]: { tab: 7, stage, conversationId: null } } };
-    const h = await worker([input], undefined, local);
-    await h.maintain();
-    const reports = h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/input/opening-unavailable');
-    expect(reports).toHaveLength(1);
-    expect(JSON.parse(String(reports[0]![1]?.body))).toEqual({ id: firstId, tab: 7, stage });
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-desktop-input')).toBe(false);
-    expect(h.localSaved.inputOpenings).toEqual(local.inputOpenings);
-    const restarted = await worker([input], undefined, h.localSaved);
-    await restarted.maintain();
-    expect(restarted.create).not.toHaveBeenCalled();
-    expect(restarted.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/input/opening-unavailable')).toBe(true);
-  });
-  // #1950 follow-up: the app proved nothing reached the lost tab and grants a fresh one.
-  it('opens a fresh tab for a lost new chat only when the app answers reopen', async () => {
-    const input = { id: firstId, conversationId: null };
-    const h = await worker([input], undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready', conversationId: null } } });
-    const fetch = h.fetch.getMockImplementation()!;
-    h.fetch.mockImplementation((url, init) => new URL(url).pathname === '/input/opening-unavailable'
-      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, reopen: true }) }) : fetch(url, init));
-    await h.maintain();
-    await vi.waitFor(() => expect((h.localSaved.inputOpenings as Record<string, unknown> | undefined)?.[firstId]).toBeUndefined(), { timeout: 10_000, interval: 20 });
-    expect(h.create).not.toHaveBeenCalled();
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-    expect((h.localSaved.inputOpenings as Record<string, unknown> | undefined)?.[firstId]).toMatchObject({ stage: expect.any(String) });
-  });
-
-  // CodeRabbit on #1980: an election saved under the old key must not come back after a restart.
-  it('forgets a lost opening saved under the old key too, so a restart does not report it again', async () => {
-    const input = { id: firstId, conversationId: null };
-    const h = await worker([input], undefined, { desktopInputTabs: { [firstId]: { tab: 7, stage: 'ready', conversationId: null } } });
-    expect(h.localSaved.desktopInputTabs).toBeUndefined();
-    const fetch = h.fetch.getMockImplementation()!;
-    h.fetch.mockImplementation((url, init) => new URL(url).pathname === '/input/opening-unavailable'
-      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, reopen: true }) }) : fetch(url, init));
-    await h.maintain();
-    await vi.waitFor(() => expect((h.localSaved.inputOpenings as Record<string, unknown> | undefined)?.[firstId]).toBeUndefined(), { timeout: 10_000, interval: 20 });
-    const restarted = await worker([input], undefined, h.localSaved);
-    await restarted.maintain();
-    expect(restarted.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/input/opening-unavailable')).toBe(false);
-    expect(restarted.create).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not hold later input opening or the next maintenance pass behind a slow missing-tab report', async () => {
-    const inputs = [{ id: firstId, conversationId: null }, { id: secondId, conversationId: null }];
-    const h = await worker(inputs, undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready' } } });
-    const fetch = h.fetch.getMockImplementation()!;
-    let finish!: (response: any) => void;
-    const pending = new Promise<any>(resolve => { finish = resolve; });
-    h.fetch.mockImplementation((url, init) => new URL(url).pathname === '/input/opening-unavailable'
-      ? pending : fetch(url, init));
-    try {
-      await h.maintain();
-      await vi.waitFor(() => expect(h.fetch.mock.calls.filter(([url]) =>
-        new URL(url).pathname === '/input/opening-unavailable')).toHaveLength(1));
-      // A slow bridge does not delay creation of an unrelated new chat.
-      expect(h.create).toHaveBeenCalledTimes(1);
-      await h.maintain();
-      expect(h.create).toHaveBeenCalledTimes(1);
-      expect(h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/input/opening-unavailable')).toHaveLength(1);
-      expect(h.localSaved.inputOpenings).toMatchObject({ [firstId]: { tab: 7, stage: 'ready' } });
-    } finally { finish({ ok: true, status: 200, json: async () => ({ ok: true }) }); }
-  });
-  it('bounds concurrent missing-tab reports and retries a failed report on a later pass', async () => {
-    const ids = [firstId, secondId, 'cccccccc-dddd-4eee-8fff-111111111111',
-      'dddddddd-eeee-4fff-8aaa-222222222222', 'eeeeeeee-ffff-4111-8bbb-333333333333'];
-    const inputs = ids.map(id => ({ id, conversationId: null }));
-    const openings = Object.fromEntries(ids.map((id, i) => [id, { tab: i + 7, stage: 'ready' }]));
-    const h = await worker(inputs, undefined, { inputOpenings: openings });
-    const fetch = h.fetch.getMockImplementation()!;
-    const finishes: Array<(response: any) => void> = [];
-    h.fetch.mockImplementation((url, init) => new URL(url).pathname === '/input/opening-unavailable'
-      ? new Promise(resolve => { finishes.push(resolve); }) : fetch(url, init));
-    const reportCalls = () => h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/input/opening-unavailable');
-    const succeed = { ok: true, status: 200, json: async () => ({ ok: true }) };
-    try {
-      await h.maintain();
-      await vi.waitFor(() => expect(reportCalls()).toHaveLength(3));
-      expect(h.create).not.toHaveBeenCalled();
-      await h.maintain();
-      expect(reportCalls()).toHaveLength(3); // Same IDs are not reported twice in flight.
-      finishes[0]!({ ok: false, status: 503, json: async () => ({ error: 'temporarily_unavailable' }) });
-      await vi.waitFor(() => expect(finishes).toHaveLength(3));
-      await h.maintain();
-      await vi.waitFor(() => expect(reportCalls()).toHaveLength(4));
-      // The rejected first ID retries on the next normal pass; neither it nor
-      // the other queued work is held by the two outstanding bridge requests.
-      const body = JSON.parse(String(reportCalls()[3]![1]?.body));
-      expect(body.id).toBe(firstId);
-      expect(h.create).not.toHaveBeenCalled();
-    } finally { for (const finish of finishes) finish(succeed); }
-  });
-  it.each(['existing-unmarked', 'alternate-marker', 'unreadable-scan', 'ambiguous-create', 'unknown-stage', 'missing-tab-value'])('retains opening custody without a missing-tab report for %s', async scenario => {
-    const input = { id: firstId, conversationId: null };
-    const h = await worker([input], undefined, { inputOpenings: { [firstId]: {
-      tab: ['ambiguous-create', 'missing-tab-value'].includes(scenario) ? null : 7,
-      stage: scenario === 'ambiguous-create' ? 'opening' : scenario === 'unknown-stage' ? 'unknown' : 'ready'
-    } } });
-    if (scenario === 'existing-unmarked') h.tabs.push({ id: 7, url: 'https://example.com/' });
-    if (scenario === 'alternate-marker') h.tabs.push({ id: 8, url: `https://chatgpt.com/?cos-input=${firstId}` });
-    if (scenario === 'unreadable-scan') {
-      const query = h.query.getMockImplementation()!;
-      let allTabScans = 0;
-      h.query.mockImplementation(async (...args: any[]) => {
-        // The first all-tab scan belongs to ordinary window layout; refuse the
-        // later absence check without failing unrelated maintenance first.
-        if (args[0] && Object.keys(args[0]).length === 0 && ++allTabScans === 2) throw new Error('tab scan unavailable');
-        return query();
-      });
-    }
-    await h.maintain();
-    expect(h.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/input/opening-unavailable')).toBe(false);
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-desktop-input')).toBe(false);
-  });
-  it('spends input opening authority before creation and permits a new explicit operation', async () => {
-    const inputs = [{ id: firstId, conversationId: null }];
-    const h = await worker(inputs);
-    h.create.mockImplementationOnce(async () => { throw new Error('Chrome rejected creation'); });
-    await expect(h.maintain()).rejects.toThrow('Chrome rejected creation'); await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-    inputs.splice(0, 1, { id: secondId, conversationId: null });
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(2);
-  });
-  it('does not create behind a failed custody write', async () => {
-    const h = await worker([{ id: firstId, conversationId: null }]);
-    h.local.set.mockImplementation(async value => {
-      if ('inputOpenings' in value) throw new Error('disk full');
-      Object.assign(h.localSaved, value);
-    });
-    await expect(h.maintain()).rejects.toThrow('disk full'); await h.maintain();
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('restores the pre-create checkpoint without reopening after a crash before tab-id persistence', async () => {
-    const input = { id: firstId, conversationId: null };
-    const h = await worker([input], undefined, { inputOpenings: { [firstId]: { tab: null } } });
-    await h.maintain();
-    expect(h.create).not.toHaveBeenCalled();
-    h.tabs.push({ id: 9, url: `https://chatgpt.com/?cos-input=${firstId}` });
-    await h.maintain();
-    expect(h.sendMessage).toHaveBeenCalledWith(9, expect.objectContaining({ type: 'clf-desktop-input', id: firstId }));
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('does not confuse a temporarily withheld offer with retired opening authority', async () => {
-    const input = { id: firstId, conversationId: null };
-    const inputs = [input];
-    const h = await worker(inputs);
-    await h.maintain(); h.tabs.length = 0;
-    inputs.length = 0;
-    await h.maintain();
-    inputs.push(input);
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-  });
-  it.each(['unpinned', 'pinned', 'pinned-during-proof'])('respects pinning when retiring a temporary planner (%s)', async mode => {
-    const h = await worker([{ id: firstId, conversationId: null, owner: '7:planner:1', lifetime: 'temporary-planner', close: true, retire: true } as any]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?temporary-chat=true&cos-input=${firstId}`, pinned: mode === 'pinned' });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'planner', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async () => {
-      if (mode === 'pinned-during-proof') h.tabs[0]!.pinned = true;
-      return { safe: true } as never;
-    });
-    await h.maintain();
-    if (mode === 'unpinned') expect(h.remove).toHaveBeenCalledWith(7);
-    else expect(h.remove).not.toHaveBeenCalled();
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it.each(['untouched', 'typed-into', 'pinned', 'became-a-chat'])('closes the tab of a first message cancelled before Send (%s)', async mode => {
-    // 2.1.40 release round: cancelling a new chat's first message left the tab the app had opened
-    // for it on ChatGPT's empty start page for good. Only that exact, untouched page closes.
-    const h = await worker([{ id: firstId, conversationId: null, opening: true, close: true } as any]);
-    const url = mode === 'became-a-chat' ? `https://chatgpt.com/c/${secondId}?cos-input=${firstId}` : `https://chatgpt.com/?cos-input=${firstId}`;
-    h.tabs.push({ id: 7, url, pinned: mode === 'pinned' });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'opening', frameId: 0, url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_tab, message: any) =>
-      (message.type === 'clf-close-cancelled-opening' ? { safe: mode !== 'typed-into' } : { ok: true }) as never);
-    await h.maintain();
-    if (mode === 'untouched') expect(h.remove).toHaveBeenCalledWith(7);
-    else expect(h.remove).not.toHaveBeenCalled();
-    expect(h.create).not.toHaveBeenCalled();
-  });
   it.each(['left-over', 'recent', 'active', 'listed', 'typed-into', 'no-list'])('closes a start page the app opened for a message it no longer lists (%s)', async mode => {
     // 2.1.41 bug hunt: a new chat's opening tab outlived its message (claimed, then the chosen browser
     // changed and the app restarted) and sat on ChatGPT's start page for 13 hours. The cancel path's
@@ -872,87 +281,12 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     if (mode === 'left-over') expect(h.remove).toHaveBeenCalledWith(7);
     else expect(h.remove).not.toHaveBeenCalledWith(7);
   });
-  it('immediately closes an exact temporary helper after its answer is accepted', async () => {
-    const h = await worker([]);
-    const url = `https://chatgpt.com/?temporary-chat=true&cos-input=${firstId}`;
-    h.tabs.push({ id: 7, url });
-    const sender = { tab: { id: 7 }, documentId: 'planner', frameId: 0, url };
-    const owner = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    h.sendMessage.mockResolvedValue({ safe: true } as never);
-    expect((await h.desktopInput({ id: firstId, owner: '7:planner:1', lifetime: 'temporary-planner', response: 'Plan complete' }, sender, owner)).ok).toBe(true);
-    expect(h.remove).toHaveBeenCalledWith(7);
-  });
-  it('closes a helper that ChatGPT moved to /c/<id>?temporary-chat=true after Send', async () => {
-    // Current ChatGPT routes a sent temporary chat, dropping cos-input; the helper stayed open all night.
-    const h = await worker([]);
-    const url = `https://chatgpt.com/c/f0f00020-2222-4222-8222-222222222222?temporary-chat=true`;
-    h.tabs.push({ id: 7, url });
-    const sender = { tab: { id: 7 }, documentId: 'planner', frameId: 0, url };
-    const owner = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    h.sendMessage.mockResolvedValue({ safe: true } as never);
-    expect((await h.desktopInput({ id: firstId, owner: '7:planner:1', lifetime: 'temporary-planner', response: 'Plan complete' }, sender, owner)).ok).toBe(true);
-    expect(h.remove).toHaveBeenCalledWith(7);
-  });
-  it('keeps an ordinary chat tab even when the page reports it safe', async () => {
-    const h = await worker([]);
-    const url = `https://chatgpt.com/c/f0f00020-2222-4222-8222-222222222222`;
-    h.tabs.push({ id: 7, url });
-    const sender = { tab: { id: 7 }, documentId: 'planner', frameId: 0, url };
-    const owner = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    h.sendMessage.mockResolvedValue({ safe: true } as never);
-    await h.desktopInput({ id: firstId, owner: '7:planner:1', lifetime: 'temporary-planner', response: 'Plan complete' }, sender, owner);
-    expect(h.remove).not.toHaveBeenCalled();
-  });
-  it.each(['draft', 'pinned', 'pinned-during-proof', 'navigation', 'document', 'rejected'])('keeps a temporary helper after answer publication when %s prevents closing', async reason => {
-    const h = await worker([]);
-    const url = `https://chatgpt.com/?temporary-chat=true&cos-input=${firstId}`;
-    h.tabs.push({ id: 7, url, pinned: reason === 'pinned' });
-    const sender = { tab: { id: 7 }, documentId: 'planner', frameId: 0, url };
-    const owner = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    if (reason === 'rejected') h.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: false }) });
-    h.sendMessage.mockImplementation(async () => {
-      if (reason === 'pinned-during-proof') h.tabs[0]!.pinned = true;
-      if (reason === 'navigation') h.tabs[0]!.url = 'https://chatgpt.com/';
-      if (reason === 'document') await h.authorizeDocument({ ...sender, documentId: 'new-document' }, { navigationEpoch: 1 });
-      return { safe: reason !== 'draft' } as never;
-    });
-    await h.desktopInput({ id: firstId, owner: '7:planner:1', lifetime: 'temporary-planner', response: 'Plan complete' }, sender, owner);
-    expect(h.remove).not.toHaveBeenCalled();
-  });
-  it('closes a terminal temporary helper without waiting for replacement app work', async () => {
-    const h = await worker([{ id: firstId, conversationId: null, owner: '7:planner:1', lifetime: 'temporary-planner', close: true } as any]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?temporary-chat=true&cos-input=${firstId}` }, { id: 8, url: `https://chatgpt.com/c/${firstId}` });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'planner', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-close-temporary-planner' ? { safe: true } as never : { ok: true });
-    await h.maintain();
-    expect(h.remove.mock.calls).toEqual([[7]]);
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('closes a sent temporary helper that ChatGPT moved to its own chat', async () => {
-    // After Send the helper lives at /c/<id>?temporary-chat=true and no longer carries cos-input.
-    const h = await worker([{ id: firstId, conversationId: secondId, owner: '7:planner:1', lifetime: 'temporary-planner', close: true, retire: true } as any]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}?temporary-chat=true` });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'planner', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-close-temporary-planner' ? { safe: true } as never : { ok: true });
-    await h.maintain();
-    expect(h.remove.mock.calls).toEqual([[7]]);
-  });
-  it.each(['draft', 'navigation'])('keeps a retiring helper when %s prevents safe closure', async reason => {
-    const work = { id: secondId, conversationId: null };
-    const h = await worker([{ id: firstId, conversationId: null, owner: '7:planner:1', lifetime: 'temporary-planner', close: true, replacements: [work] } as any]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?temporary-chat=true&cos-input=${firstId}` }, { id: 8, url: `https://chatgpt.com/?cos-input=${secondId}` });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'planner', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type !== 'clf-close-temporary-planner') return { ok: true };
-      if (reason === 'navigation') h.tabs[0]!.url = 'https://chatgpt.com/';
-      return { safe: reason !== 'draft' } as never;
-    });
-    await h.maintain(); expect(h.remove).not.toHaveBeenCalled();
-  });
+
   it('creates a small owned restore size, then minimizes without changing geometry again', async () => {
-    const h = await worker([{ id: firstId, conversationId: null }]);
+    const h = await worker([]);
     h.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true, ok: true, inputs: [{ id: firstId, conversationId: null }], background: true, browserWindowBounds: { left: -1510, top: 220, width: 800, height: 600 } }) });
     await h.maintain();
+    await h.createChatTab('https://chatgpt.com/?synthetic-layout', true);
     expect(h.windows.create).toHaveBeenCalledWith(expect.objectContaining({ focused: false, left: -1510, top: 220, width: 800, height: 600 }));
     expect(h.windows.update).toHaveBeenCalledExactlyOnceWith(80, { state: 'minimized', focused: false });
   });
@@ -1045,350 +379,14 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     liveChat = true; await h.maintain(); expect([...rendered]).toEqual([7]);
     liveChat = false; await h.maintain(); expect([...rendered]).toEqual([]);
   });
-  it('reuses a legacy catalog tab for first input without reopening it after closure', async () => {
-    const h = await worker([{ id: firstId, conversationId: null }]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?cos-model-catalog=${secondId}` });
-    h.saved.modelCatalogOwner = { nonce: secondId, tab: 7 };
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'warm', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-input-reuse-state') return { ok: true, safe: true, navigationEpoch: 1 } as never;
-      if (message.type === 'clf-prepare-desktop-input') h.tabs[0]!.url = `https://chatgpt.com/?cos-input=${firstId}#cos-input=${firstId}`;
-      return { ok: true, ready: true };
-    });
-    await h.maintain();
-    expect(h.sendMessage).toHaveBeenCalledWith(7, { type: 'clf-prepare-desktop-input', id: firstId }, { documentId: 'warm' });
-    expect(h.update).not.toHaveBeenCalled();
-    expect(h.create).not.toHaveBeenCalled(); expect(h.remove).not.toHaveBeenCalled();
-    await h.maintain();
-    expect(h.sendMessage).toHaveBeenCalledWith(7, { type: 'clf-desktop-input', id: firstId, conversationId: null });
-    h.tabs.splice(0);
-    await h.maintain();
-    expect(h.saved.modelCatalogOwner).toEqual({ nonce: secondId, tab: 7 });
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it.each(['https://chatgpt.com/', `https://chatgpt.com/c/${secondId}`])('reuses a safe unmarked idle page %s for a new input', async url => {
-    const h = await worker([{ id: firstId, conversationId: null }]);
-    h.tabs.push({ id: 7, url, active: true });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'idle', frameId: 0, url }, { navigationEpoch: 1 });
-    h.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true, ok: true, inputs: [{ id: firstId, conversationId: null }], reusableConversations: [secondId] }) });
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-input-reuse-state') return { ok: true, safe: true, navigationEpoch: 1 } as never;
-      if (message.type === 'clf-prepare-desktop-input') h.tabs[0]!.url = `https://chatgpt.com/?cos-input=${firstId}`;
-      return { ok: true, ready: true };
-    });
-    await h.maintain(); await h.maintain();
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.sendMessage).toHaveBeenCalledWith(7, { type: 'clf-desktop-input', id: firstId, conversationId: null });
-    expect((h.localSaved.inputOpenings as any)[firstId].tab).toBe(7);
-  });
-  it.each(['pinned', 'pinned-during-proof'])('preserves a %s conversation instead of recycling it for New Chat', async scenario => {
-    const h = await worker([{ id: firstId, conversationId: null }]);
-    const tab = { id: 7, url: `https://chatgpt.com/c/${secondId}`, pinned: scenario === 'pinned' };
-    h.tabs.push(tab);
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'idle', frameId: 0, url: tab.url }, { navigationEpoch: 1 });
-    h.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true, ok: true,
-      inputs: [{ id: firstId, conversationId: null }], reusableConversations: [secondId] }) });
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-input-reuse-state') { tab.pinned = true; return { ok: true, safe: true, navigationEpoch: 1 } as never; }
-      return { ok: true };
-    });
-    await h.maintain();
-    expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-prepare-desktop-input')).toBe(false);
-    expect(h.create).toHaveBeenCalledTimes(1);
-    expect(tab.url).toContain(`/c/${secondId}`);
-  });
-  it('bounds a hung reuse observation before electing one fresh tab for the same input', async () => {
-    vi.useFakeTimers();
-    let resolveReuse: ((value: unknown) => void) | undefined;
-    try {
-      const h = await worker([{ id: firstId, conversationId: null }]);
-      h.tabs.push({ id: 7, url: 'https://chatgpt.com/', active: true });
-      await h.authorizeDocument({ tab: { id: 7 }, documentId: 'idle', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-      h.sendMessage.mockImplementation(async (_id, message) => {
-        if (message.type === 'clf-input-reuse-state') return new Promise(resolve => { resolveReuse = resolve; }) as never;
-        return { ok: true, ready: true };
-      });
 
-      let released = false;
-      const firstWake = h.maintain().then(() => { released = true; });
-      await vi.advanceTimersByTimeAsync(3000);
-      await Promise.resolve();
-      expect(released).toBe(true);
-      await firstWake;
-
-      const marked = h.tabs.filter(tab => String(tab.pendingUrl || tab.url || '').includes(`cos-input=${firstId}`));
-      expect(marked).toHaveLength(1);
-      expect(h.create).toHaveBeenCalledTimes(1);
-      expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-desktop-input')).toHaveLength(0);
-      expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input')).toHaveLength(0);
-
-      resolveReuse?.({ ok: true, safe: true, navigationEpoch: 1 });
-      await Promise.resolve();
-      await h.maintain();
-      expect(h.create).toHaveBeenCalledTimes(1);
-      expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-desktop-input')).toHaveLength(0);
-      expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input'))
-        .toEqual([[marked[0]!.id, { type: 'clf-desktop-input', id: firstId, conversationId: null }]]);
-    } finally {
-      resolveReuse?.({ ok: true, safe: true, navigationEpoch: 1 });
-      await vi.runOnlyPendingTimersAsync();
-      vi.useRealTimers();
-    }
-  });
-  it('bounds a hung preparation receipt without granting fallback or send authority', async () => {
-    vi.useFakeTimers();
-    let resolvePrepare: ((value: unknown) => void) | undefined;
-    try {
-      const h = await worker([{ id: firstId, conversationId: null }]);
-      h.tabs.push({ id: 7, url: 'https://chatgpt.com/', active: true });
-      await h.authorizeDocument({ tab: { id: 7 }, documentId: 'idle', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-      h.sendMessage.mockImplementation(async (_id, message) => {
-        if (message.type === 'clf-input-reuse-state') return { ok: true, safe: true, navigationEpoch: 1 } as never;
-        if (message.type === 'clf-prepare-desktop-input') return new Promise(resolve => { resolvePrepare = resolve; }) as never;
-        return { ok: true };
-      });
-
-      let released = false;
-      const wake = h.maintain().then(() => { released = true; });
-      await vi.advanceTimersByTimeAsync(15000);
-      await Promise.resolve();
-      expect(released).toBe(true);
-      await wake;
-      expect((h.localSaved.inputOpenings as any)[firstId]).toEqual({ tab: 7, stage: 'preparing', documentId: 'idle', navigationEpoch: 1, url: 'https://chatgpt.com/' });
-      expect(h.create).not.toHaveBeenCalled();
-      expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-desktop-input')).toHaveLength(1);
-      expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input')).toHaveLength(0);
-
-      resolvePrepare?.({ ready: false, fallback: true, preSend: true });
-      await Promise.resolve();
-      expect((h.localSaved.inputOpenings as any)[firstId]).toEqual({ tab: 7, stage: 'preparing', documentId: 'idle', navigationEpoch: 1, url: 'https://chatgpt.com/' });
-      expect(h.create).not.toHaveBeenCalled();
-      expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input')).toHaveLength(0);
-    } finally {
-      resolvePrepare?.({ ready: false, fallback: true, preSend: true });
-      await vi.runOnlyPendingTimersAsync();
-      vi.useRealTimers();
-    }
-  });
-  it.each(['unsafe', 'missing', 'stale'])('retains preparing custody when later reuse proof is %s', async proof => {
-    const h = await worker([{ id: firstId, conversationId: null, reopenUnclaimed: true } as any], undefined,
-      { inputOpenings: { [firstId]: { tab: 7, stage: 'preparing' } } });
-    h.tabs.push({ id: 7, url: 'https://chatgpt.com/' });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'idle', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-input-reuse-state'
-      ? (proof === 'unsafe' ? { ok: true, safe: false, navigationEpoch: 1 }
-        : proof === 'stale' ? { ok: true, safe: true, navigationEpoch: 2 } : undefined) as never
-      : { ok: true, ready: true });
-    await h.maintain();
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-input-reuse-state')).toHaveLength(1);
-    expect((h.localSaved.inputOpenings as any)[firstId]).toEqual({ tab: 7, stage: 'preparing' });
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-desktop-input')).toHaveLength(0);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input')).toHaveLength(0);
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('ignores a stale conversation registry entry on the exact elected home document', async () => {
-    const h = await worker([{ id: firstId, conversationId: null } as any], undefined,
-      { inputOpenings: { [firstId]: { tab: 7, stage: 'preparing' } } });
-    h.tabs.push({ id: 7, url: 'https://chatgpt.com/' });
-    const source = await h.authorizeDocument({ tab: { id: 7 }, documentId: 'idle', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    await h.noteTabConversation(source, secondId);
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-input-reuse-state') return { ok: true, safe: true, navigationEpoch: 1 } as never;
-      if (message.type === 'clf-prepare-desktop-input') {
-        h.tabs[0]!.url = `https://chatgpt.com/?cos-input=${firstId}`;
-        return { ready: true } as never;
-      }
-      return { ok: true };
-    });
-    await h.maintain();
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-input-reuse-state')).toHaveLength(1);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-desktop-input')).toHaveLength(1);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input')).toHaveLength(1);
-    expect((h.localSaved.inputOpenings as any)[firstId]).toEqual({ tab: 7, stage: 'ready' });
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('still protects a concrete non-reusable conversation during preparing recovery', async () => {
-    const h = await worker([{ id: firstId, conversationId: null } as any], undefined,
-      { inputOpenings: { [firstId]: { tab: 7, stage: 'preparing' } } });
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'other-chat', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockResolvedValue({ ok: true, safe: true, navigationEpoch: 1 } as never);
-    await h.maintain();
-    expect((h.localSaved.inputOpenings as any)[firstId]).toEqual({ tab: 7, stage: 'preparing' });
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-input-reuse-state')).toHaveLength(0);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-desktop-input')).toHaveLength(0);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input')).toHaveLength(0);
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('retries the same preparation only after an exact idle proof for its owned document', async () => {
-    const h = await worker([{ id: firstId, conversationId: null, reopenUnclaimed: true } as any], undefined,
-      { inputOpenings: { [firstId]: { tab: 7, stage: 'preparing' } } });
-    h.tabs.push({ id: 7, url: 'https://chatgpt.com/' });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'idle', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-input-reuse-state') return { ok: true, safe: true, navigationEpoch: 1 } as never;
-      if (message.type === 'clf-prepare-desktop-input') {
-        h.tabs[0]!.url = `https://chatgpt.com/?cos-input=${firstId}`;
-        return { ready: true } as never;
-      }
-      return { ok: true };
-    });
-    await h.maintain();
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-input-reuse-state')).toHaveLength(1);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-desktop-input'))
-      .toEqual([[7, { type: 'clf-prepare-desktop-input', id: firstId }, { documentId: 'idle' }]]);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input'))
-      .toEqual([[7, { type: 'clf-desktop-input', id: firstId, conversationId: null }]]);
-    expect((h.localSaved.inputOpenings as any)[firstId]).toEqual({ tab: 7, stage: 'ready' });
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('resumes one offer when the exact preparing tab already carries the input marker', async () => {
-    const h = await worker([{ id: firstId, conversationId: null, reopenUnclaimed: true } as any], undefined,
-      { inputOpenings: { [firstId]: { tab: 7, stage: 'preparing' } } });
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?cos-input=${firstId}#cos-input=${firstId}` });
-    await h.maintain();
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-input-reuse-state')).toHaveLength(0);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-prepare-desktop-input')).toHaveLength(0);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input'))
-      .toEqual([[7, { type: 'clf-desktop-input', id: firstId, conversationId: null }]]);
-    expect(h.create).not.toHaveBeenCalled();
-  });
-  it('continues to an independent repair when the final input offer never resolves', async () => {
-    let resolveOffer!: (value: unknown) => void;
-    const pendingOffer = new Promise(resolve => { resolveOffer = resolve; });
-    let wake: Promise<void> | undefined;
-    try {
-      const input = { id: firstId, conversationId: secondId };
-      const h = await worker([input]);
-      h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` }, { id: 8, url: `https://chatgpt.com/c/${firstId}` });
-      h.fetch.mockImplementation(async request => ({ ok: true, status: 200, json: async () => new URL(request).pathname === '/hello'
-        ? { app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true }
-        : { ok: true, inputs: [input], inputOpeningIds: [firstId], repairs: [{ conversationId: firstId, token: 'repair-one' }] } }));
-      h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-desktop-input'
-        ? pendingOffer as never : { ok: true, ready: true });
-
-      wake = h.maintain();
-      await vi.waitFor(() => expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-desktop-input')).toBe(true));
-      expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input'))
-        .toEqual([[7, { type: 'clf-desktop-input', id: firstId, conversationId: secondId }]]);
-      expect(h.reload).toHaveBeenCalledExactlyOnceWith(8);
-      expect((h.localSaved.inputOpenings as any)[firstId]).toEqual({ tab: 7, stage: 'ready', conversationId: secondId });
-      expect(h.create).not.toHaveBeenCalled();
-      resolveOffer({ ok: true });
-      await wake;
-    } finally {
-      resolveOffer({ ok: true });
-      await wake;
-    }
-  });
-  it('repairs a conversation before offering its queued input on a later status pass', async () => {
-    const input = { id: firstId, conversationId: secondId };
-    const h = await worker([input]);
-    let repaired = false;
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    h.fetch.mockImplementation(async request => ({ ok: true, status: 200, json: async () => {
-      const url = new URL(request);
-      if (url.pathname === '/hello') return { app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true };
-      if (url.searchParams.has('repaired')) { repaired = true; return { ok: true }; }
-      return { ok: true, inputs: [input], inputOpeningIds: [firstId],
-        repairs: repaired ? [] : [{ conversationId: secondId, token: 'repair-same' }] };
-    } }));
-    await h.maintain();
-    expect(h.reload).toHaveBeenCalledExactlyOnceWith(7);
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input')).toHaveLength(0);
-    expect((h.localSaved.inputOpenings as any)[firstId]).toBeUndefined();
-    expect(h.create).not.toHaveBeenCalled();
-    await h.maintain();
-    expect(h.sendMessage.mock.calls.filter(([, message]) => message.type === 'clf-desktop-input'))
-      .toEqual([[7, { type: 'clf-desktop-input', id: firstId, conversationId: secondId }]]);
-    expect((h.localSaved.inputOpenings as any)[firstId]).toEqual({ tab: 7, stage: 'ready', conversationId: secondId });
-  });
-  it('opens one clean chat on the first offer when the existing surface is unavailable', async () => {
-    const h = await worker([{ id: firstId, conversationId: null }]);
-    const url = 'https://chatgpt.com/#settings';
-    h.tabs.push({ id: 7, url });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'unavailable', frameId: 0, url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-input-reuse-state'
-      ? { safe: false, navigationEpoch: 1 } as never : { ok: true });
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-    expect(h.tabs[0]!.url).toBe(url);
-    expect(h.tabs[1]!.pendingUrl).toBe(`https://chatgpt.com/?cos-input=${firstId}#cos-input=${firstId}`);
-    expect(h.sendMessage.mock.calls.some(([, message]) => message.type === 'clf-prepare-desktop-input')).toBe(false);
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-    expect(h.sendMessage).toHaveBeenCalledWith(h.tabs[1]!.id, { type: 'clf-desktop-input', id: firstId, conversationId: null });
-  });
-  it.each(['explicit-failure', 'ambiguous', 'closed'])('allows a single pre-send fallback only for %s', async reason => {
-    const h = await worker([{ id: firstId, conversationId: null }]);
-    h.tabs.push({ id: 7, url: 'https://chatgpt.com/' });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'idle', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-input-reuse-state') return { ok: true, safe: true, navigationEpoch: 1 } as never;
-      if (message.type === 'clf-prepare-desktop-input') {
-        if (reason === 'ambiguous') throw new Error('lost response');
-        if (reason === 'closed') h.tabs.length = 0;
-        return { ready: false, fallback: true, preSend: true } as never;
-      }
-      return { ok: false };
-    });
-    await h.maintain(); await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(reason === 'explicit-failure' ? 1 : 0);
-    h.tabs.length = 0;
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(reason === 'explicit-failure' ? 1 : 0);
-  });
-  it.each(['empty', 'draft', 'navigated', 'pinned', 'personal', 'epoch-changed'])('retires an abandoned managed New Chat after fallback only with exact empty proof (%s)', async mode => {
-    const h = await worker([{ id: firstId, conversationId: null }]);
-    const initial = mode === 'personal' ? 'https://chatgpt.com/' : `https://chatgpt.com/c/${secondId}`;
-    h.tabs.push({ id: 7, url: initial });
-    const sender = { tab: { id: 7 }, documentId: 'reuse-source', frameId: 0, url: initial };
-    await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    h.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true, ok: true,
-      inputs: [{ id: firstId, conversationId: null }], reusableConversations: [secondId] }) });
-    h.sendMessage.mockImplementation(async (_id, message): Promise<any> => {
-      if (message.type === 'clf-input-reuse-state') return { safe: true, navigationEpoch: 1 };
-      if (message.type === 'clf-prepare-desktop-input') {
-        h.tabs[0] = { id: 7, url: 'https://chatgpt.com/' };
-        await h.authorizeDocument({ ...sender, url: h.tabs[0].url }, { navigationEpoch: 2 });
-        return { ready: false, fallback: true, preSend: true };
-      }
-      if (message.type === 'clf-tab-close-check') {
-        expect(h.create).toHaveBeenCalledTimes(1);
-        if (mode === 'navigated') h.tabs[0]!.url = `https://chatgpt.com/c/${firstId}`;
-        if (mode === 'pinned') h.tabs[0]!.pinned = true;
-        if (mode === 'epoch-changed') await h.authorizeDocument({ ...sender, url: h.tabs[0]!.url }, { navigationEpoch: 3 });
-        return { safe: mode !== 'draft', conversationId: null, navigationEpoch: 2 };
-      }
-      return { ok: true };
-    });
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-    expect(h.remove).toHaveBeenCalledTimes(mode === 'empty' ? 1 : 0);
-    if (mode === 'empty') expect(h.remove).toHaveBeenCalledWith(7);
-  });
-  it('delivers follow-up messages into an already open waiting conversation without closing or creating tabs', async () => {
-    const h = await worker([{ id: firstId, conversationId: secondId }]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    await h.maintain(); await h.maintain();
-    expect(h.sendMessage).toHaveBeenCalledWith(7, { type: 'clf-desktop-input', id: firstId, conversationId: secondId });
-    expect(h.create).not.toHaveBeenCalled(); expect(h.remove).not.toHaveBeenCalled(); expect(h.update).not.toHaveBeenCalled();
-  });
-  it('does not overwrite a draft to reuse a catalog document', async () => {
-    const h = await worker([{ id: firstId, conversationId: null }]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/?cos-model-catalog=${secondId}` });
-    await h.authorizeDocument({ tab: { id: 7 }, documentId: 'draft', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
-    h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-tab-close-check'
-      ? { ok: true, safe: false, conversationId: null, navigationEpoch: 1 } as never : { ok: true, ready: true });
-    await h.maintain();
-    expect(h.update.mock.calls.some(([id, patch]) => id === 7 && 'url' in patch)).toBe(false);
-    expect(h.remove).not.toHaveBeenCalled();
-  });
-  it('durably replays an exact input ACK after HTTP loss and worker restart without sending text', async () => {
-    const h = await worker([]);
-    h.fetch.mockImplementation(async () => ({ ok: false, status: 503, json: async () => ({}) } as never));
+  it('durably replays an exact saved input ACK after HTTP loss and worker restart without sending text', async () => {
+    // A previous extension version already took durable custody. New Web sends are retired,
+    // but existing receipts must still survive failure/restart and reach the original route.
     const receipt = { id: firstId, owner: '7:original-document:0', conversationId: 'conversation-a', messageId: 'native-user-a' };
-    expect(await h.ackDesktopInput(receipt.id, receipt.owner, receipt.conversationId, receipt.messageId)).toMatchObject({ ok: true, queued: true });
+    const h = await worker([], undefined, {commandAckOutbox: [{kind: 'input', ...receipt, queuedAt: Date.now()}]});
+    h.fetch.mockImplementation(async () => ({ ok: false, status: 503, json: async () => ({}) } as never));
+    await h.drainCommandAcks();
     expect(h.localSaved.commandAckOutbox).toEqual([expect.objectContaining({ kind: 'input', ...receipt })]);
     const restarted = await worker([], undefined, JSON.parse(JSON.stringify(h.localSaved)));
     await restarted.drainCommandAcks();
@@ -1399,27 +397,7 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     expect(restarted.create).not.toHaveBeenCalled();
     expect(restarted.sendMessage).not.toHaveBeenCalled();
   });
-  it('rejects a different receipt for the same input and never acknowledges failed durable custody', async () => {
-    const h = await worker([]);
-    h.fetch.mockImplementation(async () => ({ ok: false, status: 503, json: async () => ({}) } as never));
-    await h.ackDesktopInput(firstId, 'owner', 'conversation-a', 'native-a');
-    expect(await h.ackDesktopInput(firstId, 'owner', 'conversation-b', 'native-b')).toMatchObject({ ok: false, error: 'conflicting_send_receipt' });
-    h.local.set.mockRejectedValueOnce(new Error('storage unavailable'));
-    await expect(h.ackDesktopInput(secondId, 'owner', 'conversation-b', 'native-b')).rejects.toThrow('storage unavailable');
-  });
-  it('journals only a receipt belonging to the current exact document and conversation', async () => {
-    const h = await worker([]);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${firstId}` });
-    const sender = { tab: { id: 7 }, documentId: 'document-a', frameId: 0, url: h.tabs[0]!.url };
-    const source = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-    const receipt = { id: firstId, owner: '7:document-a:0', conversationId: firstId, messageId: 'native-a', ack: true };
-    h.tabs[0]!.url = `https://chatgpt.com/c/${secondId}`;
-    expect(await h.desktopInput(receipt, sender, source)).toMatchObject({ ok: false, error: 'stale_send_receipt' });
-    expect(h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/input/ack')).toHaveLength(0);
-    h.tabs[0]!.url = sender.url;
-    expect(await h.desktopInput(receipt, sender, source)).toMatchObject({ ok: true });
-    expect(h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/input/ack')).toHaveLength(1);
-  });
+
   it('binds an exact input project before publishing tool evidence and retains the batch on rejection', async () => {
     const h = await worker([]);
     const conversationId = 'cccccccc-dddd-4eee-8fff-aaaaaaaaaaaa';
@@ -1550,37 +528,28 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     await h.createChatTab('https://chatgpt.com/?fourth', true);
     expect(h.windows.create).toHaveBeenCalledTimes(2);
   });
-  it('coalesces simultaneous passes while Chrome has not returned the first created tab', async () => {
-    const h = await worker([{ id: firstId, conversationId: null }, { id: secondId, conversationId: null }]);
-    let release!: () => void;
-    let entered!: () => void;
+  it('coalesces simultaneous maintenance passes while status is pending', async () => {
+    const h = await worker([]);
+    let release!: () => void, entered!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const reached = new Promise<void>(resolve => { entered = resolve; });
-    const normalCreate = h.create.getMockImplementation()!;
-    h.create.mockImplementationOnce(async (args) => { entered(); await held; return normalCreate(args); });
+    const original = h.fetch.getMockImplementation()!;
+    h.fetch.mockImplementation(async (url, init) => {
+      if (new URL(url).pathname === '/status') { entered(); await held; }
+      return original(url, init);
+    });
     const one = h.maintain();
     await reached;
     const two = h.maintain();
     expect(two).toBe(one);
-    expect(h.create).toHaveBeenCalledTimes(1);
+    expect(h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/status')).toHaveLength(1);
     release();
     await Promise.all([one, two]);
-    expect(h.create).toHaveBeenCalledTimes(2);
-    expect(h.tabs.map(tab => new URL(tab.pendingUrl!).searchParams.get('cos-input'))).toEqual([firstId, secondId]);
     await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(2);
-    expect(h.sendMessage).toHaveBeenCalledTimes(2);
+    expect(h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/status')).toHaveLength(2);
+    expect(h.create).not.toHaveBeenCalled();
   });
 
-  it('releases a failed flight without granting another opening after ambiguous Chrome failure', async () => {
-    const h = await worker([{ id: firstId, conversationId: null }]);
-    h.tabs.push({ id: 50, url: `https://chatgpt.com/?other=cos-input=${firstId}` });
-    h.create.mockRejectedValueOnce(new Error('Chrome temporarily refused tab creation'));
-    await expect(h.maintain()).rejects.toThrow('temporarily refused');
-    await h.maintain();
-    expect(h.create).toHaveBeenCalledTimes(1);
-    expect(h.tabs).toHaveLength(1);
-  });
 });
 
 describe('Stop owns one exact existing or newly opened browser document', () => {
@@ -1663,448 +632,6 @@ describe('Stop owns one exact existing or newly opened browser document', () => 
   });
 });
 
-it('releases departed-chat ownership so input claims cannot deadlock', async () => {
-  const inputs: Array<{ id: string; conversationId: string | null }> = [];
-  const h = await worker(inputs, { nonce: firstId, expiresAt: Date.now() + 60000 });
-  const tab = { id: 7, url: `https://chatgpt.com/c/${secondId}` }; h.tabs.push(tab);
-  const sender = { tab: { id: 7 }, documentId: 'reused-document', frameId: 0 };
-  const source = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-  await h.noteTabConversation(source, secondId);
-  // Chrome reports A's departure as New Chat prepares B in the elected tab.
-  tab.url = `https://chatgpt.com/?cos-input=${firstId}#cos-input=${firstId}`;
-  inputs.push({ id: firstId, conversationId: null });
-  let claimed = false;
-  h.sendMessage.mockImplementation(async (id, message) => {
-    if (message.type === 'clf-desktop-input') {
-      // Real desktop_input IPC uses the same serializeTab queue as releaseTab.
-      await h.serializeTab(id, async () => {
-        const current = await h.authorizeDocument(sender, { navigationEpoch: 1 });
-        const result = await h.desktopInput({ id: firstId, conversationId: null, requiresAuthorization: true }, sender, current);
-        claimed = result.ok;
-      });
-    }
-    return { ok: true };
-  });
-  let released = false;
-  const departure = h.serializeTab(7, () => h.releaseTab(7, secondId, sender.documentId, 1))
-    .then(() => { released = true; });
-  // A bounded observation exposes the circular wait in the old implementation.
-  await vi.waitFor(() => { expect(released).toBe(true); expect(claimed).toBe(true); });
-  await departure; await h.maintain();
-  expect(h.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/closed')).toBe(true);
-  expect(h.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/input/claim')).toBe(true);
-  expect(h.fetch.mock.calls.some(([url]) => new URL(url).pathname === '/models')).toBe(false);
-  expect(h.localSaved.inputOpenings).toMatchObject({ [firstId]: { tab: 7, stage: 'ready' } });
-  expect(h.create).not.toHaveBeenCalled();
-});
-
-it.each(['declined', 'unreachable'] as const)('retries a %s desktop input offer before the 30-second alarm', async mode => {
-  vi.useFakeTimers();
-  try {
-    const inputs = [{ id: firstId, conversationId: secondId }];
-    const h = await worker(inputs);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    let attempts = 0;
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type !== 'clf-desktop-input') return { ok: true, ready: true };
-      attempts += 1;
-      if (attempts === 1) {
-        if (mode === 'unreachable') throw new Error('Receiving end does not exist');
-        return { ok: false };
-      }
-      inputs.length = 0;
-      return { ok: true };
-    });
-
-    await h.maintain();
-    expect(attempts).toBe(1);
-
-    await vi.advanceTimersByTimeAsync(1500);
-    await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 5000 });
-    expect(h.create).not.toHaveBeenCalled();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('cancels a pending fast retry before it fires once the input is retired', async () => {
-  vi.useFakeTimers();
-  try {
-    // Positive control: keeping the input active after a declined offer triggers a fast retry at 1500 ms.
-    const activeInputs = [{ id: firstId, conversationId: secondId }];
-    const active = await worker(activeInputs);
-    active.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    let activeOffers = 0;
-    active.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type !== 'clf-desktop-input') return { ok: true, ready: true };
-      activeOffers += 1;
-      if (activeOffers >= 2) activeInputs.length = 0;
-      return { ok: activeOffers >= 2 };
-    });
-    await active.maintain();
-    expect(activeOffers).toBe(1);
-    await vi.advanceTimersByTimeAsync(1500);
-    await vi.waitFor(() => expect(activeOffers).toBe(2), { timeout: 5000 });
-
-    // Retirement scenario: declining schedules a fast retry, then retiring removes it before firing.
-    const inputs = [{ id: firstId, conversationId: secondId }];
-    const h = await worker(inputs);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    let retiredOffers = 0;
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-desktop-input') { retiredOffers += 1; return { ok: false }; }
-      return { ok: true, ready: true };
-    });
-
-    await h.maintain();
-    expect(retiredOffers).toBe(1);
-    inputs.length = 0;
-    await h.maintain();
-
-    const statusCallsBeforeAdvance = h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/status').length;
-    await vi.advanceTimersByTimeAsync(5_000);
-    const statusCallsAfterAdvance = h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/status').length;
-    expect(statusCallsAfterAdvance).toBe(statusCallsBeforeAdvance);
-    expect(retiredOffers).toBe(1);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('cancels a pending fast retry when the elected tab closes mid-backoff', async () => {
-  vi.useFakeTimers();
-  try {
-    const inputs = [{ id: firstId, conversationId: secondId }];
-    const h = await worker(inputs);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    let offers = 0;
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-desktop-input') { offers += 1; return { ok: false }; }
-      return { ok: true, ready: true };
-    });
-
-    await h.maintain();
-    expect(offers).toBe(1);
-
-    h.tabs.splice(0, 1);
-    await h.maintain();
-
-    const statusCallsBeforeAdvance = h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/status').length;
-    await vi.advanceTimersByTimeAsync(5_000);
-    const statusCallsAfterAdvance = h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/status').length;
-    expect(statusCallsAfterAdvance).toBe(statusCallsBeforeAdvance);
-    expect(offers).toBe(1);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it.each(['accepted', 'rejected'] as const)('does not let an obsolete %s offer clear a replacement tab retry', async outcome => {
-  vi.useFakeTimers();
-  try {
-    const inputs = [{ id: firstId, conversationId: secondId }];
-    const h = await worker(inputs);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    let resolveStale!: (value: { ok: boolean }) => void;
-    let rejectStale!: (reason?: unknown) => void;
-    const staleOffer = new Promise<{ ok: boolean }>((resolve, reject) => {
-      resolveStale = resolve;
-      rejectStale = reject;
-    });
-    let tab8Attempts = 0;
-    h.sendMessage.mockImplementation(async (tabId, message) => {
-      if (message.type !== 'clf-desktop-input') return { ok: true, ready: true };
-      if (tabId === 7) return staleOffer;
-      tab8Attempts += 1;
-      if (tab8Attempts === 1) return { ok: false };
-      inputs.length = 0;
-      return { ok: true };
-    });
-
-    await h.maintain();
-    // Tab 7 closes while its offer is still in flight; tab 8 takes over the election and declines.
-    h.tabs.splice(0, 1, { id: 8, url: `https://chatgpt.com/c/${secondId}` });
-    await h.maintain();
-    expect(tab8Attempts).toBe(1);
-
-    if (outcome === 'accepted') resolveStale({ ok: true });
-    else rejectStale(new Error('stale tab gone'));
-    await Promise.resolve();
-    await Promise.resolve();
-
-    await vi.advanceTimersByTimeAsync(1500);
-    await vi.waitFor(() => expect(tab8Attempts).toBe(2), { timeout: 5000 });
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('resets fast desktop input retry budget when unpair disconnects and reconnects', async () => {
-  vi.useFakeTimers();
-  try {
-    const inputs = [{ id: firstId, conversationId: secondId }];
-    const h = await worker(inputs);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    h.fetch.mockImplementation(async request => {
-      const path = new URL(request).pathname;
-      if (path === '/hello') return { ok: true, status: 200, json: async () => ({ app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true }) };
-      if (path === '/pair') return { ok: true, status: 200, json: async () => ({ ok: true, token: 'reconnected-token' }) };
-      return { ok: true, status: 200, json: async () => ({ ok: true, inputs: [...inputs], inputOpeningIds: inputs.map(row => row.id), background: true }) };
-    });
-    let offers = 0;
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-desktop-input') { offers += 1; return { ok: false }; }
-      return { ok: true, ready: true };
-    });
-
-    await h.maintain();
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(offers).toBe(5);
-
-    await h.unpair();
-    await h.pair();
-    await h.maintain();
-    expect(offers).toBe(6);
-
-    await vi.advanceTimersByTimeAsync(1500);
-    await vi.waitFor(() => expect(offers).toBe(7), { timeout: 5000 });
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('clears fast retries scheduled while unpair awaits browserController.revoke()', async () => {
-  vi.useFakeTimers();
-  try {
-    const inputs = [{ id: firstId, conversationId: secondId }];
-    let revokeStarted = false;
-    let releaseRevoke!: () => void;
-    const revokePending = new Promise<void>(resolve => { releaseRevoke = resolve; });
-    const h = await worker(inputs, undefined, {}, {}, new Set(), {
-      revoke: async () => { revokeStarted = true; await revokePending; }
-    });
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    h.fetch.mockImplementation(async request => {
-      const path = new URL(request).pathname;
-      if (path === '/hello') return { ok: true, status: 200, json: async () => ({ app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true }) };
-      if (path === '/pair') return { ok: true, status: 200, json: async () => ({ ok: true, token: 'reconnected-token' }) };
-      return { ok: true, status: 200, json: async () => ({ ok: true, inputs: [...inputs], inputOpeningIds: inputs.map(row => row.id), background: true }) };
-    });
-    let offers = 0;
-    let resolveInFlightOffer!: (value: { ok: boolean }) => void;
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type !== 'clf-desktop-input') return { ok: true, ready: true };
-      offers += 1;
-      if (offers === 5) return new Promise<{ ok: boolean }>(resolve => { resolveInFlightOffer = resolve; });
-      return { ok: false };
-    });
-
-    await h.maintain();
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(offers).toBe(5);
-
-    const unpairing = h.unpair();
-    await vi.waitFor(() => expect(revokeStarted).toBe(true), { timeout: 5000 });
-
-    // Offer 5 settles as declined while revoke() is awaiting, attempting to latch exhausted retries.
-    resolveInFlightOffer({ ok: false });
-    await Promise.resolve();
-    await Promise.resolve();
-
-    releaseRevoke();
-    await unpairing;
-
-    await h.pair();
-    await h.maintain();
-    expect(offers).toBe(6);
-
-    await vi.advanceTimersByTimeAsync(1500);
-    await vi.waitFor(() => expect(offers).toBe(7), { timeout: 5000 });
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('clears pending fast retries when latchAppDisconnect or reloadForExtensionUpdate runs mid-backoff', async () => {
-  vi.useFakeTimers();
-  try {
-    // App-initiated disconnect via /status { disconnected: true } clears mid-backoff retry and resets budget on reconnect.
-    const disconnectInputs = [{ id: firstId, conversationId: secondId }];
-    const d = await worker(disconnectInputs);
-    d.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    let appDisconnected = false;
-    let disconnectOffers = 0;
-    d.fetch.mockImplementation(async request => {
-      const path = new URL(request).pathname;
-      if (path === '/hello') return { ok: true, status: 200, json: async () => ({ app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true }) };
-      if (path === '/pair') return { ok: true, status: 200, json: async () => ({ ok: true, token: 'reconnected-token' }) };
-      if (appDisconnected) return { ok: false, status: 401, json: async () => ({ error: 'browser_disconnected' }) };
-      return { ok: true, status: 200, json: async () => ({ ok: true, inputs: [...disconnectInputs], inputOpeningIds: disconnectInputs.map(row => row.id), background: true }) };
-    });
-    d.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-desktop-input') { disconnectOffers += 1; return { ok: false }; }
-      return { ok: true, ready: true };
-    });
-
-    await d.maintain();
-    expect(disconnectOffers).toBe(1);
-    appDisconnected = true;
-    await d.maintain();
-    const statusAfterDisconnect = d.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/status').length;
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(d.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/status').length).toBe(statusAfterDisconnect);
-    appDisconnected = false;
-    await d.pair();
-    await d.maintain();
-    expect(disconnectOffers).toBe(2);
-    await vi.advanceTimersByTimeAsync(1500);
-    await vi.waitFor(() => expect(disconnectOffers).toBe(3), { timeout: 5000 });
-
-    // Extension auto-reload resumes a retry whose timer expired while /extension/update was pending and held, and clears retries once committed.
-    const reloadInputs = [{ id: firstId, conversationId: secondId }];
-    const r = await worker(reloadInputs);
-    r.setWorkerStamp('aaaaaaaaaaaa');
-    r.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    let updateCommit = false;
-    let updateRequested = false;
-    let resolvePendingUpdate: ((value: any) => void) | null = null;
-    r.fetch.mockImplementation(async request => {
-      const path = new URL(request).pathname;
-      if (path === '/hello') return { ok: true, status: 200, json: async () => ({ app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true }) };
-      if (path === '/extension/update') {
-        if (!updateCommit) {
-          updateRequested = true;
-          return {
-            ok: true, status: 200,
-            json: async () => new Promise(resolve => { resolvePendingUpdate = resolve; })
-          };
-        }
-        return { ok: true, status: 200, json: async () => ({ ok: true, build: 'bbbbbbbbbbbb', ready: true }) };
-      }
-      return { ok: true, status: 200, json: async () => ({ ok: true, inputs: [...reloadInputs], inputOpeningIds: reloadInputs.map(row => row.id), background: true }) };
-    });
-    let reloadOffers = 0;
-    r.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-desktop-input') { reloadOffers += 1; return { ok: false }; }
-      if (message.type === 'clf-recorder-ping') return { ok: true, busy: false };
-      return { ok: true, ready: true };
-    });
-
-    await r.maintain();
-    expect(reloadOffers).toBe(1);
-
-    const heldUpdate = r.reloadForExtensionUpdate({ build: 'bbbbbbbbbbbb', busy: false }, new Set(), new Set(), new Set());
-    await vi.waitFor(() => expect(updateRequested && resolvePendingUpdate !== null).toBe(true), { timeout: 5000 });
-    // Advance past the 1000 ms retry timer deadline while /extension/update is still in flight.
-    await vi.advanceTimersByTimeAsync(1500);
-    expect(reloadOffers).toBe(1);
-
-    resolvePendingUpdate!({ ok: true, hold: 'app-busy' });
-    await heldUpdate;
-    expect(r.runtimeReload).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(reloadOffers).toBe(2), { timeout: 5000 });
-
-    updateCommit = true;
-    await r.reloadForExtensionUpdate({ build: 'bbbbbbbbbbbb', busy: false }, new Set(), new Set(), new Set());
-    expect(r.runtimeReload).toHaveBeenCalledTimes(1);
-    const statusBeforeAdvance = r.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/status').length;
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(r.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/status').length).toBe(statusBeforeAdvance);
-
-    // Delayed offer reply that declines while /extension/update is pending still retries once the update holds.
-    const delayedInputs = [{ id: firstId, conversationId: secondId }];
-    const p = await worker(delayedInputs);
-    p.setWorkerStamp('aaaaaaaaaaaa');
-    p.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    let pendingUpdateRequested = false;
-    let resolveDelayedUpdate: ((value: any) => void) | null = null;
-    p.fetch.mockImplementation(async request => {
-      const path = new URL(request).pathname;
-      if (path === '/hello') return { ok: true, status: 200, json: async () => ({ app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true }) };
-      if (path === '/extension/update') {
-        pendingUpdateRequested = true;
-        return {
-          ok: true, status: 200,
-          json: async () => new Promise(resolve => { resolveDelayedUpdate = resolve; })
-        };
-      }
-      return { ok: true, status: 200, json: async () => ({ ok: true, inputs: [...delayedInputs], inputOpeningIds: delayedInputs.map(row => row.id), background: true }) };
-    });
-    let delayedOffers = 0;
-    let resolveFirstOffer: ((value: { ok: boolean }) => void) | null = null;
-    p.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-desktop-input') {
-        delayedOffers += 1;
-        if (delayedOffers === 1) return new Promise<{ ok: boolean }>(resolve => { resolveFirstOffer = resolve; });
-        return { ok: false };
-      }
-      if (message.type === 'clf-recorder-ping') return { ok: true, busy: false };
-      return { ok: true, ready: true };
-    });
-
-    await p.maintain();
-    await vi.waitFor(() => expect(resolveFirstOffer !== null).toBe(true), { timeout: 5000 });
-    const delayedHoldUpdate = p.reloadForExtensionUpdate({ build: 'bbbbbbbbbbbb', busy: false }, new Set(), new Set(), new Set());
-    await vi.waitFor(() => expect(pendingUpdateRequested && resolveDelayedUpdate !== null).toBe(true), { timeout: 5000 });
-
-    resolveFirstOffer!({ ok: false });
-    await Promise.resolve();
-    await Promise.resolve();
-
-    resolveDelayedUpdate!({ ok: true, hold: 'app-busy' });
-    await delayedHoldUpdate;
-    expect(p.runtimeReload).not.toHaveBeenCalled();
-
-    await vi.advanceTimersByTimeAsync(1500);
-    await vi.waitFor(() => expect(delayedOffers).toBe(2), { timeout: 5000 });
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('bounds fast desktop input offer retries and clears pending retries once retired', async () => {
-  vi.useFakeTimers();
-  const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
-  try {
-    const inputs = [{ id: firstId, conversationId: secondId }];
-    const h = await worker(inputs);
-    h.tabs.push({ id: 7, url: `https://chatgpt.com/c/${secondId}` });
-    h.fetch.mockImplementation(async request => ({
-      ok: true, status: 200,
-      json: async () => new URL(request).pathname === '/hello'
-        ? { app: 'chat-on-steroids', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true }
-        : { ok: true, inputs: [...inputs], inputOpeningIds: inputs.map(row => row.id), background: true }
-    }));
-    let offers = 0;
-    h.sendMessage.mockImplementation(async (_id, message) => {
-      if (message.type === 'clf-desktop-input') { offers += 1; return { ok: false }; }
-      return { ok: true, ready: true };
-    });
-
-    await h.maintain();
-    expect(offers).toBe(1);
-
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(offers).toBe(5);
-
-    // Further maintain + decline keeps retry exhaustion logged once rather than repeating per decline.
-    await h.maintain();
-    expect(offers).toBe(6);
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(offers).toBe(6);
-    expect(infoSpy.mock.calls.filter(([text]) => typeof text === 'string' && text.includes('fast retries exhausted'))).toHaveLength(1);
-
-    // A fresh maintain clears retry state once the input is retired.
-    inputs.length = 0;
-    await h.maintain();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(offers).toBe(6);
-  } finally {
-    infoSpy.mockRestore();
-    vi.useRealTimers();
-  }
-});
-
 it('ignores retired catalog and plugin publications without reopening helpers or erasing their saved owners', async () => {
   const retained = {
     modelCatalogOwner: {nonce: secondId, tab: 77},
@@ -2122,4 +649,80 @@ it('ignores retired catalog and plugin publications without reopening helpers or
   expect(h.create).not.toHaveBeenCalled();
   expect(h.fetch.mock.calls.some(([url]) => ['/models', '/plugin-refresh'].includes(new URL(url).pathname))).toBe(false);
   for (const [key, value] of Object.entries(retained)) expect(h.saved[key], key).toEqual(value);
+});
+
+it.each(['pending', 'empty', 'unavailable'] as const)('ignores retired Project and input publications without opening, offering, or erasing saved custody (%s)', async state => {
+  vi.useFakeTimers();
+  try {
+    const opening = {[firstId]: {tab: 7, stage: 'ready', project: `g-p-${'a'.repeat(32)}`}};
+    const owner = {id: secondId, tab: 8, openedAt: Date.now()};
+    const h = await worker([{id: firstId, conversationId: null, project: opening[firstId].project}], undefined,
+      {inputOpenings: structuredClone(opening)}, {projectCreateOwner: owner});
+    h.tabs.push({id: 7, url: `https://chatgpt.com/g/${opening[firstId].project}/project?cos-input=${firstId}`},
+      {id: 8, url: `https://chatgpt.com/projects?cos-project-create=${secondId}`});
+    h.sendMessage.mockResolvedValue({ok: false});
+    const original = h.fetch.getMockImplementation()!;
+    h.fetch.mockImplementation(async (url, init) => {
+      const reply = await original(url, init);
+      return new URL(url).pathname === '/status' ? {...reply, json: async () => ({...await reply.json() as object,
+        inputOpeningIds: [firstId], projectCreateRequests: state === 'pending'
+          ? [{id: secondId, projectId: firstId, name: 'Synthetic', state: 'requested'}] : state === 'empty' ? [] : null})} : reply;
+    });
+    await h.maintain();
+    await vi.advanceTimersByTimeAsync(30_000);
+    h.updated(7, {status: 'complete'});
+    await vi.advanceTimersByTimeAsync(0);
+    await h.maintain();
+    expect(h.create).not.toHaveBeenCalled();
+    expect(h.update.mock.calls.some(([, patch]) => 'url' in patch)).toBe(false);
+    expect(h.remove).not.toHaveBeenCalled();
+    expect(h.sendMessage.mock.calls.some(([, message]) => /clf-(?:project-create|desktop-input|input-reuse|prepare-desktop-input)/.test(message.type))).toBe(false);
+    expect(h.fetch.mock.calls.some(([url]) => /^\/(?:project-create|input\/(?!ack|bind))/.test(new URL(url).pathname))).toBe(false);
+    expect(h.localSaved.inputOpenings).toEqual(opening);
+    expect(h.saved.projectCreateOwner).toEqual(owner);
+  } finally { vi.useRealTimers(); }
+});
+
+it('releases a departed legacy input document before accepting current project history', async () => {
+  const h = await worker([]);
+  const tab = {id: 7, url: `https://chatgpt.com/c/${secondId}`}; h.tabs.push(tab);
+  const sender = {tab, documentId: 'reused-document', frameId: 0, url: tab.url};
+  const old = await h.authorizeDocument(sender, {navigationEpoch: 1});
+  await h.noteTabConversation(old, secondId);
+  tab.url = `https://chatgpt.com/?cos-input=${firstId}`;
+  await h.serializeTab(7, () => h.releaseTab(7, secondId, sender.documentId, 1));
+  tab.url = `https://chatgpt.com/c/${firstId}`;
+  const current = await h.authorizeDocument({...sender, url: tab.url}, {navigationEpoch: 2});
+  expect((await h.events({conversationId: firstId, projectInput: {id: firstId, owner: '7:reused-document:2'},
+    entries: [{event: {kind: 'model_selection', model: 'synthetic', time: Date.now()}}]}, {...sender, url: tab.url}, current)).ok).toBe(true);
+  const routes = h.fetch.mock.calls.map(([url]) => new URL(url).pathname);
+  expect(routes).toContain('/closed');
+  expect(routes.indexOf('/input/bind')).toBeGreaterThan(routes.indexOf('/closed'));
+  expect(routes.indexOf('/events')).toBeGreaterThan(routes.indexOf('/input/bind'));
+  expect(routes).not.toContain('/input/claim');
+  expect(h.create).not.toHaveBeenCalled();
+});
+
+it('keeps extension update custody across an app hold and commits only a ready matching build', async () => {
+  const h = await worker([]);
+  h.setWorkerStamp('aaaaaaaaaaaa');
+  const original = h.fetch.getMockImplementation()!;
+  let finish!: (reply: unknown) => void;
+  h.fetch.mockImplementation(async (url, init) => new URL(url).pathname === '/extension/update'
+    ? {ok: true, status: 200, json: () => new Promise(resolve => { finish = resolve; })} : original(url, init));
+  const run = () => h.reloadForExtensionUpdate({build: 'bbbbbbbbbbbb', busy: false}, new Set(), new Set(), new Set());
+  const held = run();
+  await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+  await run(); // The existing owner keeps a second update from racing the first.
+  expect(h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/extension/update')).toHaveLength(1);
+  finish({ok: true, hold: 'app-busy'});
+  await held;
+  expect(h.runtimeReload).not.toHaveBeenCalled();
+  expect(h.localSaved.extensionReloadAttempt).toBeUndefined();
+  const ready = run();
+  await vi.waitFor(() => expect(h.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/extension/update')).toHaveLength(2));
+  finish({ok: true, build: 'bbbbbbbbbbbb', ready: true});
+  await ready;
+  expect(h.runtimeReload).toHaveBeenCalledTimes(1);
+  expect(h.localSaved.extensionReloadAttempt).toBe('aaaaaaaaaaaa>bbbbbbbbbbbb');
 });

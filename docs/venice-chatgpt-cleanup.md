@@ -251,8 +251,15 @@ mainのmodel / Project API・plugin台帳・外部MCP managerはそのまま。�
 混在テストの共通入力・draft保護は残し、旧カタログ観測だけを分離する。
 専用60ケースの廃止・新規5ケース・継続先と再実行は`venice-catalog-plugin-retirement.md`。
 
+## 第八段階: 旧Project作成とWeb入力配送を所有者ごと削除する
+
+旧project_create / project_unavailable / desktop_input、Project補助タブと入力のprepare / offer / retryを削除する。
+共通ローカルProject・承認・Core tools / stdin / poll / Stop・履歴・通知は残す。
+保存済みinput receiptの再送、Project→会話の紐づけとjournalの順序、共通更新保護も残し、storageを消す移行で代用しない。
+専用132ケースの廃止・新規8ケースと、共通検査の継続先は`venice-project-input-retirement.md`。
+
 ## 次のまとまり
 
-旧NativeProject作成と残るChatGPT専用入力配送の所有者を、ローカルProject・共通ツールから分離する。
-保存済み設定と履歴、承認・ツール・通知は維持する。rendererの旧専用翻訳はまだ整理していない。
-Desktop AX / visionへの拡張より先に行う。追加の実Venice送信、push・PRはこの作業に含めない。
+残るChatGPT command / resume / Stop専用配送とrendererの旧専用翻訳を、共通ブラウザー操作・CoreプロセスStopから分離する。
+保存済み設定・互換receiptと履歴、承認・ツール・通知を維持し、未使用の所有者を確認したまとまりごとに整理する。
+Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。

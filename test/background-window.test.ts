@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import { expect, it, vi } from 'vitest';
 
 const source = readFileSync('extension/background.js', 'utf8');
-const code = source.slice(source.indexOf('let backgroundWindowFlight = null;'), source.indexOf('\nasync function deliverDesktopInputs'));
+const code = source.slice(source.indexOf('let backgroundWindowFlight = null;'), source.indexOf('\nconst stopOffers = new Set();'));
 type Tab = { id: number; windowId: number; url: string; pinned?: boolean };
 function harness(initial: Tab[], cached?: number) {
   const tabs = new Map(initial.map(tab => [tab.id, { ...tab }]));

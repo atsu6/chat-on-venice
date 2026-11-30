@@ -903,6 +903,10 @@ mainのmodel / Project API・plugin claim / complete台帳、外部MCP manager�
 inputのdocument / epoch / idle proofを残し、モデル観測専用guard / handoff / load wakeだけを外す。
 保存済みmodel / plugin owner・Core identityは消去しない。範囲は`venice-catalog-plugin-retirement.md`。
 
+旧project_create / project_unavailable / desktop_inputと、Project補助タブ・Web入力配送・高速retryの拡張所有者も削除した。
+ローカルProject管理、Core stdin / poll / Stopと通知は変更しない。旧inputの保存済みACK再送とProject紐づけは、新しい入力配送とは別の互換責務として維持する。
+inputOpenings / projectCreateOwnerは消去せず、共通描画lease・更新時sending guard・journalを保持する。範囲と廃止ケースは`venice-project-input-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。
