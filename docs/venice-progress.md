@@ -40,6 +40,16 @@ CJS **142 passed / 0 failed / 0 skipped**。typecheck / build / 標準verifyと�
 実ElectronのFiles画面・日本語のRefresh→再保存確認が成功。
 採用元・ローカルcommit対応と検証の詳細は`venice-upstream-2.1.56.md`。次の開発順序は変えない。
 
+### Chat On Steroids 2.1.57の共通修正を選択的に取り込み
+
+2026-11-30、Files / Git / searchの名前保持、不完全Git一覧、シグナル終了コード、browser種別、
+bridgeのHTTPエラー、Linuxのtray回復とUI検証の修正を18元commit分採用した（`34ae7979`〜`62a51c65`）。
+ChatGPT送信・廃止Setupと任意のDEV badge変更は採用せず、version表記2.1.55とVeniceの既存境界を維持。
+全体 **10,818 passed / 0 failed / 222 skipped**（534 passed / 20 skippedファイル）。
+44追加ケース中40成功、追加のLinux専用4件はMacでskip。既存ケース削除・新規skip化は0。
+CJS142件・typecheck / build・実Electron3検証が成功。通常版の操作・実Venice送信・pushは0。
+出典・件数収支・未確認事項は `venice-upstream-2.1.57.md`。次の整理キューは変えない。
+
 ### ChatGPT整理 — 拡張の起動・復旧境界を切り離し
 
 第一段階の実装は`97acff72`。現在のVenice-only manifestでは、通常bridgeへの自動pair / presence / 再送、

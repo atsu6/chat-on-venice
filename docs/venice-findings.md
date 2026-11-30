@@ -4479,3 +4479,39 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 ### 次に確認したいこと
 
 - 残る旧設定UIを、保存済み値と共通の資格情報・権限・ツール管理を維持して整理する。ローカルProject・承認・履歴・通知・Core Stopは残す。
+
+
+## 2026-11-30 — Chat On Steroids 2.1.57の共通修正を選択的に導入
+
+### 分かったこと
+
+- 公開リリース `v2.1.57`（`7b1bfad6`）の30 non-merge commitから18件を採用。
+  Files / Git / searchのPOSIX名、不正UTF-8・rename・BOM、シグナル終了コード、browser種別、
+  bridgeの400 / null / 413、Linuxのウィンドウ復帰とUI検証helperを取り込んだ。
+  出典・採用理由と全ローカルcommit対応は `venice-upstream-2.1.57.md`。
+- ChatGPT専用の添付送信・Setup・composerを復活させず、現在のVenice表示名をDEV badgeへ変えていない。
+  version表記2.1.55、productName / appId、権限既定値、Venice provider / gateway / observer / stdin / Core Stopを保持。
+  Gitの衝突は両修正を残し、mainの衝突は既存template画像と環境変数ゲート付き診断を残して解消。
+- Veniceで追加した2回帰は、実SIGKILLの137・出力・callId再取得と、認証HTTPでの400 / null / 413、401・410の優先順。
+  既存のstdin / poll / revoke / Stop回帰も通過した。共有read/write/shellの承認範囲を変えていない。
+- 初回対象テストはElectronの遅延取得が並列競合し、project-gitが収集段階で失敗した。他9ファイルは1,041 passed。
+  単独requireで本体を先に解決し、失敗ファイルを含む6ファイルは71 passed / 0 failed / 5 skipped。
+  rootとworktreeのnode_modulesは非symlink・別inodeであり、共有していない。テスト側の判定やtimeoutは変えていない。
+- 最終候補の標準verifyは全体1回で **10,818 passed / 0 failed / 222 skipped、534 passed / 20 skippedファイル**。
+  通常群10,812 / 198、直列群6 / 24の合計。前HEAD比は44追加（40成功・Linux専用4skip）、説明不能な増減0。
+  既存テストの削除・新規skip化・assert / timeout緩和はない。CJS142成功は別集計。
+- typecheck / buildと実Electron3検証が成功。英語1280px / 日本語800pxで不完全Git一覧がcleanと表示されず、
+  端末の実入力・Ctrl-C・非0終了・paneの収まりを確認した。生成PNG / JSONは33件すべて非0バイト。
+  証拠は `outputs/upstream-2.1.57-checks/` の各log、imports / count-accounting / test-preservation / ui-artifactsのJSONとui/。
+- 通常版・個人Chromeは操作せず、アプリの手動再起動・実Venice送信・push / PRも行っていない。
+
+### 不明なこと
+
+- Linux / Windowsの実機とパッケージ生成は今回未実施。Linux trayは依存注入の分岐検査、
+  不正UTF-8名の実filesystem試験4件はLinuxでの確認が必要なまま引き継ぐ。MacのBOM・バックスラッシュ名は実Gitで成功。
+- 稼働中開発版への手動再読込は行わず、実Veniceモデルへの送信も再検証していない。
+
+### 次に確認したいこと
+
+- 既存キューどおり、残るGoal / Models / Workers設定UIを共通資格情報・権限・履歴から分離する。
+  通常版と共通承認・ツール・履歴・通知・CoreプロセスStopを維持する。
