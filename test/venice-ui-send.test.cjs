@@ -505,3 +505,53 @@ test('an interrupted response stream rejects promptly rather than returning part
   assert.equal(h.now, ENTER_WAIT + 500); assert.equal(h.calls.length, 1);
   assert.equal(h.followed, 0); assert.equal(h.timers.size, 0);
 });
+
+const syntheticImage = require('./fixtures/venice-synthetic-image.cjs');
+function attachmentInput(h, receipt = true) {
+  const input = h.w.document.createElement('input'); input.type = 'file'; h.form.append(input);
+  let files = [];
+  Object.defineProperty(input, 'files', {get: () => files, set: value => { files = value; }});
+  h.w.DataTransfer = class { constructor() { this.files = []; this.items = {add: file => this.files.push(file)}; } };
+  let changes = 0;
+  input.addEventListener('change', () => {
+    changes++;
+    if (receipt) { const chip = h.w.document.createElement('span'); chip.textContent = files[0].name; h.form.append(chip); }
+  });
+  const button = h.w.document.createElement('button'); button.type = 'button'; button.setAttribute('aria-label', 'メッセージを送信'); h.form.append(button);
+  button.onclick = () => { void h.w.fetch(chat, {method: 'POST', body: h.textarea.value}); };
+  return {input, button, get changes() { return changes; }};
+}
+test('PNG goes through native file input and a visible receipt, not into the text body', async t => {
+  const h = harness(t), attach = attachmentInput(h);
+  const result = h.api.sendViaUi('describe synthetic image', [syntheticImage]);
+  await tick();
+  await h.advance(RENDER_WAIT); await h.settle(); await h.advance(500);
+  assert.equal(await result, '合成の回答'); assert.equal(attach.changes, 1);
+  assert.equal(attach.input.files[0].type, 'image/png'); assert.equal(attach.input.files[0].name, 'synthetic.png');
+  assert.equal(attach.input.files[0].size, Buffer.from(syntheticImage.data, 'base64').length);
+  assert.equal(h.calls.length, 1); assert.equal(h.calls[0].init.body, 'describe synthetic image');
+  assert.ok(!h.calls[0].init.body.includes(syntheticImage.data));
+});
+test('unknown attachment selector and missing upload receipt both stop before a network send', async t => {
+  const absent = harness(t);
+  await assert.rejects(absent.api.sendViaUi('image', [syntheticImage]), /VENICE_IMAGE_COMPOSER_NOT_EMPTY/);
+  assert.equal(absent.calls.length, 0);
+  const h = harness(t); attachmentInput(h, false);
+  const pending = h.api.sendViaUi('image', [syntheticImage]);
+  const rejected = assert.rejects(pending, /VENICE_IMAGE_UPLOAD_UNCONFIRMED/);
+  await h.advance(10000); await rejected; assert.equal(h.calls.length, 0); assert.equal(h.followed, 0);
+  await assert.rejects(h.api.sendViaUi('no accidental stale attachment'), /VENICE_IMAGE_PREVIOUS_SEND_UNSETTLED/);
+  assert.equal(h.calls.length, 0);
+});
+test('image send has no Enter nudge and Stop while upload waits cannot submit', async t => {
+  const h = harness(t); const attach = attachmentInput(h); attach.button.onclick = () => {};
+  const pending = h.api.sendViaUi('image', [syntheticImage]);
+  const rejected = assert.rejects(pending, /90秒/);
+  await tick();
+  await h.advance(RENDER_WAIT + 90000); await rejected;
+  assert.equal(attach.changes, 1); assert.ok(!h.events.some(event => event.key === 'Enter')); assert.equal(h.calls.length, 0);
+  const stop = harness(t); attachmentInput(stop, false); let running = true;
+  const waiting = stop.api.sendViaUi('image', [syntheticImage], () => { if (!running) throw new Error('synthetic stopped'); });
+  const stopped = assert.rejects(waiting, /synthetic stopped/); running = false;
+  await stop.advance(100); await stopped; assert.equal(stop.calls.length, 0);
+});

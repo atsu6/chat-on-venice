@@ -10,7 +10,6 @@ import { resolvePath, validateNewRoot, uniqueRootName } from './sandbox.js';
 import { getSession } from './session/store.js';
 import { createRegistrar, shieldSessionToolOutput } from './mcp/kernel.js';
 import { registerCoreTools } from './mcp/tools-core.js';
-import { registerDesktopTools } from './mcp/tools-desktop.js';
 import { VeniceExecRuns, boundVeniceExecOutput, type VeniceExecLease } from './venice-exec.js';
 import { logWarn } from './logger.js';
 
@@ -381,7 +380,8 @@ async function executeLocalTool(request: VeniceToolCallRequest, grant: VeniceRun
   // Expose the existing handlers; the independent live host grant still admits each tool.
   const reg = createRegistrar(null, { roots, caps, exposedCaps: { ...caps, read: true, create: true, edit: true, move: true, deleteFile: true, command: true, search: true, screen: true, control: false }, readOnly: config.readOnly,
     exposedFind: true, sessionTools: false, agentTools: false }, request.surface);
-  if (request.surface === 'desktop') registerDesktopTools(reg);
+  // Desktop schemas depend on kernel constants; load them after the host call is admitted.
+  if (request.surface === 'desktop') (await import('./mcp/tools-desktop.js')).registerDesktopTools(reg);
   else registerCoreTools(reg);
   return reg.invokeHostAdmitted(request.tool, args, { type: 'venice', read: grant.tools.includes('core/read'), write: grant.write === true, shell: grant.shell === true, screen: grant.screen === true, stdinOpen, exec, preview, runId: grant.runId,
     sessionId: grant.sessionId, callId: request.callId, roots, current });

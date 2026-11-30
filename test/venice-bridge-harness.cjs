@@ -121,7 +121,7 @@ function agentHarness(t, {replies = [], html = '', owned = false, localTransport
     url: 'https://venice.ai/chat/synthetic', runScripts: 'outside-only'
   });
   t.after(() => brainDom.window.close());
-  const brain = brainDom.window, prompts = [], runtimeMessages = [];
+  const brain = brainDom.window, prompts = [], attachments = [], runtimeMessages = [];
   brain.fetch = () => assert.fail('Network must not be used');
   Object.defineProperty(brain, 'chrome', {get() { assert.fail('MAIN must not use Chrome APIs'); }});
   brain.postMessage = (data, origin) => {
@@ -135,14 +135,15 @@ function agentHarness(t, {replies = [], html = '', owned = false, localTransport
     return h.send(message);
   }}};
   vm.runInNewContext(read('venice-bridge.js'), {window: brain, crypto: brain.crypto, location: brain.location, chrome: isolatedChrome});
-  brain.__cosVeniceSend = {async sendViaUi(prompt) {
-    prompts.push(prompt);
+  brain.__cosVeniceSend = {async sendViaUi(prompt, images) {
+    prompts.push(prompt); attachments.push(clone(images ?? []));
     assert.ok(replies.length, 'Unexpected model turn');
     const reply = replies.shift();
     if (reply instanceof Error) throw reply;
     return typeof reply === 'string' ? reply : JSON.stringify(reply);
   }};
+  brain.eval(read('venice-images.js'));
   brain.eval(read('venice-agent.js'));
-  return {...h, brain, prompts, runtimeMessages, isolatedChrome, api: brain.__cosVeniceAgent};
+  return {...h, brain, prompts, attachments, runtimeMessages, isolatedChrome, api: brain.__cosVeniceAgent};
 }
 module.exports = {worker, agentHarness, keyFor, senderFor, tick, read, clone};

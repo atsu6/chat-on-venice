@@ -10,6 +10,7 @@ core/find({query, path?, mode?, include?, exclude?, case_sensitive?, regex?, max
 core/apply_patch({patch}) -> appで書き込みを別途許可したroot内だけを変更。*** Begin Patch / *** Add File: path / +行 / *** Update File: path / *** Move to: path / @@ / -旧行 / +新行 / *** Delete File: path / *** End Patch 形式。shell実行はできない
 core/exec_command({cmd, workdir?, yield_time_ms?, shell?, login?, stdin_open?}) -> 独立したshell許可が必要。cwdは許可root内。既定10秒・最大30秒で待ち、processId・exitCode・stdout/stderr出力を返す。出力は64KiBまで。stdin_open:trueを明示した場合だけ入力を開く（既定false）。同時3本まで。Stopでrunのプロセスを終了
 core/write_stdin({session_id, chars?, yield_time_ms?}) -> 同じrunが起動したprocessIdをsession_idに指定。shell許可が必要。chars省略/空文字は出力poll、非空文字はstdin_open:trueのプロセスへ入力。既定10秒・最大30秒。累積stdout/stderrと終了状態を返す。同じcallIdの再取得は入力を繰り返さない。閉じたstdinには送らない
+desktop/observe({what?, window?, screenshot?, max_width?, max_elements?}) -> 独立した画面読み取り許可が必要。既存nativeのUI要素と画面画像を返す。whatはactive/windows/window/ui。対象windowを明示し、screenshot:falseなら文字観測のみ。クリックや文字入力は不可。画像は次のメッセージへ別添付し、本文にbase64は入れない
 now() -> 現在時刻のISO文字列
 tab_open({url}) -> 作業用タブを作成または指定URLへ遷移してURLを返す。DOMツールの前に実行する
 query({selector}) -> 件数と最大20件の番号・tagName・id・クラス先頭・テキスト先頭40文字
@@ -25,7 +26,7 @@ function buildTurn(instruction, toolResult) {
   const cleanNul = text => text.replace(/\0/g, ' ');
   let turn = cleanNul(CONTRACT + '\n---\n指示: ' + instruction);
   if (toolResult !== undefined) {
-    turn += '\n前のツール結果: ' + JSON.stringify(toolResult, (_key, value) => typeof value === 'string' ? cleanNul(value) : value);
+    turn += '\n前のツール結果: ' + JSON.stringify(window.__cosVeniceImages.textOnly(toolResult), (_key, value) => typeof value === 'string' ? cleanNul(value) : value);
   }
   return turn;
 }
@@ -49,14 +50,15 @@ function createAgent(sendViaUi) {
     taskState.running = false;
     return true;
   }
-  async function runTurn(instruction, toolResult, beforeRetry = () => {}, beforeSend = () => {}) {
+  async function runTurn(instruction, toolResult, beforeRetry = () => {}, beforeSend = () => {}, initialImages = []) {
+    const images = window.__cosVeniceImages.validate([...initialImages, ...window.__cosVeniceImages.fromResult(toolResult)]);
     beforeSend();
-    let raw = await sendViaUi(buildTurn(instruction, toolResult));
+    let raw = await sendViaUi(buildTurn(instruction, toolResult), images, beforeRetry);
     let parsed = parseAction(raw);
     if (parsed === null) {
       beforeRetry();
       beforeSend();
-      raw = await sendViaUi(buildTurn(instruction, toolResult) + '\n今すぐ実行してください。JSONのみで再出力してください。');
+      raw = await sendViaUi(buildTurn(instruction, toolResult) + '\n今すぐ実行してください。JSONのみで再出力してください。', [], beforeRetry);
       parsed = parseAction(raw);
     }
     if (parsed === null) throw new Error('エージェントの応答を JSON として解析できませんでした。');
@@ -69,10 +71,12 @@ function createAgent(sendViaUi) {
     if (!Number.isInteger(requested) || requested < 1) throw new TypeError('maxSteps must be a positive integer');
     if (options.onStep !== undefined && typeof options.onStep !== 'function') throw new TypeError('onStep must be a function');
     if (options.onHistoryStep !== undefined && typeof options.onHistoryStep !== 'function') throw new TypeError('onHistoryStep must be a function');
+    if (options.onObservation !== undefined && typeof options.onObservation !== 'function') throw new TypeError('onObservation must be a function');
     if (options.onFindResult !== undefined && typeof options.onFindResult !== 'function') throw new TypeError('onFindResult must be a function');
     if (options.onExecOutput !== undefined && typeof options.onExecOutput !== 'function') throw new TypeError('onExecOutput must be a function');
     if (options.onPatchPreview !== undefined && typeof options.onPatchPreview !== 'function') throw new TypeError('onPatchPreview must be a function');
     if (taskState) throw new Error('タスクは既に実行中です。');
+    const initialImages = window.__cosVeniceImages.validate(options.images ?? []);
     const maxSteps = Math.min(requested, 40), steps = [];
     const maxSends = options.maxSends ?? maxSteps * 2;
     if (!Number.isInteger(maxSends) || maxSends < 1 || maxSends > 80) throw new TypeError('maxSends must be an integer from 1 to 80');
@@ -87,6 +91,7 @@ function createAgent(sendViaUi) {
     };
     const report = async (name, ok, value, args) => {
       steps.push({name, ok});
+      value = window.__cosVeniceImages.textOnly(value);
       if (name !== 'done') await options.onHistoryStep?.({index: steps.length, name, ok, args, result: value});
       const preview = (typeof value === 'string' ? value : JSON.stringify(value) ?? '').replace(/\s+/g, ' ').slice(0, 60);
       options.onStep?.({index: steps.length, name, ok}, preview);
@@ -98,7 +103,7 @@ function createAgent(sendViaUi) {
         lastAction = await runTurn(instruction, previous, checkRunning, () => {
           if (sends >= maxSends) throw Object.assign(new Error('VENICE_SEND_LIMIT_REACHED'), {code: 'VENICE_SEND_LIMIT_REACHED'});
           sends++;
-        });
+        }, i === 0 ? initialImages : []);
         // Let an in-flight send finish, but do not begin its tool after a stop request.
         checkRunning();
         if (lastAction.action === 'done') {
@@ -110,6 +115,7 @@ function createAgent(sendViaUi) {
           previous = await executeTool(lastAction.name, lastAction.args, {onExecOutput: options.onExecOutput && (output => options.onExecOutput({index, output})), onPatchPreview: options.onPatchPreview && (async diff => {
             await options.onPatchPreview({index: steps.length + 1, diff}); checkRunning();
           })});
+          if (lastAction.name === 'desktop/observe' && previous.ok) options.onObservation?.({index, result: previous.result});
           if (lastAction.name === 'core/find' && previous.ok && previous.result?.structuredContent) options.onFindResult?.({index, result: previous.result.structuredContent});
         } catch (error) {
           previous = {ok: false, error: error.message};
@@ -158,8 +164,8 @@ function callVeniceBridge(op, args = {}) {
 const execObservers = new Set();
 function stopExecObservers() { for (const observer of execObservers) observer.cancelled = true; execObservers.clear(); }
 
-async function callLocalTool(tool, args = {}, beforeApply, onExecOutput) {
-  const request = {callId: crypto.randomUUID(), surface: 'core', tool, args};
+async function callLocalTool(tool, args = {}, beforeApply, onExecOutput, surface = 'core') {
+  const request = {callId: crypto.randomUUID(), surface, tool, args};
   if (tool === 'apply_patch' && beforeApply) {
     const preview = await callVeniceBridge('previewPatch', request);
     if (typeof preview?.diff !== 'string') throw new Error('Invalid patch preview');
@@ -206,6 +212,7 @@ const TOOL_REGISTRY = Object.freeze({
   'core/apply_patch': (args, beforeApply) => callLocalTool('apply_patch', args, beforeApply),
   'core/exec_command': (args, _beforeApply, onOutput) => callLocalTool('exec_command', args, undefined, onOutput),
   'core/write_stdin': (args, _beforeApply, onOutput) => callLocalTool('write_stdin', args, undefined, onOutput),
+  'desktop/observe': args => callLocalTool('observe', args, undefined, undefined, 'desktop'),
   now: () => new Date().toISOString(),
   tab_open: async ({url} = {}) => (await callVeniceBridge('ensureTab', {url})).url,
   query: (args = {}) => callVeniceBridge('eval', {name: 'query', args}),
@@ -228,7 +235,7 @@ async function executeTool(name, args, options = {}) {
 }
 
 if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
-  const __agent = createAgent(text => window.__cosVeniceSend.sendViaUi(text));
+  const __agent = createAgent((text, images, beforeSubmit) => window.__cosVeniceSend.sendViaUi(text, images, beforeSubmit));
   window.__cosVeniceAgent = Object.freeze({
     runTurn: __agent.runTurn, runTask: __agent.runTask, stopTask: __agent.stopTask, executeTool, TOOL_REGISTRY, buildTurn, parseAction,
     localIdentity: () => callVeniceBridge('localIdentity'),
@@ -242,7 +249,7 @@ if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
     type: 'cos-venice-panel-event', id, event, ...payload
   }, origin);
   const historyText = value => {
-    const text = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
+    const text = typeof value === 'string' ? value : JSON.stringify(window.__cosVeniceImages.textOnly(value)) ?? '';
     return {text: text.slice(0, 64000), truncated: text.length > 64000};
   };
   const recordHistory = async event => {
@@ -291,6 +298,8 @@ if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
     if (typeof message.instruction !== 'string' || !message.instruction.trim()) {
       postPanel(message.id, 'error', {error: '指示を入力してください。'}); return;
     }
+    try { window.__cosVeniceImages.validate(message.images ?? []); }
+    catch (error) { postPanel(message.id, 'error', {error: error.message}); return; }
     const state = {id:message.id, cancelled:false};
     panelTask = state;
     postPanel(message.id, 'awaiting');
@@ -302,12 +311,13 @@ if (location.origin === 'https://venice.ai' && !window.__cosVeniceAgent) {
       postPanel(message.id, 'granted', {runId:grant.runId});
       postPanel(message.id, 'started');
       return window.__cosVeniceAgent.runTask(message.instruction, {
-        maxSteps: message.maxSteps, maxSends: message.maxSends,
+        maxSteps: message.maxSteps, maxSends: message.maxSends, images: message.images,
+        onObservation: observation => { if (!state.cancelled) postPanel(message.id, 'observation', observation); },
         onStep: (step, preview) => postPanel(message.id, 'step', {step, preview}),
         onHistoryStep: async step => {
           if (state.cancelled) return;
           // Successful Core calls already have canonical app-recorded arguments/results.
-          if (step.ok && step.name.startsWith('core/')) return;
+          if (step.ok && (step.name.startsWith('core/') || step.name === 'desktop/observe')) return;
           const args = historyText(step.args), result = historyText(step.result);
           await recordHistory({type: 'step', index: step.index, name: step.name, ok: step.ok,
             args: args.text, result: result.text, truncated: args.truncated || result.truncated});

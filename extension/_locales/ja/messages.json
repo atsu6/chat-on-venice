@@ -34,5 +34,12 @@
   "venice_popup_disconnected": {"message": "アプリ側で切断されています"},
   "venice_popup_endpoint": {"message": "ポート $port$ · v$version$", "placeholders": {"port": {"content": "$1"}, "version": {"content": "$2"}}},
   "venice_popup_run_help": {"message": "venice.aiのページ内パネルから実行します。フォルダーとツールの利用はrunごとに承認します。"},
-  "venice_popup_refresh": {"message": "再確認"}
+  "venice_popup_refresh": {"message": "再確認"},
+  "venice_observation_image": {"message": "観測した画面"},
+  "venice_attach_png": {"message": "画像を添付（PNG 1枚）"},
+  "venice_image_notice": {"message": "700KB・400万画素まで。実行すると画像をVeniceへ送信します。"},
+  "venice_remove_image": {"message": "画像を外す"},
+  "venice_image_invalid": {"message": "PNG 1枚・700KB・400万画素までを選んでください。"},
+  "venice_image_send_failed": {"message": "画像の添付・送信を確認できませんでした。ネイティブの添付を確認し、ページを再読み込みしてから再試行してください。自動再送はしません。"},
+  "venice_observation_elements": {"message": "UI要素を表示"}
 }

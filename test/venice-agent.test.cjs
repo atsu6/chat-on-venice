@@ -226,3 +226,42 @@ test('external read and result feedback still complete within two sends without 
   assert.ok(h.prompts.every(prompt => prompt.includes('以下のツールはVenice内蔵ではありません。')));
   assert.ok(h.prompts[1].includes('前のツール結果: {"ok":true,"result":{"content":[{"type":"text","text":"SYNTHETIC_RECEIPT"}]}}'));
 });
+
+const syntheticImage = require('./fixtures/venice-synthetic-image.cjs');
+test('image validation bounds compressed bytes, dimensions, count and MIME before any turn', async t => {
+  const h = harness(t), image = h.brain.__cosVeniceImages;
+  assert.equal(image.validate([syntheticImage])[0].width, 1);
+  const inflated = Buffer.from(syntheticImage.data, 'base64'); inflated.writeUInt32BE(4001, 16); inflated.writeUInt32BE(4001, 20);
+  for (const images of [[syntheticImage, syntheticImage], [{...syntheticImage, mimeType: 'image/svg+xml'}], [{...syntheticImage, data: 'A'.repeat(950000)}], [{...syntheticImage, data: '<script>'}], [{...syntheticImage, data: inflated.toString('base64')}]]) {
+    await assert.rejects(h.api.runTask('synthetic', {images}), /VENICE_IMAGE_/);
+  }
+  assert.equal(h.prompts.length, 0);
+});
+test('native screenshot follows desktop identity, attaches once on the next turn and never enters text/history', async t => {
+  const h = agentHarness(t, {replies: [tool('desktop/observe', {what: 'window', window: 42}), 'plan only', done('recognized synthetic screen')], localTransport: async (url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(url, '/venice/tools'); assert.equal(body.request.surface, 'desktop'); assert.equal(body.request.tool, 'observe');
+    return {ok: true, data: {callId: body.request.callId, state: 'completed', result: {content: [{type: 'text', text: 'Synthetic button'}, {type: 'image', ...syntheticImage}]}}};
+  }});
+  await h.api.setLocalRun('11111111-1111-4111-8111-111111111111');
+  const history = [], observations = [];
+  const result = await h.api.runTask('observe synthetic only', {maxSends: 3, onHistoryStep: step => history.push(plain(step)), onObservation: step => observations.push(plain(step))});
+  assert.equal(result.summary, 'recognized synthetic screen');
+  assert.deepEqual(h.attachments.map(row => row.length), [0, 1, 0]);
+  assert.equal(h.attachments[1][0].data, syntheticImage.data); assert.equal(observations.length, 1);
+  assert.ok(h.prompts[1].includes('Synthetic button')); assert.ok(h.prompts.every(text => !text.includes(syntheticImage.data)));
+  assert.ok(!JSON.stringify(history).includes(syntheticImage.data));
+});
+test('initial PNG is attached only on the first turn, not after JSON retry or another tool', async t => {
+  const h = harness(t, ['plan only', tool('now'), done('recognized')]);
+  await h.api.runTask('read synthetic image', {images: [syntheticImage]});
+  assert.deepEqual(h.attachments.map(row => row.length), [1, 0, 0]);
+  assert.ok(h.prompts.every(text => !text.includes(syntheticImage.data)));
+});
+test('Stop during image preparation checks the existing run before the sender submits', async t => {
+  const h = harness(t); let submit, sent = 0;
+  h.brain.__cosVeniceSend.sendViaUi = async (_text, _images, check) => { await new Promise(resolve => { submit = resolve; }); check(); sent++; return JSON.stringify(done('must not send')); };
+  const pending = h.api.runTask('synthetic', {images: [syntheticImage]});
+  const rejected = assert.rejects(pending, error => error.code === 'VENICE_TASK_STOPPED');
+  h.api.stopTask(); submit(); await rejected; assert.equal(sent, 0);
+});

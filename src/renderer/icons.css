@@ -84,7 +84,6 @@
 .ph.ph-link-simple::before { content: '\e2e6'; }
 .ph.ph-arrows-left-right::before { content: '\e0a0'; }
 .ph.ph-browser::before { content: '\e0f4'; }
-.ph.ph-brain::before { content: '\e74e'; }
 .ph.ph-list::before { content: '\e2f0'; }
 .ph.ph-list-checks::before { content: '\eadc'; }
 .ph.ph-lock-key::before { content: '\e2fe'; }

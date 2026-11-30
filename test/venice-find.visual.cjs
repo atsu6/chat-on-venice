@@ -57,12 +57,13 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
     await page.goto('https://venice.ai/synthetic-find');
     await page.exposeFunction('syntheticModelTurn', () => JSON.stringify(++turns === 1 ? {action: 'tool', name: 'core/find', args: {query: 'needle', path: '/synthetic'}} : {action: 'done', summary: '合成検索が完了しました。'}));
     await page.evaluate(() => { window.__cosVeniceSend = {sendViaUi: () => window.syntheticModelTurn()}; });
+    await page.addScriptTag({path: path.join(root, 'extension/venice-images.js')});
     await page.addScriptTag({path: path.join(root, 'extension/venice-agent.js')});
     const cdp = await context.newCDPSession(page), {frameTree} = await cdp.send('Page.getFrameTree');
     const {executionContextId} = await cdp.send('Page.createIsolatedWorld', {frameId: frameTree.frame.id, worldName: 'find-render-check'});
     const catalog = JSON.parse(read('extension/_locales/ja/messages.json'));
     const injection = await cdp.send('Runtime.evaluate', {contextId: executionContextId, expression:
-      `const catalog=${JSON.stringify(catalog)}; const chrome={i18n:{getMessage:key=>catalog[key]?.message??''},runtime:{sendMessage:async message=>(await fetch('https://venice.ai/synthetic-rpc',{method:'POST',body:JSON.stringify(message)})).json()}};\n` + read('extension/venice-bridge.js') + '\n' + read('extension/venice-panel.js')});
+      `const catalog=${JSON.stringify(catalog)}; const chrome={i18n:{getMessage:key=>catalog[key]?.message??''},runtime:{sendMessage:async message=>(await fetch('https://venice.ai/synthetic-rpc',{method:'POST',body:JSON.stringify(message)})).json()}};\n` + read('extension/venice-bridge.js') + '\n' + read('extension/venice-images.js') + '\n' + read('extension/venice-panel.js')});
     assert.equal(injection.exceptionDetails, undefined);
     const panel = page.locator('#cos-venice-panel'); await panel.locator('#state').filter({hasText: '待機中'}).waitFor();
     await panel.getByLabel('指示', {exact: true}).fill('ファイル内のneedleを検索する（合成確認）'); await panel.getByRole('button', {name: '実行', exact: true}).click();

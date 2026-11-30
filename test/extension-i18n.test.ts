@@ -77,7 +77,7 @@ describe('extension localization catalogs', () => {
     const isolated = manifest.content_scripts.filter((entry: any) => (entry.world ?? 'ISOLATED') === 'ISOLATED');
     expect(isolated).toEqual([
       { matches: ['https://venice.ai/*'], js: ['venice-bridge.js'], world: 'ISOLATED', run_at: 'document_start' },
-      { matches: ['https://venice.ai/*'], js: ['venice-panel.js'], world: 'ISOLATED', run_at: 'document_start' }
+      { matches: ['https://venice.ai/*'], js: ['venice-images.js', 'venice-panel.js'], world: 'ISOLATED', run_at: 'document_start' }
     ]);
 
     const english = await catalog('en');

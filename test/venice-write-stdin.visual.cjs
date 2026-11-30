@@ -44,12 +44,13 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
     ];
     await page.exposeFunction('syntheticModelTurn', () => JSON.stringify(actions[turns++]));
     await page.evaluate(() => { window.__cosVeniceSend = {sendViaUi: () => window.syntheticModelTurn()}; });
+    await page.addScriptTag({path: path.join(root, 'extension/venice-images.js')});
     await page.addScriptTag({path: path.join(root, 'extension/venice-agent.js')});
     const cdp = await context.newCDPSession(page), {frameTree} = await cdp.send('Page.getFrameTree');
     const {executionContextId} = await cdp.send('Page.createIsolatedWorld', {frameId: frameTree.frame.id, worldName: 'stdin-render-check'});
     const catalog = JSON.parse(read('extension/_locales/en/messages.json'));
     const injection = await cdp.send('Runtime.evaluate', {contextId: executionContextId, expression:
-      `const catalog=${JSON.stringify(catalog)};const chrome={i18n:{getMessage:key=>catalog[key]?.message??''},runtime:{sendMessage:async message=>(await fetch('https://venice.ai/synthetic-rpc',{method:'POST',body:JSON.stringify(message)})).json()}};\n` + read('extension/venice-bridge.js') + '\n' + read('extension/venice-panel.js')});
+      `const catalog=${JSON.stringify(catalog)};const chrome={i18n:{getMessage:key=>catalog[key]?.message??''},runtime:{sendMessage:async message=>(await fetch('https://venice.ai/synthetic-rpc',{method:'POST',body:JSON.stringify(message)})).json()}};\n` + read('extension/venice-bridge.js') + '\n' + read('extension/venice-images.js') + '\n' + read('extension/venice-panel.js')});
     assert.equal(injection.exceptionDetails, undefined);
     const panel = page.locator('#cos-venice-panel');
     await panel.locator('#state').filter({hasText: '待機中'}).waitFor();

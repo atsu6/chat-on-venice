@@ -232,9 +232,38 @@
   }
 
   let sending = false;
-  async function sendViaUi(text) {
+  let attachmentUnsettled = false;
+  // An attachment must have a native visible receipt before sending. Unknown UI fails closed.
+  async function attachImage(textarea, image, beforeSubmit) {
+    const form = textarea.closest('form'), inputs = form?.querySelectorAll('input[type="file"]');
+    if (inputs?.length !== 1 || [...inputs].some(input => input.files?.length) || form.querySelector('img')) throw new Error('VENICE_IMAGE_COMPOSER_NOT_EMPTY');
+    const input = inputs[0];
+    if (typeof DataTransfer !== 'function') throw new Error('VENICE_IMAGE_FILE_INPUT_UNAVAILABLE');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([Uint8Array.from(atob(image.data), char => char.charCodeAt(0))], image.name, {type: image.mimeType}));
+    beforeSubmit();
+    attachmentUnsettled = true;
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+    const deadline = Date.now() + 10000;
+    for (;;) {
+      beforeSubmit();
+      if (form.querySelector('[role="alert"]')) throw new Error('VENICE_IMAGE_UPLOAD_FAILED');
+      const receipt = [...form.querySelectorAll('img[alt], [title], [data-testid="attachment"], span')].some(node =>
+        !node.hidden && (node.getAttribute('alt') === image.name || node.getAttribute('title') === image.name || node.textContent?.trim() === image.name));
+      const button = sendButton();
+      if (receipt && !form.querySelector('[aria-busy="true"]') && button && !buttonDisabled(button)) return;
+      if (Date.now() >= deadline) throw new Error('VENICE_IMAGE_UPLOAD_UNCONFIRMED');
+      await sleep(100);
+    }
+  }
+
+  async function sendViaUi(text, images = [], beforeSubmit = () => {}) {
     if (typeof text !== 'string' || !text.trim()) throw new TypeError('text must be a non-empty string');
     if (sending) throw new Error('UI送信は既に実行中です。');
+    if (attachmentUnsettled) throw new Error('VENICE_IMAGE_PREVIOUS_SEND_UNSETTLED');
+    const attachments = images.length ? window.__cosVeniceImages.validate(images) : [];
+    beforeSubmit();
     const recon = window.__cosVeniceRecon;
     const parser = window.__cosVeniceSse;
     if (!recon || !parser) throw new Error('Venice の記録器または SSE パーサが未注入です。');
@@ -248,6 +277,8 @@
     });
     sending = true;
     try {
+      if (attachments.length) await attachImage(textarea, attachments[0], beforeSubmit);
+      beforeSubmit();
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
       setter.call(textarea, text);
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
@@ -261,7 +292,9 @@
         await sleep(Math.min(100, buttonDeadline - Date.now()));
         button = sendButton();
       }
+      beforeSubmit();
       if (button && !buttonDisabled(button) && Date.now() <= buttonDeadline) button.click();
+      else if (attachments.length) throw new Error('VENICE_IMAGE_SEND_NOT_READY');
       else pressEnter(textarea);
       const sentAt = Date.now();
       const deadline = sentAt + 90_000;
@@ -279,6 +312,7 @@
           if (!parsed.ok) {
             throw new Error(`Venice SSE が正常終了しませんでした: record=${last.lastChatNumber}, status=${last.lastChatStatus}, termination=${parsed.termination}`);
           }
+          attachmentUnsettled = false;
           return parsed.text;
         }
         if (Date.now() >= deadline) {
@@ -294,7 +328,7 @@
           Object.assign(error, diagnostics);
           throw error;
         }
-        if (!nudged && Date.now() - sentAt >= 2_000 && last.lastChatNumber === baseline) {
+        if (!attachments.length && !nudged && Date.now() - sentAt >= 2_000 && last.lastChatNumber === baseline) {
           nudged = true;
           pressEnter(textarea);
         }

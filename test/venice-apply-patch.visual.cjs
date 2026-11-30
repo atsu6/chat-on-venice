@@ -79,13 +79,14 @@ const output = path.join(root, 'outputs/venice-apply-patch');
       return JSON.stringify(modelTurns === 1 ? {action: 'tool', name: 'core/apply_patch', args: {patch: '*** Begin Patch\n*** Add File: /synthetic/note.txt\n+new\n*** End Patch'}} : {action: 'done', summary: '合成パッチ確認が完了しました。'});
     });
     await page.evaluate(() => { window.__cosVeniceSend = {sendViaUi: () => window.syntheticModelTurn()}; });
+    await page.addScriptTag({path: path.join(root, 'extension/venice-images.js')});
     await page.addScriptTag({path: path.join(root, 'extension/venice-agent.js')});
     const cdp = await context.newCDPSession(page), {frameTree} = await cdp.send('Page.getFrameTree');
     const {executionContextId} = await cdp.send('Page.createIsolatedWorld', {frameId: frameTree.frame.id, worldName: 'patch-render-check'});
     const catalog = JSON.parse(read('extension/_locales/ja/messages.json'));
     const injection = await cdp.send('Runtime.evaluate', {contextId: executionContextId, expression:
       `const catalog=${JSON.stringify(catalog)}; const chrome={i18n:{getMessage:key=>catalog[key]?.message??''},runtime:{sendMessage:async message=>(await fetch('https://venice.ai/synthetic-rpc',{method:'POST',body:JSON.stringify(message)})).json()}};\n` +
-      read('extension/venice-bridge.js') + '\n' + read('extension/venice-panel.js')});
+      read('extension/venice-bridge.js') + '\n' + read('extension/venice-images.js') + '\n' + read('extension/venice-panel.js')});
     assert.equal(injection.exceptionDetails, undefined);
     const panel = page.locator('#cos-venice-panel');
     await panel.locator('#state').filter({hasText: '待機中'}).waitFor();

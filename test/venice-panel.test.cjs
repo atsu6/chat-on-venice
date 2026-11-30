@@ -91,7 +91,7 @@ test('stop during a tool lets the tool finish and reports it, but starts no next
 
 test('panel is host-scoped, Shadow DOM based, idle on load, collapsible and registered at document_start', async t => {
   const entries = JSON.parse(read('manifest.json')).content_scripts.filter(row => row.js.includes('venice-panel.js'));
-  assert.deepEqual(entries, [{matches: ['https://venice.ai/*'], js: ['venice-panel.js'], world: 'ISOLATED', run_at: 'document_start'}]);
+  assert.deepEqual(entries, [{matches: ['https://venice.ai/*'], js: ['venice-images.js', 'venice-panel.js'], world: 'ISOLATED', run_at: 'document_start'}]);
   const h = agentHarness(t), panel = mount(h);
   await settled(() => panel.get('state').textContent === '待機中');
   assert.equal(h.brain.document.querySelector('#instruction'), null);

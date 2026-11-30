@@ -34,5 +34,12 @@
   "venice_popup_disconnected": {"message": "Disconnected in the app"},
   "venice_popup_endpoint": {"message": "Port $port$ · v$version$", "placeholders": {"port": {"content": "$1"}, "version": {"content": "$2"}}},
   "venice_popup_run_help": {"message": "Open venice.ai and use its page panel. Folder access and tools are approved separately for each run."},
-  "venice_popup_refresh": {"message": "Check again"}
+  "venice_popup_refresh": {"message": "Check again"},
+  "venice_observation_image": {"message": "Observed screen"},
+  "venice_attach_png": {"message": "Attach image (one PNG)"},
+  "venice_image_notice": {"message": "Up to 700KB and 4 million pixels. Running sends the image to Venice."},
+  "venice_remove_image": {"message": "Remove image"},
+  "venice_image_invalid": {"message": "Choose one PNG, up to 700KB and 4 million pixels."},
+  "venice_image_send_failed": {"message": "Could not confirm the image attachment or send. Check the native attachment, reload the page, then retry. No automatic resend was made."},
+  "venice_observation_elements": {"message": "Show UI elements"}
 }

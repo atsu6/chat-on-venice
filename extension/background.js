@@ -3633,11 +3633,12 @@ async function handleVeniceBridge(message, sender) {
       return {ok: true, result: reply.data};
     }
     const args = message.args ?? {};
-    if (args.surface !== 'core' || !['read', 'find', 'apply_patch', 'exec_command', 'write_stdin'].includes(args.tool) || (message.op === 'previewPatch' && args.tool !== 'apply_patch') || (message.op === 'execOutput' && args.tool !== 'exec_command')) throw new Error('Tool is not available on the Venice gateway');
+    const allowedTool = args.surface === 'core' && ['read', 'find', 'apply_patch', 'exec_command', 'write_stdin'].includes(args.tool) || args.surface === 'desktop' && args.tool === 'observe';
+    if (!allowedTool || (message.op === 'previewPatch' && args.tool !== 'apply_patch') || (message.op === 'execOutput' && args.tool !== 'exec_command')) throw new Error('Tool is not available on the Venice gateway');
     const reply = await call('/venice/tools', {method: 'POST', body: JSON.stringify({sender: source,
       ...(message.op === 'previewPatch' ? {preview: true} : {}),
       ...(message.op === 'execOutput' ? {output: true} : {}),
-      request: {runId, callId: args.callId, surface: 'core', tool: args.tool, args: args.args}
+      request: {runId, callId: args.callId, surface: args.surface, tool: args.tool, args: args.args}
     })});
     if (!reply.ok) throw new Error(`Venice local tool transport failed: ${reply.data?.error || reply.error || reply.status}`);
     return {ok: true, result: reply.data};

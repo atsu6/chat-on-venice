@@ -5,16 +5,20 @@
   const t = (key, fallback) => (typeof chrome !== 'undefined' && chrome.i18n?.getMessage(key)) || fallback;
   if (location.origin !== ORIGIN) return;
   let ready = false, supportsSendLimit = false, activeId = null, lastId = null, runId = null, stopping = false, revoked = false, ui;
+  let selectedImages = [], loadingImage = false;
   const post = (op, extra = {}) => window.postMessage({type: 'cos-venice-panel-request', op, ...extra}, ORIGIN);
   function sync() {
     if (!ui) return;
-    ui.run.disabled = !ready || Boolean(activeId) || !ui.instruction.value.trim();
+    ui.run.disabled = !ready || loadingImage || Boolean(activeId) || !ui.instruction.value.trim();
     ui.stop.disabled = (!activeId && (!runId || revoked)) || stopping;
     ui.instruction.disabled = Boolean(activeId);
     ui.maxSteps.disabled = Boolean(activeId);
     ui.maxSends.disabled = Boolean(activeId);
+    ui.image.disabled = Boolean(activeId) || loadingImage;
+    ui.removeImage.disabled = Boolean(activeId) || loadingImage;
   }
   function message(text) {
+    if (text.startsWith('VENICE_IMAGE_')) text = t('venice_image_send_failed', '画像の添付・送信を確認できませんでした。ネイティブの添付を確認し、ページを再読み込みしてから再試行してください。自動再送はしません。');
     if (text === 'VENICE_SEND_LIMIT_REACHED') text = t('venice_send_limit_reached', '送信上限に達したため停止しました。');
     if (text === 'VENICE_HISTORY_SAVE_FAILED') text = t('venice_history_save_failed', '履歴を保存できなかったため、次のステップには進みません。停止ボタンでrunを終了できます。');
     if (text === 'VENICE_UI_NETWORK_ERROR') text = revoked
@@ -47,6 +51,24 @@
       stopping = true;
       ui.state.textContent = '停止待ち';
       message('現在の処理が終わるのを待っています。');
+    }
+    if (data.event === 'observation') {
+      if (!Number.isInteger(data.index) || data.index < 1 || data.index > 40 || !Array.isArray(data.result?.content)) return;
+      let images;
+      try { images = window.__cosVeniceImages.fromResult({result: data.result}); } catch { return; }
+      const text = data.result.content.filter(part => part.type === 'text').map(part => part.text ?? '').join('\n').replace(/\0/g, ' ');
+      if (text.length > 64000) return;
+      const row = document.createElement('li'); row.className = 'observation';
+      const title = document.createElement('div'); title.textContent = `${String(data.index).padStart(2, '0')} / desktop/observe`;
+      const pre = document.createElement('pre'); pre.tabIndex = 0; pre.textContent = text;
+      row.append(title);
+      for (const image of images) {
+        const img = document.createElement('img'); img.src = `data:image/png;base64,${image.data}`;
+        img.alt = t('venice_observation_image', '観測した画面'); row.append(img);
+      }
+      const details = document.createElement('details'), summary = document.createElement('summary');
+      summary.textContent = t('venice_observation_elements', 'UI要素を表示'); details.open = images.length === 0; details.append(summary, pre); row.append(details);
+      ui.steps.append(row); ui.steps.scrollTop = ui.steps.scrollHeight; return;
     }
     if (data.event === 'find-result') {
       const out = data.result;
@@ -128,6 +150,7 @@
       message(networkError ? data.errorCode : String(data.event === 'done' ? data.summary ?? '' : data.error ?? '処理を終了しました。'));
       if (networkError && data.historyError) ui.message.textContent += '\n' + t('venice_network_history_failed', '失敗履歴の保存も確認できませんでした。');
       activeId = null;
+      if (data.event === 'done') { selectedImages = []; ui.image.value = ''; ui.imagePreview.replaceChildren(); ui.removeImage.hidden = true; }
       stopping = false;
     }
     sync();
@@ -155,11 +178,13 @@
         textarea { display:block; width:100%; min-height:88px; max-height:180px; resize:vertical; padding:10px; border:1px solid var(--vp-line); border-radius:8px; background:var(--vp-field); }
         .controls { display:flex; align-items:end; gap:8px; margin-top:12px; } .limit { margin-right:auto; } .limit label { font-size:12px; font-weight:400; color:var(--vp-muted); }
         input { width:76px; height:36px; padding:5px 8px; border:1px solid var(--vp-line); border-radius:7px; background:var(--vp-field); }
+        label[for=image] { margin-top:12px; } input[type=file] { width:100%; height:auto; padding:7px; } #imagePreview img,.observation img { display:block; max-width:100%; max-height:160px; object-fit:contain; margin:8px 0; }
+        #imageNotice { font-size:12px; color:var(--vp-muted); margin:6px 0; } .observation { white-space:normal; min-width:0; } .observation pre { white-space:pre; overflow:auto; max-height:160px; }
         #run { background:var(--vp-accent); color:var(--vp-on-accent); border-color:var(--vp-accent); } #stop:not(:disabled) { color:var(--vp-red); }
         ol { list-style:none; padding:0; margin:12px 0 0; max-height:160px; overflow:auto; border-top:1px solid var(--vp-line); }
         ol:empty { display:none; } li { padding:7px 0; font:13px/1.6 ui-monospace,'SF Mono',monospace; white-space:nowrap; min-width:max-content; }
         li[data-ok=false] { color:var(--vp-red); } li[data-ok=true] { color:var(--vp-green); }
-        ol:has(.patch-preview, .exec-output, .find-output) { max-height:280px; }
+        ol:has(.patch-preview, .exec-output, .find-output, .observation) { max-height:280px; }
         ol:has(details[open]) { max-height:min(400px,45dvh); }
         li.patch-preview, li.exec-output, li.find-output { white-space:normal; min-width:0; color:var(--vp-ink); }
         .patch-preview pre, .exec-output pre, .find-output pre { margin:8px 0; max-height:280px; overflow:auto; white-space:pre; font:12px/1.6 ui-monospace,'SF Mono',monospace; }
@@ -187,6 +212,11 @@
         element('form', {},
           element('label', {for: 'instruction'}, '指示'),
           element('textarea', {id: 'instruction', rows: '3', required: '', placeholder: '例：ページを開いて見出しを調べる'}),
+          element('label', {for: 'image'}, t('venice_attach_png', '画像を添付（PNG 1枚）')),
+          element('input', {id: 'image', type: 'file', accept: 'image/png', 'aria-describedby': 'imageNotice'}),
+          element('p', {id: 'imageNotice'}, t('venice_image_notice', '700KB・400万画素まで。実行すると画像をVeniceへ送信します。')),
+          element('div', {id: 'imagePreview'}),
+          element('button', {id: 'removeImage', type: 'button', hidden: ''}, t('venice_remove_image', '画像を外す')),
           element('div', {class: 'controls'},
             element('div', {class: 'limit'},
               element('label', {for: 'maxSteps'}, '最大ステップ数'),
@@ -201,10 +231,10 @@
         element('p', {id: 'message', role: 'status'}, 'エージェントに接続しています…')));
     shadow.replaceChildren(style, section);
     document.body.appendChild(host);
-    ui = Object.fromEntries(['instruction', 'maxSteps', 'maxSends', 'run', 'stop', 'steps', 'state', 'message'].map(id => [id, shadow.getElementById(id)]));
+    ui = Object.fromEntries(['instruction', 'maxSteps', 'maxSends', 'run', 'stop', 'steps', 'state', 'message', 'image', 'removeImage', 'imagePreview'].map(id => [id, shadow.getElementById(id)]));
     shadow.querySelector('form').addEventListener('submit', event => {
       event.preventDefault();
-      if (activeId || !ready || !ui.instruction.value.trim() || !event.target.reportValidity()) return;
+      if (activeId || loadingImage || !ready || !ui.instruction.value.trim() || !event.target.reportValidity()) return;
       if (ui.maxSends.value !== '' && !supportsSendLimit) {
         message(t('venice_send_limit_reload', '送信上限を使うには開発用拡張を再読み込みしてください。')); return;
       }
@@ -217,8 +247,25 @@
       message('');
       sync();
       post('run', {id: activeId, instruction: ui.instruction.value, maxSteps: ui.maxSteps.valueAsNumber,
-        ...(ui.maxSends.value === '' ? {} : {maxSends: ui.maxSends.valueAsNumber})});
+        ...(ui.maxSends.value === '' ? {} : {maxSends: ui.maxSends.valueAsNumber}),
+        ...(selectedImages.length ? {images: selectedImages} : {})});
     });
+    ui.image.addEventListener('change', async () => {
+      if (activeId || loadingImage) return;
+      selectedImages = []; ui.imagePreview.replaceChildren(); ui.removeImage.hidden = true;
+      const files = [...ui.image.files];
+      if (!files.length) return;
+      if (files.length !== 1 || files[0].type !== 'image/png' || files[0].size > window.__cosVeniceImages.MAX_BYTES) { message(t('venice_image_invalid', 'PNG 1枚・700KB・400万画素までを選んでください。')); ui.image.value = ''; return; }
+      loadingImage = true; sync();
+      try {
+        const data = await new Promise((resolve, reject) => { const reader = new window.FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error('read failed')); reader.readAsDataURL(files[0]); });
+        selectedImages = window.__cosVeniceImages.validate([{name: files[0].name, mimeType: files[0].type, data}]);
+        const img = document.createElement('img'); img.src = `data:image/png;base64,${selectedImages[0].data}`; img.alt = selectedImages[0].name;
+        ui.imagePreview.append(img); ui.removeImage.hidden = false; message('');
+      } catch { selectedImages = []; ui.image.value = ''; message(t('venice_image_invalid', 'PNG 1枚・700KB・400万画素までを選んでください。')); }
+      finally { loadingImage = false; sync(); }
+    });
+    ui.removeImage.addEventListener('click', () => { if (activeId || loadingImage) return; selectedImages = []; ui.image.value = ''; ui.imagePreview.replaceChildren(); ui.removeImage.hidden = true; sync(); });
     ui.instruction.addEventListener('input', sync);
     ui.stop.addEventListener('click', () => {
       if ((!activeId && !runId) || stopping) return;

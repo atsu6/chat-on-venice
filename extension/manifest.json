@@ -44,7 +44,7 @@
   "content_scripts": [
     {
       "matches": ["https://venice.ai/*"],
-      "js": ["venice-recon.js", "venice-sse.js", "venice-send.js", "venice-agent.js", "usage.js"],
+      "js": ["venice-recon.js", "venice-sse.js", "venice-images.js", "venice-send.js", "venice-agent.js", "usage.js"],
       "world": "MAIN",
       "run_at": "document_start"
     },
@@ -56,7 +56,7 @@
     },
     {
       "matches": ["https://venice.ai/*"],
-      "js": ["venice-panel.js"],
+      "js": ["venice-images.js", "venice-panel.js"],
       "world": "ISOLATED",
       "run_at": "document_start"
     }
