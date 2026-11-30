@@ -296,8 +296,16 @@ profile / APIキー・権限とMCP設定、ローカルProject・承認・ツー
 専用5ケース廃止・新規8ケース、混在検査と共通i18nの継続先は`venice-connection-ui-retirement.md`。
 最終標準verifyは10,782 passed / 0 failed / 218 skipped。CJS142件、typecheck / buildと4実Electron検査も成功した。
 
+## 第十四段階: 旧Browser動作設定を共有の接続・記録管理から分離する
+
+実装`13d6cedd`。旧background tab / refresh / browser preferences / title / auto compact設定のDOM・参照と専用presentersを削除した。
+共有port / Disconnect・記録容量は同じagents-browser routeの「接続と履歴」へ残し、メニューと検索から到達できる。
+保存済みui値と未設定、sessionsの閾値・compaction設定・旧acknowledgementは保持する。main / preload / sharedと拡張の契約は変更しない。
+専用11ケース廃止・新規7ケースと混在検査の継続先は`venice-browser-settings-retirement.md`。
+最終標準verifyは10,778 passed / 0 failed / 218 skipped。CJS142件、typecheck / buildと実Electron2検査も成功した。
+
 ## 次のまとまり
 
-非表示Browserページに残る旧background tab / refresh / browser preferences等の動作設定を、共通bridge port・Disconnect・履歴保存から切り分ける。
+残る非表示Goal / Models / Workers設定UIの参照を、共通の資格情報・ツール管理から分離する。
 参照中の翻訳や保存済み設定だけを先に削除しない。ローカルProject・承認・ツール・履歴・通知・Core Stopと互換receiptを維持する。
 Desktop AX / visionへの拡張より先に行う。通常版の操作、追加実Venice送信、push・PRはこの作業に含めない。

@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-30
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧接続案内・ログインと実行ブラウザー選択UIを削除し、拡張導入はVeniceから直接開けるようにした。共通フォーム・資格情報・権限と保存済み設定は維持。次は残る非表示Browser動作設定の参照整理。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧Browser動作設定とrefresh案内を削除し、共通の「接続と履歴」を可視化した。資格情報・権限・記録管理と保存済み設定は維持。次は残るGoal / Models / Workers設定UIを共通管理から分離する。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -444,3 +444,15 @@ Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確�
 初回全体の2失敗は、未使用glyph定義と旧Continue前提の混在assertを修正して解消した。判定やtimeout・skipの緩和はない。
 導入図の狭幅重なりも解消し、現行Veniceからの導入・共通Plugins設定を含めPNG46件と結果JSON3件を保持する。
 通常版・常用開発アプリ・個人用Chromeは未操作。実送信、push・PR操作も0。詳細と廃止台帳は`venice-connection-ui-retirement.md`。
+
+### ChatGPT整理 — 旧Browser設定を削除し、共通の接続・記録管理を可視化
+
+実装`13d6cedd`。旧タブ配置・refresh / preference・ChatGPT表示と自動compact設定のrenderer所有者を削除した。
+共通port / Disconnect・記録容量は既存routeの「接続と履歴」に残し、メニューと検索から使えるようにした。
+保存済みui / sessions / compaction値・optionalの未設定とacknowledgementは保持し、共有保存で閾値を再計算しない。
+
+標準verifyは初回から**10,778 passed / 0 failed / 218 skipped、532 passed / 0 failed / 20 skippedファイル**（552ファイル）。
+親10,782から専用11ケース廃止・新規7ケースで差し引き−4、全ファイル照合で説明不能な増減0・skip不変。
+CJS142件、関連386件と最終layout / i18n / main texts 80件、typecheck / build、実Electronの2検査が成功した。
+ja/en・1280px / 800pxの共有設定・記録容量dialogと設定検索を確認し、PNG17枚・結果JSON1件を保持する。
+通常版・個人用Chromeは未操作。常用開発版の再起動、実Venice送信、push・PR操作も0。範囲と台帳は`venice-browser-settings-retirement.md`。

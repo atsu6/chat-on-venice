@@ -4438,3 +4438,44 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 ### 次に確認したいこと
 
 - 残る旧Browser動作設定の所有者を、共通接続・履歴保存から切り分ける。保存済み値・資格情報・権限とローカルProject・承認・ツール・履歴・通知・Core Stopを維持する。
+
+
+## 2026-11-30 — 旧Browser動作設定と共有の接続・履歴管理
+
+### 分かったこと
+
+- 実装`13d6cedd`、比較元`79fd3f69`。backgroundChats / backgroundPlacement / browserOnly / autoRefreshPlugins、旧overwrite / durations、title確認・auto compact / threshold / handoff lengthのUIを削除した。
+  rendererのbrowser-preferences / plugin-refresh-offer / plugin-refresh-reminderとResetの初期化・DOM・専用CSSも削除した。
+  旧Resetだけを検査する実Electronチェック1本と重み1行を外し、共有検索・現行Veniceの画面検査を継続した。CI workflowとpush条件は変更していない。
+- 共通のport / Disconnect・記録ストレージ管理は、既存agents-browser routeの「接続と履歴」として可視化した。メニューと設定検索の両方から到達する。
+  portのCLF_BRIDGE_PORTS override・失敗復旧、paired時だけのDisconnect、容量変更と明示確認付きcleanupの既存契約は維持する。
+  通常の設定保存は旧ui値とoptionalの未設定、sessions.advisoryTokens / limitTokens / checkWebChatTitlesとcompaction.auto / autoTokens / handoffLengthを保持する。
+  廃止したthresholdから閾値を導出し直さない。record=true / retainDays=0は従来の不変条件のまま。handoffPrompt編集は別の所有者として残す。
+- 旧refresh acknowledgementのlocalStorageは読み書き・削除せず、旧設定をOFFにする移行も追加していない。
+  backendのbrowserPreferences / plugin-refresh API・共通のextension preference receiptは残す。main / preload / shared・拡張・依存ファイルの変更は0。
+  ローカルProject・承認・ツール・記録・履歴・通知とCoreのプロセスStopは変更していない。
+- mainの90関数は専用1削除・変更2・本文不変87、chatの362関数は専用2削除・変更2・本文不変358。
+  id付きinput / select / textareaは151→141で削除は旧10コントロールだけ、残る開始タグの変更は0。
+  新しい見出しと説明2キーをja/enへ登録。専用32キーを13カタログから削除し、それ以外の既存値変更は0。
+  共通エラー文言`Could not save settings.`と参照中・動的文言は残した。
+- 専用11ケース廃止・新規7ケース。混在テストのdirty-field・遅延save・reject後の再試行は、残るworker数・表示時刻のコントロールで継続した。
+  全コントロールの保存listener検査、記録の不変条件・port・Desktop権限・録画容量とcleanupのassertは維持する。新規skipやtimeoutの緩和はない。
+  初回対象検査の初期化失敗は、削除済みautoRefreshPluginsのchange listener残りを外して解消した。Disconnect検査のfixtureは既存条件どおりpaired=trueにした。
+- 関連10ファイル386件、最終layout / i18n / main textsの3ファイル80件、通常npm test入口のCJS142件が成功した。
+  標準verifyは初回から終了コード0、**10,778 passed / 0 failed / 218 skipped、532 passed / 0 failed / 20 skippedファイル**（552ファイル）。
+  親10,782 − 11 ＋ 7 = 10,778。全554→552ファイルを照合して説明不能な増減0・skip不変を確認した。
+  差は専用3ファイルの2 / 2 / 4件、part1の1件・part3の2件廃止と新規7件だけ。廃止名は`venice-browser-settings-retirement.md`。
+- typecheck / build、実Electronのvenice-workspace / settings-searchが成功した。
+  現行Veniceの「接続と履歴」と記録容量dialogをja/en・1280px / 800pxで確認した。旧説明・重複見出しを外し、既存の設定カードと文字サイズを使う。
+  設定検索では記録容量へのfocus / in-viewと他の共有設定への遷移を確認した。容量dialogは開いて閉じるだけで、clearImageStorageは0呼出し。
+  証拠はGit除外の`outputs/venice-browser-settings-checks/`。PNG17枚 / 結果JSON1件とログ、retired-cases / retired-catalog-keys / preservation-audit / catalog-audit / count-accounting / ui-inventoryを保持する。
+  通常版・個人用Chromeは未操作。常用開発アプリの再起動、実Venice送信、push・PR操作も0。
+
+### 不明なこと
+
+- 常用開発アプリを使った実機受け入れは未実施。今回は隔離userData・合成backendの実Electronで、実拡張の切断・port変更・記録データの削除は行っていない。
+- 非表示Goal / Models / Workers設定には専用参照が残る。共通の資格情報・ツール管理との分離は次のまとまりへ引き継ぐ。
+
+### 次に確認したいこと
+
+- 残る旧設定UIを、保存済み値と共通の資格情報・権限・ツール管理を維持して整理する。ローカルProject・承認・履歴・通知・Core Stopは残す。
