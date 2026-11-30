@@ -4719,3 +4719,11 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 ### 次に確認したいこと
 
 - 同文書の境界からGoal / Loop editor・request・app commandをまとまりで整理し、共通の保存データ・本文draft・process Stopと既存APIを残す。
+
+
+### Goal / Loop参照ケースの追加調査
+
+- 上記c9ed9935の32宣言を本文まで読み、literal it.each換算41caseを専用UI候補25caseと混在16caseへ分類した。
+  i18n・recording / bridge・first-messageの復元・local session / exact ACK・compact / cancel・本文draft・shared recovery / timer・modifier配送の11宣言を、共通assertが残る混在として扱う。
+- 全名・本文・理由はoutputs/venice-composer-plan-checks/goal-case-classification.json。再生成用のsource inventoryも同じ場所へ保存した。
+  これは次の所有者へ渡す調査で、既存test削除・assert変更・collection件数変更は0。実装時の専用ケース廃止台帳と最終件数照合は、実装の差分に対して確定する。

@@ -385,3 +385,17 @@ tasks:cancelの既存台帳・TaskProgress型までrendererの旧UIと一緒に�
 
 ここに列挙したのは削除リストではなく所有境界。テストの専用 / 混在の全数台帳は実装時に作り、共通assertを保つ。
 今回の終了時点ではGoal / Loopの製品コードやテストは追加で変更していない。
+
+
+#### 旧Goalの参照ケースを先に分類した（製品・テストは未変更）
+
+c9ed9935を対象に、上記DOM / APIのcallerを含む32宣言を本文まで読んだ。
+ソースのliteral it.eachを展開した調査値は41case。専用UIの整理候補21宣言 / 25caseと、共通assertを分離して残す混在11宣言 / 16caseに分類した。
+これをそのまま削除許可リストとして使わず、実装時の差分と最終collection件数へ照合する。
+全名・現本文・分類理由はoutputs/venice-composer-plan-checks/goal-case-classification.json、一覧再生成は同ディレクトリのgoal-inventory.cjs。
+
+混在していたのはi18n、recording / bridge接続、拒否された本文の復元、20件のlocal session、exact ACKの選択、
+compact / cancel、draftのchat往復、無関係なcomposer draftの保持、shared recovery timer、手動本文、modifier配送の11宣言。
+特にshared recoveryの4variantをGoal表示とまとめて削除しない。Goal状態の設定を除き、残る共通assertを実際の共有control / 入力経路で継続する。
+Astraのdelivery検査は、モデルをfixture条件として使っているがassertは旧Goal / finish行に限られるため専用UI候補とした。
+通常のモデル選択・共通outbox・Core Stopと既存backendのテストは、この参照一覧の外でも維持する。
