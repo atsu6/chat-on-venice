@@ -2,6 +2,7 @@
 // No provider requests, installed-app state or user's browser are touched.
 const {app, BrowserWindow} = require('electron');
 const {withoutScripts} = require('./ui-check-page.cjs');
+const {resizeWindow} = require('./ui-check-window.cjs');
 const {fixtureConfigSource, BENIGN_RENDERER_ERRORS} = require('./fixtures/app-defaults.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -50,6 +51,20 @@ app.whenReady().then(async () => {
       await import('/main.ts');
       const {setLanguage}=await import('/i18n.ts');
       window.fixture={setLanguage,push:()=>handlers.get('onStateChanged')?.(state)};
+      window.fixture.incompleteGit=async()=>{
+        const {createFilePanel}=await import('/file-panel.ts');
+        const {t}=await import('/i18n.ts');
+        const host=document.createElement('div');host.id='incompleteGitCheck';
+        host.style.cssText='position:fixed;inset:20px;z-index:10000;background:var(--bg);display:flex';
+        document.body.append(host);
+        window.api.getProjectGitSnapshot=projectId=>ok({projectId,state:'ready',changes:[],truncated:true,revision:'omitted-name',currentBranch:'main',branches:[],branchesTruncated:false,checkpoints:[]});
+        const panel=createFilePanel({host,mount:host,reviewOnly:true});
+        panel.update({id:'synthetic-omitted',name:'Synthetic incomplete Git changes',path:'/synthetic',createdAt:1});
+        await panel.show();
+        const pane=host.querySelector('.review-panel');pane.style.cssText='position:static;width:100%;max-width:none;height:100%';
+        return {expected:t('More changes exist than can be shown at once.'),clean:t('Working tree is clean')};
+      };
+
       window.fixtureReady=true;
     `;
     server=await createServer({configFile:false,root:path.join(root,'src/renderer'),server:{host:'127.0.0.1',port:0},plugins:[{
@@ -138,7 +153,7 @@ app.whenReady().then(async () => {
     for (const [key,value] of Object.entries({followUp:'queue',enterSends:false,playfulContinue:true,mentionCore:false,mentionPlugins:true,tourDone:true,backgroundChats:false,backgroundPlacement:'group',browserOnly:true,autoRefreshPlugins:false,autoRefreshPluginsAsked:false})) assert.equal(saved[key],value,key);
     await js(`document.getElementById('backToChat').click();window.fixture.setLanguage('ja')`);
     await until('document.getElementById("openVenice").textContent === "Veniceを開く"');
-    win.setSize(800,900);await capture('history-ja-narrow');await checkInstallation('ja-narrow');
+    await resizeWindow(win,800,900);await capture('history-ja-narrow');await checkInstallation('ja-narrow');
     assert.ok(await visible('#openVenice'));
     assert.ok(await js(`(()=>{const n=document.getElementById('openVenice').getBoundingClientRect();return n.left>=0&&n.right<=innerWidth&&n.bottom<=innerHeight})()`));
     await js(`document.getElementById('workspaceSettings').click();document.querySelector('[data-tab="general"]').click()`);
@@ -165,10 +180,22 @@ app.whenReady().then(async () => {
     const calls=await js('window.fixtureCalls');
     const forbidden=['sendInput','planTask','goalOpening','requestChatModels','resetSwarm','runScheduleNow','chatgptProjectChoices','markTourDone','openChatGpt','signOutChatGpt','showCosBrowser','browserPreferences','resetPluginRefresh','answerPluginRefreshOffer','clearImageStorage'];
     assert.deepEqual(calls.filter(c=>forbidden.includes(c.method)),[]);
+    for (const [locale,width] of [['en',1280],['ja',800]]) {
+      await resizeWindow(win,width,900);
+      await js(`window.fixture.setLanguage(${JSON.stringify(locale)})`);
+      const snapshot=await js('window.fixture.incompleteGit()');
+      await until(`document.querySelector('#incompleteGitCheck .file-changes-limit')?.textContent === ${JSON.stringify(snapshot.expected)}`);
+      const text=await js(`document.getElementById('incompleteGitCheck').innerText`);
+      assert.ok(text.includes(snapshot.expected),JSON.stringify({text,...snapshot}));
+      assert.ok(!text.includes(snapshot.clean),JSON.stringify({text,...snapshot}));
+      assert.ok(await visible('#incompleteGitCheck .file-changes-limit'));
+      await capture('incomplete-git-'+locale);
+      await js(`document.getElementById('incompleteGitCheck').remove()`);
+    }
     const errors=await js('window.fixtureErrors');assert.deepEqual(errors,[]);
-    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,locales:['en','ja'],widths:[1280,800],errors};
+    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,incompleteGitSnapshot:true,locales:['en','ja'],widths:[1280,800],errors};
     fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(result,null,2));
-    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','connection-en-desktop.png','connection-ja-narrow.png','recording-storage-en-desktop.png','recording-storage-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
+    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','connection-en-desktop.png','connection-ja-narrow.png','recording-storage-en-desktop.png','recording-storage-ja-narrow.png','incomplete-git-en.png','incomplete-git-ja.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
     console.log('PASS: Venice workspace, General preferences, retained history and shared access. '+output);
   } finally {win?.destroy();await server?.close()}
   app.exit(0);

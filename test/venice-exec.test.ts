@@ -68,6 +68,16 @@ it('runs echo through host_admitted in the first grant root with separate output
   expect((await gateway.call({ ...request(g.runId), tool: 'apply_patch', args: { patch: '' } }, sender)).error).toBe('TOOL_NOT_GRANTED');
 });
 
+it('preserves a killed process status through the Venice gateway and retained call result', async () => {
+  const g = await grant();
+  // POSIX delivers a real signal; Windows uses the equivalent explicit status (no POSIX signals).
+  const cmd = nodeCommand('process.stdout.write("signal-ready\\n", () => process.platform === "win32" ? process.exit(137) : process.kill(process.pid, "SIGKILL"))');
+  const req = request(g.runId, cmd);
+  const reply = await gateway.call(req, sender);
+  expect(result(reply)).toMatchObject({ exitCode: 137, running: false, stdout: 'signal-ready\n', stderr: '' });
+  expect(await gateway.call(req, sender)).toEqual(reply);
+});
+
 it('rejects native, virtual, traversal and symlink cwd escapes, including another globally approved root', async () => {
   const g = await grant(); const spawn = vi.spyOn(unifiedExecManager, 'execCommand');
   for (const workdir of [outside, '/other', '/granted/../other', '/granted/escape']) {

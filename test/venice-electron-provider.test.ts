@@ -91,6 +91,29 @@ it('keeps auth/protocol before rejection and leaves dedicated hello, Venice tool
   }
 });
 
+it('keeps Venice HTTP body errors explicit without bypassing authentication or the retired-provider gate', async () => {
+  configureChatProvider('venice');
+  const base = `http://127.0.0.1:${port}`;
+  const paired = await fetch(base+'/pair', {method:'POST', headers:{'content-type':'application/json','x-extension-protocol':'15'}, body:JSON.stringify({reuse:true})});
+  expect(paired.status).toBe(200);
+  const {token} = await paired.json();
+  const headers = {'authorization':`Bearer ${token}`, 'x-extension-protocol':'15', 'content-type':'application/json'};
+  for (const route of ['/venice/grant/request','/venice/run/event']) {
+    const unauth = await fetch(base+route, {method:'POST', body:'{bad json'});
+    expect(unauth.status).toBe(401);
+    const broken = await fetch(base+route, {method:'POST', headers, body:'{bad json'});
+    expect(broken.status).toBe(400); expect(await broken.json()).toEqual({error:'bad_request'});
+    for (const body of ['null','{}']) {
+      const empty = await fetch(base+route, {method:'POST', headers, body});
+      expect(empty.status).toBe(400); expect(await empty.json()).toEqual({error:'invalid_venice_sender'});
+    }
+    const large = await fetch(base+route, {method:'POST', headers, body:JSON.stringify({a:'x'.repeat(3*1024*1024)})});
+    expect(large.status).toBe(413); expect(await large.json()).toEqual({error:'body_too_large'});
+  }
+  const retired = await fetch(base+'/commands/redeem', {method:'POST', headers, body:'{bad json'});
+  expect(retired.status).toBe(410); expect(await retired.json()).toEqual({error:'chatgpt_provider_disabled'});
+});
+
 it('continues to write and read canonical Venice history without rewriting provider settings', async () => {
   configureChatProvider('venice');
   const session = await createSession({title:'Venice synthetic history'});
