@@ -808,7 +808,6 @@ it('sends a new chat at once with Automatic when no model list is readable and n
   const discover = vi.fn(async () => ({ ok: true, data: { state: 'unavailable', requestedAt: 1, observedAt: null, models: [] } }));
   (w as any).api.requestChatModels = discover;
   const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
-  expect(w.document.getElementById('composerModelLabel')!.textContent).toBe('Automatic');
   input.value = 'Hello from a Go account';
   (w.document.getElementById('chatSend') as HTMLButtonElement).click();
   await settle();
@@ -819,18 +818,16 @@ it('sends a new chat at once with Automatic when no model list is readable and n
 
 it('preserves the draft and refuses send while model discovery cannot confirm the default model', async () => {
   // The default is an exact request: without a list it is never replaced by Automatic (#864).
-  const { w, live } = await boot([], false, [], [], { defaultChatModel: 'gpt-6' });
+  const { w, live } = await boot([], false, [], [], { defaultChatModel: 'gpt-6', noModels: true });
   const discover = vi.fn(async () => ({ ok: true, data: { state: 'unavailable', requestedAt: 1, observedAt: null, models: [] } }));
   (w as any).api.requestChatModels = discover;
-  (w.document.getElementById('refreshComposerModels') as HTMLButtonElement).click();
-  await settle();
   const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
   input.value = 'Keep this until a real model is selected';
   (w.document.getElementById('chatSend') as HTMLButtonElement).click();
   await settle();
   expect(input.value).toBe('Keep this until a real model is selected');
   expect(live.sent).toHaveLength(0);
-  expect(discover).toHaveBeenCalledTimes(2); // Manual Reload, then automatic discovery on Send.
+  expect(discover).toHaveBeenCalledTimes(1); // Saved exact-model admission still checks the catalog on Send.
   expect(w.document.body.textContent).toContain('Model discovery could not confirm your selection');
   expect(w.document.querySelector('.pending-message')).toBeNull();
 });

@@ -288,18 +288,13 @@ describe('app interface localization', () => {
     const { initChatModels, confirmedComposerModel } = await import('../src/renderer/chat-models.js');
     initChatModels();
     onModels({ state: 'ready', requestedAt: 1, observedAt: 2, models: [{ id: 'gpt-6-astra', label: 'GPT-6 Astra', efforts: ['high', 'max'], aliases: [] }] });
-    const effort = document.getElementById('composerReasoning') as HTMLSelectElement;
-    const model = document.getElementById('composerModel') as HTMLSelectElement;
-    expect([...effort.options].map(option => option.value)).toEqual(['high', 'max']);
-    expect([...effort.options].map(option => option.textContent)).toEqual(['高', '最高']);
-    expect(model.value).toBe('gpt-6-astra');
     expect(confirmedComposerModel()).toEqual({ model: 'gpt-6-astra', reasoningEffort: 'high' });
+    const { chatModelName } = await import('../src/renderer/chat-models.js');
+    expect(chatModelName('gpt-6-astra', 'high')).toBe('GPT-6 Astra · 高');
     const { communicationTitle } = await import('../src/renderer/agent-communication.js');
     expect(communicationTitle({ from: 'worker-1', to: 'prime', message: { text: '[worker-1 is awake again] Save' } } as any)).toBe('worker-1 已恢复工作');
-    const option = effort.options[0];
     setLanguage('en');
-    expect(effort.options[0]).toBe(option);
-    expect(option!.textContent).toBe('High');
+    expect(chatModelName('gpt-6-astra', 'high')).toBe('GPT-6 Astra · High');
     expect(confirmedComposerModel()).toEqual({ model: 'gpt-6-astra', reasoningEffort: 'high' });
   });
 

@@ -272,7 +272,7 @@ it('gives twenty rapid New Chat sends independent visible local chats before any
     await waitFor(() => expect(sendInput).toHaveBeenCalledTimes(index + 1));
     await waitFor(() => expect(doc.querySelector(`.sess.is-sel[data-id="${rows[index]!.sessionId}"]`)).not.toBeNull());
     expect(doc.querySelector(`[data-input-id="${rows[index]!.id}"]`)?.textContent).toContain(rows[index]!.text);
-    expect((doc.getElementById('composerModel') as HTMLSelectElement).value).toBe('gpt-5.6-sol');
+    expect(rows[index]!.model).toBe('gpt-5.6-sol');
   }
   expect(setInputAutomation).not.toHaveBeenCalled();
   expect(setSessionAutomation).not.toHaveBeenCalled();

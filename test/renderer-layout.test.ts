@@ -184,19 +184,18 @@ it('titles every settings page the same way, Activity included', () => {
 
 
 
-it('places context before the model picker and retains its read-only context dialog', () => {
+it('retains context beside the send control and its read-only dialog', () => {
   const group = document.getElementById('attachmentMenu')!.parentElement!;
   expect(group.classList.contains('composer-primary-controls')).toBe(true);
-  expect(document.getElementById('contextMeter')!.nextElementSibling?.id).toBe('modelMenu');
+  expect(document.getElementById('contextMeter')!.nextElementSibling?.className).toBe('send-control');
   expect(document.getElementById('contextMeterInfo')!.parentElement?.id).toBe('contextMeter');
 });
 
 it('keeps composer actions on one row by compacting labels instead of stacking at narrow widths', () => {
   expect(css).not.toContain('@media (max-width: 1000px)');
   expect(css).toContain('container: chat-session / inline-size');
-  expect(css).toMatch(/@container chat-session \(max-width: 520px\)[\s\S]*?\.composer \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 84px\) 36px;/);
+  expect(css).toMatch(/@container chat-session \(max-width: 520px\)[\s\S]*?\.composer \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto 36px;/);
   expect(css).toMatch(/@container chat-session \(max-width: 520px\)[\s\S]*?#contextMeterCompact \{ display: none; \}/);
-  expect(css).toMatch(/@container chat-session \(max-width: 520px\)[\s\S]*?\.composer #modelMenu \{ width: 84px; max-width: 84px; \}/);
 });
 
 it('centers the accessible Chats refresh icon without an extra grid text row', () => {

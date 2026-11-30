@@ -93,8 +93,6 @@ const scopeLabel = (skill: LibrarySkill): string => skill.scope === 'repo' ? t('
 /** The app's own slash commands, offered in the composer menu and recognized when typed at the start of a message. */
 export const APP_COMMANDS = [
   // Codex's slash commands, each opening what the app already has.
-  { command: 'model', name: 'Model', description: 'Choose the model for this chat.', glyph: 'i-sparkle' },
-  { command: 'reasoning', name: 'Reasoning', description: 'Choose how long the model thinks.', glyph: 'i-bolt' },
   { command: 'new', name: 'New chat', description: 'Start a new chat.', glyph: 'i-plus' },
   { command: 'rename', name: 'Rename', description: 'Rename this chat in the app.', glyph: 'i-pencil' },
   { command: 'pin', name: 'Pin', description: 'Pin or unpin this chat at the top of its list.', glyph: 'i-pin' },

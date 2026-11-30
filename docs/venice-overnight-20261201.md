@@ -13,4 +13,4 @@
 5. 旧ChatGPT起動 / 再注入 / 実行の残存を分類。共通APIと履歴互換を説明して残し、使わない旧経路を完了と混同しない。
 6. 最終候補で標準verify・CJS・typecheck / build、isolated実Electronと合成の連結検証。前後の全case収支、廃止理由、実測と未測定を記録してローカルcommit / FF統合する。
 
-現在: 1完了。専用4caseを廃止し、共有handoff履歴・復旧epochのassertは継続。新規4case、関連8ファイル498 passed / 0 failed、typecheck / buildと実Electron composer検査が成功。全体収支は最後の候補で照合する。次は2。
+現在: 1完了。専用4caseを廃止し、共有handoff履歴・復旧epochのassertは継続。新規4case、関連8ファイル498 passed / 0 failed、typecheck / buildと実Electron composer検査が成功。全体収支は最後の候補で照合する。2も完了。モデル選択UIの専用17caseを廃止・4caseを追加し、exact default / saved retry / recorded labelは維持。型・build・関連テストと実Electronの共有操作を検証。台帳は`venice-model-ui-retirement.md`。次は3 / 4。

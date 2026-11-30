@@ -94,8 +94,8 @@ it('keeps inline /prompt in Skill selection and leading /prompt in app commands'
   expect(f.host.querySelector('[data-skill-id="plan"]')).not.toBeNull();
   expect([...f.host.querySelectorAll<HTMLElement>('.slash-menu-option')].some(row => row.title === '/plan')).toBe(false);
   expect(f.command).not.toHaveBeenCalled();
-  f.type('/prompt model'); await settle();
-  expect([...f.host.querySelectorAll<HTMLElement>('.slash-menu-option')].some(row => row.title === '/model')).toBe(true);
+  f.type('/prompt review'); await settle();
+  expect([...f.host.querySelectorAll<HTMLElement>('.slash-menu-option')].some(row => row.title === '/review')).toBe(true);
 });
 
 it('finds an @ reference in linear time, however much text comes before it', () => {

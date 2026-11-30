@@ -713,21 +713,14 @@ it('keeps an unregistered /image intact without setting the provider-only flag',
 it('lists the Codex slash commands in the composer menu', async () => {
   const { w, input } = await slash('');
   const listed = [...w.document.querySelectorAll<HTMLElement>('#skillPicker .slash-menu-option')].map(row => row.title);
-  expect(listed).toEqual(expect.arrayContaining(['/model', '/reasoning', '/new', '/rename', '/pin',
+  expect(listed).toEqual(expect.arrayContaining(['/new', '/rename', '/pin',
     '/status', '/review', '/init', '/usage', '/plugins', '/pet', '/feedback', '/copy', '/export', '/find']));
   expect(listed).not.toContain('/goal');
   expect(listed).not.toContain('/loop');
   expect(input.value).toBe('/');
 });
 
-it('opens the model picker with /model (/reasoning opens the same picker)', async () => {
-  for (const command of ['model', 'reasoning']) {
-    const { w, row } = await slash(command);
-    row!.click(); await settle();
-    expect((w.document.getElementById('modelMenu') as HTMLDetailsElement).open).toBe(true);
-    break;
-  }
-});
+
 
 it('renames the open chat with /rename', async () => {
   const { w, row, input } = await slash('rename');
@@ -784,8 +777,10 @@ it('keeps a typed /goal a Skill directive when a Skill has that name', async () 
 it('offers chat-only commands only while a chat is open', async () => {
   const { w } = await slash('', false);
   const listed = [...w.document.querySelectorAll<HTMLElement>('#skillPicker .slash-menu-option')].map(row => row.title);
-  expect(listed).toEqual(expect.arrayContaining(['/new', '/model', '/review']));
+  expect(listed).toEqual(expect.arrayContaining(['/new', '/review']));
   expect(listed).not.toEqual(expect.arrayContaining(['/rename']));
+  expect(listed).not.toContain('/model');
+  expect(listed).not.toContain('/reasoning');
   expect(listed).not.toContain('/pin');
   expect(listed).not.toContain('/status');
   for (const command of ['/copy', '/export', '/find']) expect(listed).not.toContain(command);
@@ -1025,14 +1020,13 @@ describe('branch in new chat (#482)', () => {
     const source = { ...summary([]), id: '2026-10-17-source01', title: 'Release plan', conversationId: chat };
     const pending = { ...summary([]), id: '2026-10-17-branch01', title: 'Other approach', conversationId: null, chatIds: [], selectedModel: undefined,
       origin: { kind: 'desktop' as const, fromSessionId: source.id, agentId: null, task: '', branchOf: { conversationId: chat, messageId: replyId } } };
-    const { w, live } = await boot([], false, [], [], { sessions: [pending, source] });
+    const { w, live, append } = await boot([], false, [], [], { sessions: [pending, source] });
     (w.document.querySelector(`#sessionList [data-id="${pending.id}"]`) as HTMLElement).click(); await settle();
-    // Its failed first message left no observed model: the person picks one, as for any resend.
-    for (const [id, value] of [['composerModel', 'gpt-5.6-sol'], ['composerReasoning', 'high']] as const) {
-      const select = w.document.getElementById(id) as HTMLSelectElement;
-      select.value = value; select.dispatchEvent(new w.Event('change', { bubbles: true }));
-    }
-    await settle();
+    // The durable reserved opening owns the model; no retired picker is needed.
+    live.inputs.push({ id: 'reserved-branch-opening', sessionId: pending.id, opening: true, text: 'Original branch request',
+      mode: 'auto', dueAt: 0, state: 'queued', owner: null, createdAt: 1, conversationId: null,
+      model: 'gpt-5.6-sol', reasoningEffort: 'high' });
+    await append([]);
     await submit(w as any, 'Again, please.');
     expect(live.sent.at(-1)).toMatchObject({ sessionId: pending.id, branch: { sessionId: source.id, conversationId: chat, messageId: replyId } });
   });

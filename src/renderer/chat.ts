@@ -1515,12 +1515,7 @@ function runSlashCommand(name: string): void {
   // The command's own click is still on its way to the outside-click handlers that close menus:
   // open popups after it has passed.
   const afterClick = (open: () => void): void => { window.setTimeout(open, 0); };
-  if (name === 'model' || name === 'reasoning') afterClick(() => {
-    const menu = $<HTMLDetailsElement>('modelMenu');
-    menu.open = true;
-    menu.querySelector<HTMLElement>('summary')?.focus();
-  });
-  else if (name === 'new') $('newChat').click();
+  if (name === 'new') $('newChat').click();
   else if (name === 'rename' && chat) startRename(chat);
   else if (name === 'pin' && chat && pinnable(chat)) {
     sidebarPins?.toggle(chat.id);
