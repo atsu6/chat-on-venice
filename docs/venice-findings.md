@@ -4213,3 +4213,52 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - 残るChatGPT command / resume / Stop専用配送とrendererの旧専用翻訳を、共通browser-control・CoreプロセスStopから分離する。
   呼出し元が無い所有者を確認したまとまりごとに整理し、共通Project・承認・ツール・履歴・通知は維持する。
+
+
+## 2026-11-30 — 旧command / resume / native Stop配送と共通記録を分離
+
+### 分かったこと
+
+- 実装は`a0cc6d7d`、比較元は`c044608e`。redeem / ack / command_step / compact / defer_revival / forget_revival / stop_redeem / stop_ackを削除した。
+  8 RPCだけでなく、command取得・successor配置・model / effort URL構築・revival offer・native Stop・専用診断の18関数、7変数を撤去した。
+  maintain / activityの旧publication handoff、tab lifecycleの専用offer解除も外した。旧revival markerだけを理由にretryを維持する条件も削除した。
+- main / preload / rendererの製品ソース、ローカルProject・承認・grant / kernel / Coreツール・履歴・通知は変更していない。
+  CoreのプロセスStopはnative ChatGPT Stopと別の経路で、exec / stdin / poll / run失効時のkillもそのまま。
+  authenticated gateway経由の実合成プロセスを使うexec15件・stdin13件では、Stopによるkill・子プロセス停止・別run維持も成功した。
+- 保存済みcommandAckOutboxのdrain・失敗保持・元のACK payloadと、通常journalの順序・provisional bindingを保持した。
+  source付きterminal failureのexact tab cleanup、settled、deferredRevivals、stopOpeningsの既存読込・保存も残す。
+  新しいSendを引き受けるproducerだけを外し、保存値を消す移行は追加していない。既存documentの表示補助focus_tabは配送ではないため今回据え置く。
+- backgroundの他158関数・19 HANDLERSの本文とVenice work-tab blockは親と一致する。
+  変更した共通2関数（retryWanted / maintainOnce）とactivityは旧配送の呼出し・専用wakeだけを除いた。
+  manifest・画像・配色・翻訳・依存・workflowも不変。所有者と全廃止ケースの台帳は`venice-command-retirement.md`、実ソース照合は`preservation-audit.json`。
+- 専用41定義52ケースを廃止し、8 RPC拒否、status / activity非実行2件、旧marker専用wake停止1件を追加した。
+  最初の10件は製品変更前に全て失敗し、変更後に成功した。fail-firstの344 skippedは-tによる対象外で、ソースに追加したskipではない。
+  共通12定義は保存済みreceiptの実drain、残るactivity、実Project URL parserへ継続先を移した。
+  それ以外のextension162定義・desktop-input25定義・Project12定義は本文同一。共通assert / timeoutの緩和、新規skipはない。
+- 初回対象実行はCJS harnessが消したtelemetryコメントを抽出終端にしていたため、4ファイルが開始時に停止した。終端を残るcurrentConversationDocumentへ1行移した。
+  background-windowの抽出終端も残るmaintenanceFlightへ移した。抽出成立を確認するassert、CJS142件とwindow46件のassertは変えていない。
+  次の実行では、旧compactを道具にしていた共通tombstone検査をactivityへ移し、ACKのHTTP失敗はtargetId付き実drainで同じfalseを検査するように直した。
+  保存済みreceipt fixtureには旧versionと同じlocal / session両方のcustodyを与えた。新しいsenderの再実装や製品の拒否条件変更で通していない。
+  新規wake検査は通常presenceによるhello探索を残し、自動pair・旧仕事・alarmが始まらず、token=null・disconnect・旧markerが保たれることを固定した。
+  型チェックのunknownエラー1件はfixtureの既知receipt型を注記して修正し、実行値・assertは不変。各初回ログは成功ログで上書きしていない。
+- 対象の成功済み8ファイル203件と修正後extension320件、計9ファイル523件、通常npm test入口のCJS142件が成功した。
+  Node構文、typecheck / build、初回の標準verifyも終了コード0。
+  **10,903 passed / 0 failed / 218 skipped、532 passed / 0 failed / 20 skippedファイル**。
+  親の成功ログと全552ファイルを照合し、10,944 − 52 ＋ 11 = 10,903、skip不変、説明不能な増減0と確認した。
+  desktop-input 70 → 58、extension 344 → 320、Project successor 25 → 20だけが変化。通常群10,897 passed / 194 skippedと直列群6 passed / 24 skippedの合計である。
+- Chrome ZIPの必須13資産とFirefox stageの実backgroundは候補ソースと一致した。旧8 RPCと主要配送所有者は含まれない。
+  ZIPにsrc / test / outputs / .gitは無い。確認済みFirefox stageも一時worktree外へ保存した。配布バイトの検査と実機読込は区別する。
+- 通常版アプリ・拡張の起動/終了・接続・設定、個人用Chromeには一切触れていない。開発アプリの起動・再起動もしていない。
+  実Venice送信、push・PR操作は0。証拠はGit除外の`outputs/venice-command-checks/`。
+  `retirement-ledger.json`、`preservation-audit.json`、`count-accounting.json`、`fail-first.log`、`target-first.log`、`target-second.log`、
+  `target-third.log`、`extension-final.log`、`typecheck.log`、`typecheck-final.log`、`build.log`、`verify.log`、`distribution-inventory.json`とChrome ZIP / Firefox stageを保存した。
+
+### 不明なこと
+
+- 個人用Chromeと開発アプリへ今回のソースを反映した実機受け入れは未実施。現在のアプリ稼働状態も今回再確認していない。
+- 保存済み旧marker / receiptを一般に消去してよいかは確認していないため、互換読込・履歴の順序・共通ガードを維持した。
+
+### 次に確認したいこと
+
+- rendererの旧ChatGPT専用翻訳と残るページ観測・表示補助を、現行Venice UI・共通記録から分離する。
+  共通Project・承認・ツール・履歴・通知とCoreプロセスStopは維持し、未使用の所有者を確認したまとまりごとに整理する。
