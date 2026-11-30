@@ -924,6 +924,12 @@ Generalの旧送信5設定とcomposerツアーも、DOM・初期化・保存時�
 共有資格情報・profile・権限フォーム、拡張の導入図、言語選択とVenice grant承認は維持する。
 renderer/mainのimport / initだけを外し、共通処理・保存値とIPCは変更しない。検査と資産台帳は`venice-setup-guide-retirement.md`。
 
+旧ChatGPTの接続・ログイン・実行ブラウザー選択のrenderer所有者を削除した。
+共通profile / APIキー・権限とMCP接続設定、保存済みui値と未設定、既存APIは維持する。
+拡張導入は同じDOMをVeniceからdialogで開き、ブラウザー選択を保存しない。pair / versionの導入proofをproviderログインと混同しない。
+旧ChatGPTへの追加ステップを除く共有6ステップの設定完了と、実Veniceタスク成功は別の状態。
+範囲・廃止ケースと継続検査は`venice-connection-ui-retirement.md`。
+
 ### 2026-11-29: Electronの専用起動を休止
 
 実アプリは`src/main/index.ts`でready前にVeniceを選び、main所有の`chatProvider`をAppStateへ載せる。

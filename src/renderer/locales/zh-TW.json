@@ -1126,7 +1126,6 @@
   "No installed plugins match your search.": "沒有符合的已安裝外掛。",
   "No matching plugins available to add.": "沒有符合的可新增外掛。",
   "All catalog plugins are installed. You can also add your own MCP server.": "目錄中的外掛均已安裝。你也可以新增自己的 MCP 伺服器。",
-  " · {0} available in ChatGPT": " · {0} 個可在 ChatGPT 中使用",
   "Finish signing in through your browser.": "請在瀏覽器中完成登入。",
   "Sign in to {0} to connect your account.": "登入 {0} 以連線帳戶。",
   "Cancel sign-in": "取消登入",

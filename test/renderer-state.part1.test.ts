@@ -2403,20 +2403,6 @@ it('saves the background placement from its settings control and restores it on 
   expect(placement.value).toBe('window');
 });
 
-it('saves the ChatGPT browser choice from its settings control and restores it on state push', async () => {
-  const mounted = await mountChat();
-  const w = mounted.window;
-  const browser = w.document.getElementById('chatBrowser') as HTMLSelectElement;
-  expect(browser.value).toBe('chrome'); // older config has no field
-  browser.value = 'edge';
-  browser.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await waitFor(() => expect(mounted.calls).toHaveLength(1));
-  expect(mounted.calls[0].ui.chatBrowser).toBe('edge');
-  expect(browser.value).toBe('edge');
-  mounted.push({ ...mounted.state, config: { ...mounted.state.config, ui: { ...mounted.state.config.ui, chatBrowser: 'chrome' } } });
-  expect(browser.value).toBe('chrome');
-});
-
 it('moves a chat to a project from its menu and undoes it from the toast (#1919)', async () => {
   const base = { startedAt: 1, updatedAt: 2, endedAt: null, events: 0, userMessages: 0, toolCalls: 0,
     lastToolCallAt: null, processExitNonzero: 0, toolRejected: 0, toolInternalErrors: 0, errors: 0,

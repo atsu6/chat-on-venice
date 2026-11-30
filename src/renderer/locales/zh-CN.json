@@ -1025,7 +1025,6 @@
   "No installed plugins match your search.": "没有匹配的已安装插件。",
   "No matching plugins available to add.": "没有匹配的可添加插件。",
   "All catalog plugins are installed. You can also add your own MCP server.": "目录中的插件均已安装。你也可以添加自己的 MCP 服务器。",
-  " · {0} available in ChatGPT": " · {0} 个可在 ChatGPT 中使用",
   "Finish signing in through your browser.": "请在浏览器中完成登录。",
   "Sign in to {0} to connect your account.": "登录 {0} 以连接账户。",
   "Cancel sign-in": "取消登录",

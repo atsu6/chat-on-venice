@@ -172,8 +172,11 @@ describe('app interface localization', () => {
     const automation = document.getElementById('chatAutomation') as HTMLSelectElement;
     automation.value = 'loop';
     const icons = [...document.querySelectorAll('svg')];
-    const strong = document.querySelector('.plugin-refresh-guide strong');
-    const savedHTML = strong!.outerHTML;
+    const shellSample = document.createElement('p');
+    shellSample.append(document.createTextNode('Settings '));
+    const strong = document.createElement('strong'); strong.setAttribute('translate', 'no'); strong.textContent = 'Synthetic connector';
+    shellSample.append(strong); document.body.append(shellSample);
+    const savedHTML = strong.outerHTML;
     const authored = el('div', 'msg', 'Save');
     document.body.append(authored);
     const action = el('button', '', () => t('Remove {0}', ['Save <img src=x>']));
@@ -201,7 +204,7 @@ describe('app interface localization', () => {
       expect(text).toBe(catalogs[locale]?.['New chat'] ?? 'New chat');
       const globalWorkerLabel = document.getElementById('globalMaWorkers')!.closest('.setting')!.querySelector('b')!.textContent!;
       expect(globalWorkerLabel).toBe(catalogs[locale]?.['Workers across all chats'] ?? 'Workers across all chats');
-      const shell = document.querySelector('.plugin-refresh-guide')!.textContent!;
+      const shell = shellSample.textContent!;
       if (snapshots.has(locale)) expect(shell).toBe(snapshots.get(locale));
       else snapshots.set(locale, shell);
     }

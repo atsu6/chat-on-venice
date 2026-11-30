@@ -951,8 +951,6 @@
   "No installed plugins match your search.": "Keine installierten Plugins passen zu deiner Suche.",
   "No matching plugins available to add.": "Keine passenden Plugins zum Hinzufügen verfügbar.",
   "All catalog plugins are installed. You can also add your own MCP server.": "Alle Plugins aus dem Katalog sind installiert. Du kannst auch deinen eigenen MCP-Server hinzufügen.",
-  " · {0} available in ChatGPT": " · {0} in ChatGPT verfügbar",
-  " · {0} available in ChatGPT|one": " · {0} in ChatGPT verfügbar",
   "Finish signing in through your browser.": "Schließe die Anmeldung in deinem Browser ab.",
   "Sign in to {0} to connect your account.": "Melde dich bei {0} an, um dein Konto zu verbinden.",
   "Cancel sign-in": "Anmeldung abbrechen",

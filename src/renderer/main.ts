@@ -10,7 +10,6 @@ import { initLayoutPreviews } from './layout-previews.js';
 import { applyAppBrand } from './app-brand.js';
 import { workerName } from './agent-panel.js';
 import { desktopAccessProblem, paintDesktopAccessNotice } from './desktop-access-notice.js';
-import { chatgptNameLine } from './connector-name.js';
 import { CONNECTOR_SUFFIX_MAX, CONNECTOR_SUFFIX_PATTERN } from '../shared/connector-names.js';
 import { displayLocalServer } from './local-url.js';
 import { paintPluginRefreshReminder } from './plugin-refresh-reminder.js';
@@ -59,7 +58,7 @@ import { parseCommandAllowlistText } from '../shared/command-allowlist.js';
 
 import type { AppApi, SettingsPatch } from '../preload/index.js';
 import { requiresApprovedFilesystemRoot } from '../shared/capabilities.js';
-import type { AppState, Capability, ChatBrowser, Config, LogEntry, SurfaceStatus } from '../shared/types.js';
+import type { AppState, Capability, Config, LogEntry, SurfaceStatus } from '../shared/types.js';
 import { opensInCosBrowser } from '../shared/cos-browser-sites.js';
 import {
   browserExtensionRequired,
@@ -153,8 +152,6 @@ const settingsSearch = initSettingsSearch({
   shown: () => document.querySelector<HTMLElement>('.app')!.dataset.screen === 'settings'
 });
 const browserSetup = initBrowserSetup({
-  choose: chooseChatBrowser,
-  repaint: () => { setupOpenStep = 'browser'; if (state) apply(state); },
   open: (browser, page) => run(api.openSetupBrowser(browser, page))
 });
 // Escape the translucent sidebar's backdrop-filter containing block.
@@ -910,8 +907,6 @@ function save(over: { readOnly?: boolean; theme?: ThemeChoice; appearance?: Appe
       ...previous.ui,
       defaultChatModel: $<HTMLSelectElement>('defaultChatModel').value || undefined,
       defaultChatReasoning: ($<HTMLSelectElement>('defaultChatReasoning').value || undefined) as Config['ui']['defaultChatReasoning'],
-      chatBrowser: $<HTMLSelectElement>('chatBrowser').value as ChatBrowser,
-      cosBrowserMinimize: $<HTMLSelectElement>('cosBrowserMinimize').value === 'tray' ? 'tray' : 'taskbar',
       desktopAsk: ($<HTMLSelectElement>('desktopAsk').value || 'off') as NonNullable<Config['ui']['desktopAsk']>,
       desktopUnattributed: $<HTMLInputElement>('desktopUnattributed').checked,
       linuxDesktopEnabled: $<HTMLInputElement>('linuxDesktopEnabled').checked,
@@ -999,11 +994,9 @@ async function saveSnapshot(patch: SettingsPatch, previous: AppState['config']):
   if (next) {
     apply(next);
     if (previous.multiAgent.enabled && !patch.multiAgent.enabled) {
-      // A cached snapshot keeps offering the `agents` tool until the connector is
-      // reloaded. Say so plainly rather than letting it look sticky.
-      toast(t("Multi-agent off. Refresh the Core plugin in ChatGPT (then start a new chat) to drop the agents tool."));
+      toast(t("Multi-agent setting saved."));
     } else if (toolSurfaceChanged) {
-      toast(t("Tools changed. Start a new ChatGPT conversation to guarantee the new tool list is loaded."));
+      toast(t("Tool permissions saved."));
     }
     return true;
   } else {
@@ -1486,12 +1479,12 @@ function updateSummary({ bridge, update, config, status }: AppState): { text: st
     lines.push(
       t("Update your browser extension: {0} → {1}. ", [stale, update.current]) +
         (firefox
-          ? t("Firefox updates the add-on by itself. To do it now, open about:addons in Firefox and choose Check for Updates, then refresh ChatGPT.")
-          : t("Reload the extension from this app’s folder, then refresh ChatGPT."))
+          ? t("Firefox updates the add-on by itself. To do it now, open about:addons in Firefox and choose Check for Updates, then reload the provider page.")
+          : t("Reload the extension from this app’s folder, then reload the provider page."))
     );
     tone = 'bad';
   }
-  if (missing) { lines.push(t("Browser extension not connected. Open ChatGPT and check the extension in Setup to load models and send messages.")); tone = 'bad'; }
+  if (missing) { lines.push(t("Browser extension not connected. Check its installation and connection to this app.")); tone = 'bad'; }
   return { text: lines.join(' '), tone, notice: Boolean(update.latest || stale || missing), extensionAction: stale ? t("Update extension") : missing ? t("Check extension") : null };
 }
 
@@ -1885,8 +1878,6 @@ function apply(next: AppState): void {
     previousState?.config.tunnel.desktopTunnelId
   );
   applyValue($<HTMLInputElement>('binaryPath'), config.tunnel.binaryPath, previousState?.config.tunnel.binaryPath);
-  applyValue($<HTMLSelectElement>('chatBrowser'), config.ui.chatBrowser ?? 'chrome', previousState?.config.ui.chatBrowser ?? 'chrome');
-  applyValue($<HTMLSelectElement>('cosBrowserMinimize'), config.ui.cosBrowserMinimize ?? 'taskbar', previousState?.config.ui.cosBrowserMinimize ?? 'taskbar');
   applyValue($<HTMLSelectElement>('desktopAsk'), config.ui.desktopAsk ?? 'off', previousState?.config.ui.desktopAsk ?? 'off');
   applyChecked($<HTMLInputElement>('desktopUnattributed'), config.ui.desktopUnattributed === true, previousState?.config.ui.desktopUnattributed === true);
   applyChecked($<HTMLInputElement>('linuxDesktopEnabled'), config.ui.linuxDesktopEnabled === true, previousState?.config.ui.linuxDesktopEnabled === true);
@@ -1898,8 +1889,6 @@ function apply(next: AppState): void {
   ($('linuxScreenshotConsent').closest('.linux-consent-row') as HTMLElement).hidden = next.platform?.family !== 'linux';
   $<HTMLButtonElement>('linuxScreenshotConsent').disabled = linuxScreenshotConsentBusy ||
     next.platform?.family !== 'linux' || config.ui.linuxDesktopEnabled !== true || config.capabilities.screen !== true;
-  // Only the built-in browser has a window of the app's own to minimize.
-  $('cosBrowserMinimizeRow').hidden = (config.ui.chatBrowser ?? 'chrome') !== 'cos';
   $<HTMLSelectElement>('planBackend').value = config.ui.planBackend ?? 'chatgpt';
   applyChecked($<HTMLInputElement>('finishTool'), config.ui.finishTool === true, previousState?.config.ui.finishTool);
   applyChecked($<HTMLInputElement>('finishHoldOnStop'), config.ui.finishHoldOnStop === true, previousState?.config.ui.finishHoldOnStop);
@@ -1998,15 +1987,11 @@ function apply(next: AppState): void {
   // already, so the switch would change nothing there.
   $('privacyScreenshotsSetting').hidden = !(next.platform?.desktopAutomation ?? true) || next.platform?.family !== 'macos';
   if (next.platform?.family === 'macos') {
-    ui($('backgroundRunningCopy'), 'textContent', () => t("Leave it running while you use its plugins in ChatGPT. It stays available from the menu bar and Dock when you close the window."));
+    ui($('backgroundRunningCopy'), 'textContent', () => t("Leave it running while clients use its tools. It stays available from the menu bar and Dock when you close the window."));
     ui($('minimizeToTrayCopy'), 'textContent', () => t("Hide the window to the menu bar when closed"));
-    ui($('cosBrowserMinimizeTaskbar'), 'textContent', () => t("Dock"));
-    ui($('cosBrowserMinimizeTray'), 'textContent', () => t("Menu bar"));
   } else {
-    ui($('backgroundRunningCopy'), 'textContent', () => t("Leave it running while you use its plugins in ChatGPT. It stays in the tray when you close the window."));
+    ui($('backgroundRunningCopy'), 'textContent', () => t("Leave it running while clients use its tools. It stays in the tray when you close the window."));
     ui($('minimizeToTrayCopy'), 'textContent', () => t("Keep running in the tray when closed"));
-    ui($('cosBrowserMinimizeTaskbar'), 'textContent', () => t("Taskbar"));
-    ui($('cosBrowserMinimizeTray'), 'textContent', () => t("Tray"));
   }
 
   const openai = config.tunnel.kind === 'openai';
@@ -2065,53 +2050,11 @@ function apply(next: AppState): void {
   detail.hidden = !failed || !status.detail;
   ui(detail, 'textContent', () => failed ? status.detail : '');
 
-  // The pictures show the tunnel path; only a published URL needs saying in words.
-  $('chatgptConn').hidden = openai;
-  // The tunnel path needs no words: the pictures show it.
-  $('chatgptConn').replaceChildren(...(openai ? [] : [frag("For the connection, paste the URL below into ", "MCP server URL", '.')]));
-
-  // Says plainly whether the connector has ever reached this app, because a
-  // FORBIDDEN inside one ChatGPT conversation is not the same as a broken setup.
-  // The middle case is the one that costs hours: ChatGPT connects and reads the tool
-  // list, but the model is never allowed to call anything — Developer mode is off.
-  // Every connector this app is publishing that ChatGPT has never reached. Computed here
-  // because it decides three things at once: the summary line, whether the ChatGPT step counts as
-  // done, and whether the cards stay on screen after the wizard tidies itself away.
-  // This run's evidence, else the lasting proof kept for the tunnel each connector uses now:
-  // a plugin that worked yesterday is still created in ChatGPT after a restart.
-  const surfaces = status.surfaces.map(withEvidence);
-  const newest = (times: Array<number | null>) => times.reduce<number | null>((best, at) => at !== null && (best === null || at > best) ? at : best, null);
-  const reachedAt = status.lastRequestAt ?? newest(surfaces.map(surface => surface.lastRequestAt));
-  const ranAt = status.lastToolCallAt ?? newest(surfaces.map(surface => surface.lastToolCallAt));
-  // Created is the plugin existing in ChatGPT: ChatGPT reached it, or listed it as installed.
-  const unverified = surfaces.filter((surface) => surface.available && !pluginCreated(surface));
-  const chatgptNote = $('wizChatgpt');
-  chatgptNote.hidden = reachedAt === null && unverified.length === surfaces.filter(surface => surface.available).length;
-  chatgptNote.classList.toggle(
-    'is-warn',
-    reachedAt !== null && (ranAt === null || unverified.length > 0)
-  );
-  ui(chatgptNote, 'textContent', () => reachedAt === null
-      ? unverified.length < surfaces.filter(surface => surface.available).length
-        ? t("The plugin is in your ChatGPT. It runs the first time a chat asks for it.")
-        : ''
-      : ranAt === null
-        ? t("ChatGPT connected {0} but has never run a tool. Check that the CoS app is enabled in ChatGPT → Plugins.", [ago(reachedAt)])
-        : unverified.length > 0
-          ? // One connector working is not the whole setup. Naming the missing one is the
-            // difference between "something is off" and knowing what to go and create.
-            t(unverified.length === 1
-              ? "ChatGPT ran a tool {0}, but {1} has never been called — create it in ChatGPT to use it."
-              : "ChatGPT ran a tool {0}, but {1} have never been called — create them in ChatGPT to use them.",
-            [ago(ranAt), new Intl.ListFormat(currentLanguage(), { type: 'conjunction' })
-              .format(unverified.map((surface) => `“${surface.chatgptName || surface.connectorName}”`))])
-          : t("ChatGPT ran a tool {0} — the whole chain works.", [ago(ranAt)]));
-
   const cards = $('connectorCards');
   paintWhenShown(cards, () => cards.replaceChildren(...connectorCards(next)));
 
   // Step marks: everything before the first unfinished step counts as done.
-  const order = ['browser', 'folder', 'access', 'tunnel', 'key', 'connect', 'chatgpt'];
+  const order = ['browser', 'folder', 'access', 'tunnel', 'key', 'connect'];
   const done = new Set<string>();
   if (config.roots.length > 0 || missingStep(next)?.step !== 'folder') done.add('folder');
   paintAccess(next);
@@ -2120,16 +2063,7 @@ function apply(next: AppState): void {
   if (!openai || TUNNEL_ID_PATTERN.test(config.tunnel.tunnelId)) done.add('tunnel');
   if (!openai || next.hasApiKey) done.add('key');
   if (connected) done.add('connect');
-  // The only honest proof the ChatGPT step is finished: ChatGPT has actually called the connectors
-  // this app cannot work without. Judged per surface, because a Core request says nothing
-  // about whether the Desktop connector was ever created. An optional connector never
-  // blocks completion — a user may enable clipboard access and still not want a second
-  // connector — but it is reported separately below rather than quietly counted as done.
-  const requiredUnverified = surfaces.some(
-    (surface) => surface.available && !surface.optional && !pluginCreated(surface)
-  );
-  if (!requiredUnverified && (reachedAt !== null || surfaces.some(surface => surface.available && pluginCreated(surface)))) done.add('chatgpt');
-  // External installation and the selected execution path must both be ready.
+  // This step proves extension installation only, not provider authentication.
   if (!browserRequired || browserProgress.ready) done.add('browser');
   const current = order.find((name) => !done.has(name)) ?? null;
   for (const name of order) {
@@ -2179,11 +2113,11 @@ function apply(next: AppState): void {
     nav.querySelector<HTMLButtonElement>('[data-step-nav="next"]')!.hidden = at < 0 || at === path.length - 1;
     nav.classList.toggle('is-ready', done.has(name));
     if (name === 'browser') {
-      nav.hidden = !browserProgress.choosingLocation;
+      nav.hidden = false;
       nav.querySelector<HTMLButtonElement>('[data-step-nav="next"]')!.disabled = !browserProgress.ready;
     }
   }
-  paintReady(shown, done, cosBrowser, allSet, accessLevel(next), !accessWorks(next));
+  paintReady(shown, done, allSet, accessLevel(next), !accessWorks(next));
 
   const needsBinary = config.tunnel.kind !== 'manual';
   ui($('binaryState'), 'textContent', () => !needsBinary
@@ -2229,22 +2163,12 @@ function copyRow(label: string | (() => string), value: string, what: string): H
   return field;
 }
 
-/**
- * One card per connector, with the exact strings to paste into ChatGPT.
- *
- * The name and the description are offered as copyable text rather than described in
- * prose, because both are load-bearing: ChatGPT matches on the name to address the
- * connector and reads the description to decide whether to load its tools at all. A
- * connector called "my pc" with a description the user invented is one the model may
- * never reach for, and that failure looks exactly like the app being broken.
- */
+/** Copyable MCP identifiers, publication status and tool lists for this computer. */
 function connectorCards(next: AppState): HTMLElement[] {
   const { status, config } = next;
   return status.surfaces
     .filter((surface) => surface.id !== 'plugins')
     .map((surface) => {
-    // Every connector shows what to copy, Desktop beside Core: folded away, it read as optional
-    // reading rather than a plugin to create.
     const card = el('div');
     card.className = `connector is-${surface.state}`;
 
@@ -2258,8 +2182,6 @@ function connectorCards(next: AppState): HTMLElement[] {
     );
     head.append(el('h4', '', surface.connectorName), badges);
     card.append(head, el('p', 'hint', () => t(surface.cardSummary)));
-    // A connector renamed in ChatGPT keeps working; say what ChatGPT calls it now.
-    if (chatgptNameLine(surface)) card.append(el('p', 'hint', () => chatgptNameLine(surface) ?? ''));
 
     if (!surface.available) {
       card.append(el('p', 'hint', () => t(surface.detail)));
@@ -2297,24 +2219,13 @@ function connectorCards(next: AppState): HTMLElement[] {
 
     if (surface.detail && surface.state === 'error') card.append(el('p', 'hint is-warn', () => t(surface.detail)));
 
-    // Published is only half the story. "Live" says this app is serving the connector;
-    // it says nothing about whether the user ever created it in ChatGPT, and with two
-    // connectors a single app-wide "ChatGPT called us" line cannot tell them apart.
+    // MCP activity is not evidence that a provider has installed or used the connector.
     if (surface.state === 'live') {
       const { lastRequestAt, lastToolCallAt } = withEvidence(surface);
-      card.append(
-        lastRequestAt === null
-          ? pluginCreated(surface)
-            ? el('p', 'hint', () => t("Added in ChatGPT. Its tools have not run yet."))
-            : el('p', 'hint is-warn', () => t("Not created in ChatGPT yet — ChatGPT has never called this plugin."))
-          : el(
-              'p',
-              'hint',
-              () => lastToolCallAt === null
-                ? t("ChatGPT connected {0} but has not run one of its tools yet.", [ago(lastRequestAt)])
-                : t("ChatGPT ran one of its tools {0}.", [ago(lastToolCallAt)])
-            )
-      );
+      card.append(el('p', 'hint', () => lastToolCallAt !== null
+        ? t('Last MCP tool call {0}.', [ago(lastToolCallAt)])
+        : lastRequestAt !== null ? t('MCP client contacted this server {0}.', [ago(lastRequestAt)])
+        : t('MCP server is listening. No client contact recorded.')));
     }
 
     // The tool list is reference, not a step: it stays on hand as the card title's tooltip.
@@ -2349,12 +2260,11 @@ function facts(next: AppState): HTMLElement[] {
       probe !== null && probe !== 'ok' && probe !== 'success' && probe !== 'healthy'
     ]);
     rows.push(['Tunnel uptime', () => duration(health?.uptimeSeconds ?? null)]);
-    // Requests but no tool call is what an account with Developer mode switched off
-    // looks like from here, and it is invisible in every other number on this card.
+    // Report observed MCP activity without inferring provider configuration.
     if (status.lastRequestAt !== null) {
       rows.push([
-        'ChatGPT ran a tool',
-        () => status.lastToolCallAt === null ? t("never — check the app in ChatGPT → Plugins") : ago(status.lastToolCallAt),
+        'Last MCP tool call',
+        () => status.lastToolCallAt === null ? t("No MCP tool call recorded") : ago(status.lastToolCallAt),
         status.lastToolCallAt === null
       ]);
     }
@@ -2433,27 +2343,24 @@ function step(name: string): HTMLElement {
 }
 
 /** What each finished step proves, in the words Ready reads them back with. */
-const READY_CHECKS: Record<string, { done: string; cos?: string }> = {
-  browser: { done: 'Browser connected', cos: 'Signed in to ChatGPT' },
+const READY_CHECKS: Record<string, { done: string }> = {
+  browser: { done: 'Extension installed and up to date' },
   folder: { done: 'Folder shared' },
   access: { done: 'ChatGPT can edit files and run commands' },
   tunnel: { done: 'Tunnel created' },
   key: { done: 'API key stored' },
   connect: { done: 'Tunnel running' },
-  chatgpt: { done: 'Plugin added in ChatGPT' }
 };
 
 /**
  * Ready: every check of the steps above, passed or not. All passing says so plainly and offers the
  * chat; anything still open is listed as a way back to its step, never as a failure.
  */
-function paintReady(shown: string[], done: Set<string>, cosBrowser: boolean, allSet: boolean, access: AccessLevel, limited: boolean): void {
+function paintReady(shown: string[], done: Set<string>, allSet: boolean, access: AccessLevel, limited: boolean): void {
   ui($('readyTitle'), 'textContent', () => allSet ? t('You’re all set!') : t('Almost there'));
   ui($('readyLead'), 'textContent', () => !allSet
     ? t('Finish the steps still open below.')
-    : limited
-      ? t("ChatGPT can now read your folders. Ask it anything in a new chat.")
-      : t('ChatGPT can now work in your folders. Ask it anything in a new chat.'));
+    : t('Connection and permissions configured.'));
   // Limited access still ends setup, but never quietly: what is missing, and the way back to change it.
   $('readyLimited').hidden = !limited;
   $('readyStart').hidden = !allSet;
@@ -2467,7 +2374,7 @@ function paintReady(shown: string[], done: Set<string>, cosBrowser: boolean, all
     // Limited access is done but says what it leaves out.
     const label = () => narrowed
       ? t(access === 'read' ? 'ChatGPT can only read files' : "ChatGPT can't edit files or run commands")
-      : t(cosBrowser && check.cos ? check.cos : check.done);
+      : t(check.done);
     if (passed) {
       row.append(icon(narrowed ? 'i-warning' : 'i-check-circle'), el('span', '', label));
     } else {
@@ -2481,18 +2388,13 @@ function paintReady(shown: string[], done: Set<string>, cosBrowser: boolean, all
   })));
 }
 
-/** A connector's newest evidence that ChatGPT uses it: this run's, else what earlier runs proved. */
+/** MCP activity evidence: this run's, else what earlier runs proved. */
 function withEvidence(surface: SurfaceStatus): SurfaceStatus {
   return {
     ...surface,
     lastRequestAt: surface.lastRequestAt ?? surface.proof?.requestAt ?? null,
     lastToolCallAt: surface.lastToolCallAt ?? surface.proof?.toolCallAt ?? null
   };
-}
-
-/** Whether this connector's plugin exists in ChatGPT: ChatGPT reached it, or ChatGPT listed it. */
-function pluginCreated(surface: SurfaceStatus): boolean {
-  return surface.lastRequestAt !== null || (surface.proof?.installedAt ?? null) !== null;
 }
 
 /** Shows Setup on one step, out of the finished summary if need be, and brings it into view. */
@@ -2534,9 +2436,6 @@ for (const body of document.querySelectorAll<HTMLElement>('#wizard > .step > .st
   forward.dataset.stepNav = 'next';
   forward.append(el('span', '', () => t('Next')), icon('i-arrow-right'));
   nav.append(back, forward);
-  if (body.closest<HTMLElement>('.step')?.dataset.step === 'browser') {
-    nav.insertBefore($('browserBack'), forward);
-  }
   body.append(nav);
 }
 document.querySelector('.setup-rail')!.addEventListener('click', event => {
@@ -2549,13 +2448,6 @@ $('wizard').addEventListener('click', event => {
   const next = setupSteps[setupSteps.indexOf(setupOpen) + (nav.dataset.stepNav === 'next' ? 1 : -1)];
   if (next) openSetupStep(next);
 });
-
-/** Builds "text <strong>bold</strong> text" without touching innerHTML. */
-function frag(before: string, bold: string, after: string): DocumentFragment {
-  const f = document.createDocumentFragment();
-  f.append(uiText(() => t(before)), el('strong', '', () => t(bold)), uiText(() => t(after)));
-  return f;
-}
 
 // ------------------------------------------------------------------- log
 
@@ -2962,15 +2854,6 @@ $('installUpdate').addEventListener('click', installUpdate);
 $('connectionPopoverToggle').addEventListener('click', () => void toggleConnection());
 $('wizConnect').addEventListener('click', () => void toggleConnection());
 $('readyStart').addEventListener('click', () => showTab('chat'));
-$('showCosBrowser').addEventListener('click', event => void run(
-  (event.currentTarget as HTMLElement).dataset.signedIn === 'true' ? api.signOutChatGpt() : api.showCosBrowser()));
-/** Setup's browser choice is the same save as choosing it in Settings, so both share one rule. */
-function chooseChatBrowser(browser: ChatBrowser): void {
-  const choice = $<HTMLSelectElement>('chatBrowser');
-  if (choice.value === browser) return;
-  choice.value = browser;
-  choice.dispatchEvent(new Event('change', { bubbles: true }));
-}
 $('pickBinary').addEventListener('click', async () => {
   const next = await run(api.pickBinary());
   if (next) apply(next);
@@ -3135,10 +3018,18 @@ document.addEventListener('keydown', (event) => {
 });
 
 $('bridgeDownload').addEventListener('click', () => void run(api.downloadExtension()));
-$('updateExtension').addEventListener('click', () => {
-  step('browser').hidden = false;
-  openSetupStep('browser');
-});
+// Reuse the installation controls outside the hidden compatibility Setup in Venice.
+function openExtensionInstallation(): void {
+  if (chatgptUiAvailable(state)) { step('browser').hidden = false; openSetupStep('browser'); return; }
+  const dialog = $<HTMLDialogElement>('extensionInstallDialog');
+  if (!dialog.open) {
+    $('extensionInstallBody').append(document.querySelector<HTMLElement>('.browser-setup')!);
+    dialog.showModal();
+  }
+}
+$('updateExtension').addEventListener('click', openExtensionInstallation);
+$('veniceInstallExtension').addEventListener('click', openExtensionInstallation);
+$('extensionInstallClose').addEventListener('click', () => $<HTMLDialogElement>('extensionInstallDialog').close());
 
 api.onStateChanged(apply);
 // Lines logged while the startup snapshot loads arrive live and are in the snapshot too. Hold

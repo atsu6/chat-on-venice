@@ -93,7 +93,7 @@ it('keeps plugin connection controls out of general Setup and preserves its tunn
   input.value = 'tunnel_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   input.dispatchEvent(new mounted.window.Event('change')); await settle();
   expect(mounted.calls.at(-1).tunnel.pluginsTunnelId).toBe(next.config.tunnel.pluginsTunnelId);
-  expect(doc.querySelector('[data-panel="setup"] [data-link="https://chatgpt.com/plugins"]')).not.toBeNull();
+  expect(doc.querySelector('[data-panel="setup"] [data-link="https://chatgpt.com/plugins"]')).toBeNull();
 });
 
 /**
@@ -984,25 +984,6 @@ it('keeps the computer awake while a chat works, the screen too when chosen, or 
     await settle();
     expect(mounted.calls.at(-1)?.ui, value).toMatchObject(saved);
   }
-});
-
-// The maintainer's idea (2026-10-14): where a minimized built-in browser goes. Only shown for that browser.
-it('offers where the built-in browser minimizes to, only while it is the chosen browser, and saves the tray', async () => {
-  const mounted = await mountChat({});
-  const w = mounted.window;
-  const choice = w.document.getElementById('cosBrowserMinimize') as HTMLSelectElement;
-  expect(choice.closest('.setting')!.hasAttribute('hidden')).toBe(true);
-  const state = structuredClone(mounted.state);
-  state.config.ui = { ...state.config.ui, chatBrowser: 'cos' };
-  mounted.push(state);
-  await settle();
-  expect(choice.closest('.setting')!.hasAttribute('hidden')).toBe(false);
-  expect(choice.value).toBe('taskbar');
-  expect([...choice.options].map(option => option.value)).toEqual(['taskbar', 'tray']);
-  choice.value = 'tray';
-  choice.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await settle();
-  expect(mounted.calls.at(-1)?.ui.cosBrowserMinimize).toBe('tray');
 });
 
 // #1804 (Haz's review): the choice sits right under the permission to control the mouse and keyboard.

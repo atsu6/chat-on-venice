@@ -931,7 +931,6 @@
   "No installed plugins match your search.": "Không có plugin đã cài nào khớp tìm kiếm.",
   "No matching plugins available to add.": "Không có plugin phù hợp nào để thêm.",
   "All catalog plugins are installed. You can also add your own MCP server.": "Tất cả plugin trong catalog đã được cài. Bạn cũng có thể thêm máy chủ MCP riêng.",
-  " · {0} available in ChatGPT": " · {0} khả dụng trong ChatGPT",
   "Finish signing in through your browser.": "Hoàn tất đăng nhập trong trình duyệt.",
   "Sign in to {0} to connect your account.": "Đăng nhập {0} để kết nối tài khoản.",
   "Cancel sign-in": "Hủy đăng nhập",

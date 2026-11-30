@@ -2024,7 +2024,7 @@ main {
 details.connector > summary { cursor: pointer; }
 details.connector > summary::before { content: '›'; font-size: calc(18px * var(--text-scale, 1)); color: var(--soft); }
 details.connector[open] > summary::before { rotate: 90deg; }
-.phase-number, .browser-install-steps > li::before {
+.browser-install-steps > li::before {
   display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%;
   background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent-edge); color: var(--ink);
   font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
@@ -2041,32 +2041,13 @@ details.connector[open] > summary::before { rotate: 90deg; }
   background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent-edge);
 }
 .step-lead { max-width: 52ch; margin: 6px 0 0; color: var(--soft); font-size: calc(14px * var(--text-scale, 1)); line-height: 1.5; }
-/* One browser setup step with a quiet progress line and one task per stage. */
-.browser-phases { display: flex; align-items: center; gap: 24px; margin: 0 0 20px; padding: 0; list-style: none; }
-.browser-phases li { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: calc(12px * var(--text-scale, 1)); }
-.browser-phases li + li::before { content: ''; width: 28px; height: 1px; background: var(--line); margin-right: 12px; }
-.browser-phases [aria-current="step"] { color: var(--ink); font-weight: 650; }
-.browser-phases .is-complete .phase-number { color: var(--green); }
-.browser-stage { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(240px, .9fr); gap: 28px 44px; align-items: start; }
+/* Installation choices are local to this guide, separate from execution preferences. */
+.browser-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
 .browser-stage-copy { min-width: 0; }
-#browserExtensionStage { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-#browserExtensionStage .step-lead { max-width: none; }
 .browser-stage .step-lead { max-width: 45ch; margin-top: 10px; line-height: 1.6; }
-.browser-stage h3:focus { outline: none; }
-.browser-setup-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; }
-.browser-setup-header .browser-phases { grid-column: 1; grid-row: 1; margin: 0; }
-.browser-setup-header h3 { grid-column: 1; grid-row: 2; margin: 0; }
-.browser-picker { display: contents; }
-.browser-picker .step-lead { grid-column: 2; grid-row: 1; margin: 0; max-width: none; text-align: center; }
-.browser-picker .browser-segments { grid-column: 2; grid-row: 2; }
-.browser-setup:has(#browserExtensionStage[hidden]) .browser-picker,
-.browser-setup:has(#browserExtensionStage[hidden]) #browserExtensionTitle { display: none; }
-.browser-setup:has(#browserExtensionStage[hidden]) .browser-setup-header { margin-bottom: 20px; }
-@media (max-width: 760px) {
-  .browser-setup-header { grid-template-columns: minmax(0, 1fr); }
-  .browser-picker .step-lead { grid-column: 1; grid-row: 3; }
-  .browser-picker .browser-segments { grid-column: 1; grid-row: 4; }
-}
+.browser-setup-header { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+.browser-setup-header h3 { order: -1; margin: 0; }
+.browser-picker .step-lead { margin: 0 0 8px; }
 .browser-segments { display: flex; flex-wrap: wrap; gap: 6px; }
 .browser-segments button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 8px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--soft); font: inherit; font-size: calc(13px * var(--text-scale, 1)); cursor: pointer; }
 .browser-segments img { width: 24px; height: 24px; object-fit: contain; }
@@ -2145,11 +2126,6 @@ details.connector[open] > summary::before { rotate: 90deg; }
 .access-fine { width: 100%; max-width: 820px; margin-top: 18px; text-align: left; }
 .access-fine > #accessFineSlot { margin-top: 12px; }
 @container (max-width: 640px) { .access-choice { grid-template-columns: minmax(0, 1fr); } }
-.browser-action { display: grid; gap: 12px; margin-top: 24px; }
-.browser-action > .btn { justify-content: center; }
-.browser-action > .status-pill { background: none; box-shadow: none; padding: 0; color: var(--soft); font-weight: 500; }
-.browser-action > p { margin: 0; }
-.browser-connection-lost { margin-top: 20px; color: var(--soft); font-size: calc(13px * var(--text-scale, 1)); }
 @container (max-width: 760px) {
   .browser-stage { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .browser-install-figure { width: 100%; max-width: 520px; justify-self: center; }
@@ -2160,8 +2136,6 @@ details.connector[open] > summary::before { rotate: 90deg; }
 }
 @container (max-width: 440px) {
   .browser-stage-footer { align-items: stretch; flex-direction: column; gap: 16px; }
-  .browser-phases { gap: 12px; }
-  .browser-phases li + li::before { width: 12px; margin-right: 0; }
   .browser-choice { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -2232,7 +2206,7 @@ details.connector[open] > summary::before { rotate: 90deg; }
 .wizard > .step.is-open > .step-body > .step-nav { grid-column: 1 / -1; }
 .wizard > .step.is-open .field { max-width: 460px; }
 .step-nav, .browser-stage-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
-.step-nav .btn, .browser-stage-footer .btn, .browser-back { display: inline-flex; align-items: center; gap: 7px; }
+.step-nav .btn, .browser-stage-footer .btn { display: inline-flex; align-items: center; gap: 7px; }
 .step-nav .step-next, .browser-stage-footer .step-next { margin-left: auto; }
 .step-nav.is-ready .step-next, .browser-stage-footer .step-next:not(:disabled) { border-color: var(--accent-edge); background: var(--accent-wash); color: var(--ink); }
 @container (max-width: 700px) {
@@ -5622,3 +5596,6 @@ html[data-chat-provider="venice"] .composer-dock { margin-bottom: 20px; border-b
 .venice-workspace-entry p { flex: 1; margin: 0; font-size: 14px; line-height: 1.6; color: var(--soft); }
 .venice-workspace-entry button { flex: none; }
 @media (max-width: 850px) { .venice-workspace-entry { align-items: flex-start; flex-direction: column; gap: 10px; } }
+
+.extension-install-dialog { width: min(760px, calc(100vw - 32px)); }
+.extension-install-dialog .step-nav { display: none; }

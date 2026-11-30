@@ -37,7 +37,9 @@ describe('companion extension setup contract', () => {
 
     expect(html).toMatch(/id="bridgeDownload"[\s\S]*?Download extension ZIP/i);
     expect(html).toMatch(/id="browserExtensionStage"/);
-    expect(html).toMatch(/id="browserContinue"[^>]*disabled/);
+    expect(html).not.toContain('id="browserContinue"');
+    expect(html).toMatch(/id="veniceInstallExtension"[^>]*>Install browser extension/);
+    expect(html).toMatch(/<dialog[^>]*id="extensionInstallDialog"/);
     expect(html).toMatch(/Needs the browser extension to be connected/i);
     expect(html).not.toContain('/releases/latest/');
     expect(ipc).not.toContain('/releases/latest/');

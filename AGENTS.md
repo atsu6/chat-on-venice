@@ -7313,6 +7313,9 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
 - 非表示の旧Setup画像ガイドとChatGPT承認説明はmodule・画像・生成元ごと削除済み。
   共通資格情報フォーム・profile・権限、ブラウザー拡張の導入図と言語選択は維持する。
   範囲と共有検査の継続先は`docs/venice-setup-guide-retirement.md`。旧案内とVenice grant承認を混同しない。
+- 旧SetupのChatGPT接続・ログインと実行ブラウザー選択は削除済み。共通profile / APIキー・権限・MCP設定は残す。
+  拡張導入は同じDOMをVeniceからdialogで開き、導入先の選択を保存済み実行ブラウザーへ書き戻さない。
+  readyは導入の証明だけ。旧ui値・未設定と既存APIは維持する。廃止ケースと継続検査は`docs/venice-connection-ui-retirement.md`。
 - 拡張actionの正本はmanifestのdefault_popup。`venice-popup.html`が`i18n.js`→`popup-shell.js`→`venice-popup.js`を読む。
   共有配色・サイズ調整は`popup-shell.js`、接続先識別は既存Venice transportが所有する。旧popup.html / popup.jsを復活させない。
 - 回帰は`venice-electron-provider` / `venice-electron-ipc` / `venice-provider-workspace`、実Electronは`npm run verify:ui -- venice-workspace`。

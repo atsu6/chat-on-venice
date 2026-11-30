@@ -26,15 +26,15 @@ app.whenReady().then(async () => {
             import { applyAppearance } from '/appearance.ts';
             import { initLanguage, setLanguage } from '/i18n.ts';
             ${defaults}
-            window.api = { openChatGpt: async () => ({ok:true,data:true}) };
+            window.api = {};
             initLanguage();
             document.querySelector('.app').dataset.screen = 'settings';
             for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('is-active', panel.dataset.panel === 'setup');
             document.querySelector('[data-step="browser"]').classList.add('is-open');
-            window.fixture = { config: fixtureConfig({}), update:{current:'2.1.26'}, bridge:{running:true,paired:true,present:true}, cosBrowserSignedIn:false };
+            window.fixture = { config: fixtureConfig({ui:{chatBrowser:'cos'}}), update:{current:'2.1.26'}, bridge:{running:true,paired:true,present:true}, cosBrowserSignedIn:false };
             applyAppearance(fixture.config.ui.theme, fixture.config.ui.appearance);
-            window.opened = []; window.choices = [];
-            const setup = initBrowserSetup({ choose(browser) { window.choices.push(browser); fixture.config.ui.chatBrowser=browser; window.paint(); }, repaint() {window.paint();}, async open(browser,page) {window.opened.push([browser,page]);} });
+            window.opened = [];
+            const setup = initBrowserSetup({async open(browser,page) {window.opened.push([browser,page]);return true;} });
             window.paint = () => setup.render(fixture);
             window.setLanguage = setLanguage;
             window.paint(); window.fixtureReady=true;
@@ -62,8 +62,7 @@ app.whenReady().then(async () => {
         { label: 'Aguardando extensão', click: () => connection(false, null) },
         { label: 'Extensão conectada', click: () => connection(true, '2.1.26') },
         { label: 'Extensão desatualizada', click: () => connection(true, '2.1.25') },
-        { label: 'Login ChatGPT concluído', click: () => { void js("simulate('login')"); } }
-        ,{ label: 'Túnel configurado', click: () => { void js("simulate('tunnel')"); } },
+        { label: 'Túnel configurado', click: () => { void js("simulate('tunnel')"); } },
         { label: 'Chave de API configurada', click: () => { void js("simulate('key')"); } },
         { label: 'Plugin conectado', click: () => { void js("simulate('plugin')"); } }
       ] }, { label: 'Visualização', submenu: [{ role: 'reload' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' },
@@ -71,14 +70,14 @@ app.whenReady().then(async () => {
       ] }]));
       win.show(); win.focus();
       if (process.argv.includes('--check-preview')) {
-        await js("simulate('extension');document.getElementById('browserContinue').click()");
-        for (const step of ['browser','folder','tunnel','key','connect','chatgpt','ready']) {
+        await js("simulate('extension')");
+        for (const step of ['browser','folder','access','tunnel','key','connect','ready']) {
           await js(`document.querySelector('[data-rail-step="${step}"]').click()`);
           assert.equal(await js(`document.querySelector('[data-step="${step}"]').classList.contains('is-open')`),true,step);
         }
-        await js("(async()=>{simulate('login');await api.addRoot();simulate('tunnel');simulate('key');await api.connect();simulate('plugin')})()");
+        await js("(async()=>{await api.addRoot();simulate('tunnel');simulate('key');await api.connect();simulate('plugin')})()");
         assert.equal(await js("document.getElementById('readyStart').hidden"),false);
-        await js("document.querySelector('[data-rail-step=browser]').click();document.getElementById('browserBack').click()");
+        await js("document.querySelector('[data-rail-step=browser]').click()");
         console.log('PASS: all seven Setup panels navigate through the production renderer; simulated completion reaches Ready.');
       }
       console.log('Preview open; Vite reloads it when the Setup sources change.');
@@ -86,11 +85,11 @@ app.whenReady().then(async () => {
       win = null;
       return;
     }
-    assert.equal(await js('document.getElementById("browserContinue").disabled'), true, 'CoS presence alone cannot unlock setup');
+    assert.equal(await js('!paint().ready'), true, 'CoS presence alone cannot unlock setup');
     const capture = async name => {
       await js(`(async()=>{ await document.fonts.ready; await Promise.all([...document.querySelectorAll('.browser-setup img')].map(i=>i.decode())); document.querySelector('[data-step="browser"]').scrollIntoView({block:'start'}); await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))); })()`);
-      const bounds = await js(`(() => { const p=document.querySelector('[data-panel="setup"]'); return { overflow:p.scrollWidth>p.clientWidth, icons:[...document.querySelectorAll('.browser-segments img, .browser-option img')].every(i=>i.naturalWidth>0) }; })()`);
-      assert.deepEqual(bounds, { overflow: false, icons: true }, name);
+      const bounds = await js(`(() => { const p=document.querySelector('[data-panel="setup"]'), title=document.getElementById('browserExtensionTitle').getBoundingClientRect(), choices=document.querySelector('.browser-picker').getBoundingClientRect(); return { overflow:p.scrollWidth>p.clientWidth, separated:title.bottom<=choices.top, icons:[...document.querySelectorAll('.browser-segments img')].every(i=>i.naturalWidth>0) }; })()`);
+      assert.deepEqual(bounds, { overflow: false, separated: true, icons: true }, name);
       fs.writeFileSync(path.join(output, name+'.png'), (await win.webContents.capturePage()).toPNG());
     };
     await js("setLanguage('pt-BR')");
@@ -109,43 +108,29 @@ app.whenReady().then(async () => {
     await capture('extension-edge-desktop');
     await js("document.querySelector('[data-external-browser=chrome]').click()");
     await js("fixture.bridge.externalExtension={present:true,version:'2.1.25',lastSeenAt:Date.now()};paint()");
-    assert.equal(await js('document.getElementById("browserContinue").disabled'), true);
+    assert.equal(await js('!paint().ready'), true);
     await js("fixture.bridge.externalExtension.version=null;paint()");
-    assert.equal(await js('document.getElementById("browserContinue").disabled'), true);
+    assert.equal(await js('!paint().ready'), true);
     await js("fixture.bridge.externalExtension.version='2.1.26';paint()");
-    assert.equal(await js('document.getElementById("browserContinue").disabled'), false);
+    assert.equal(await js('!paint().ready'), false);
     await capture('extension-connected-desktop');
-    await js("document.getElementById('browserContinue').click();document.getElementById('useCosBrowser').click()");
-    assert.equal(await js('document.getElementById("browserLocationStage").hidden'), false);
-    await capture('location-cos-desktop');
-    await js("document.getElementById('useExtensionBrowser').click()");
-    assert.equal(await js('paint().ready'), false);
-    await js('fixture.bridge.externalExtension.signedIn=false;paint()');
-    // Signed out in the person's browser says so, and names it: not the built-in browser's wording.
-    assert.match(await js('document.getElementById("externalBrowserState").textContent'), /Chrome/);
-    assert.equal(await js('paint().ready'), false);
-    await js('fixture.bridge.externalExtension.signedIn=true;paint()');
+    // ChatGPT logout and site access do not invalidate extension installation.
+    await js('fixture.bridge.externalExtension.signedIn=false;fixture.bridge.externalExtension.chatgptAccess=false;paint()');
     assert.equal(await js('paint().ready'), true);
-    await js('fixture.bridge.externalExtension.signedIn=null;paint()');
-    assert.equal(await js('paint().ready'), false);
-    await capture('location-browser-desktop');
+    assert.equal(await js('document.querySelector("#browserLocationStage, #openChatGptBrowser")'), null);
     win.setSize(800, 1000);
-    await js("document.getElementById('browserBack').click()");
     await capture('extension-narrow');
-    await js("document.getElementById('browserContinue').click();document.getElementById('useCosBrowser').click()");
-    await capture('location-narrow');
     // The installation browser is a local choice; it never switches the saved CoS preference.
-    await js("document.getElementById('browserBack').click();document.querySelector('[data-external-browser=edge]').click();document.getElementById('openExtensionSettings').click()");
+    await js("document.querySelector('[data-external-browser=edge]').click();document.getElementById('openExtensionSettings').click()");
     assert.equal(await js('fixture.config.ui.chatBrowser'), 'cos');
     assert.deepEqual(await js('window.opened'), [['edge','extensions']]);
-    await js("document.getElementById('browserContinue').click();fixture.bridge.externalExtension.present=false;paint()");
-    assert.equal(await js('document.getElementById("browserConnectionLost").hidden'), false);
+    await js("fixture.bridge.externalExtension.present=false;paint()");
     assert.equal(await js('paint().ready'), false);
     assert.equal(await js(`document.querySelector('[data-setup-guide], .setup-image-dialog, .tool-approval-dialog') === null`),true);
-    const captures=['extension-waiting-desktop','extension-edge-desktop','extension-connected-desktop','location-cos-desktop','location-browser-desktop','extension-narrow','location-narrow'];
+    const captures=['extension-waiting-desktop','extension-edge-desktop','extension-connected-desktop','extension-narrow'];
     for (const name of captures) assert.ok(fs.statSync(path.join(output,name+'.png')).size>0,name);
     fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({retiredGuideAbsent:true,sharedInstallationPictures:true,independentBrowserChoice:true,desktopAndNarrow:true,captures},null,2));
     assert.ok(fs.statSync(path.join(output,'results.json')).size>0);
-    console.log('PASS: external-only gating, versions, two stages, icons, each browser\'s own pictures, explicit browser opening, desktop/narrow layouts.');
+    console.log('PASS: external-only gating, versions, installation-only choices, icons, each browser\'s own pictures, explicit browser opening, desktop/narrow layouts.');
   } finally { win?.destroy(); await server.close(); app.quit(); }
 }).catch(error => { console.error(error); app.exit(1); });

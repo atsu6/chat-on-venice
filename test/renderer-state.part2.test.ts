@@ -486,7 +486,6 @@ it('guides rootless setup from the capabilities that actually need a filesystem 
   ];
 
   mounted.push(mixed);
-  mounted.window.document.getElementById('browserContinue')!.click();
   const connect = mounted.window.document.getElementById('connectionPopoverToggle') as HTMLButtonElement;
   expect(connect.disabled).toBe(true);
   expect(connect.title).toContain('Choose a folder');
@@ -596,111 +595,26 @@ it('asks what ChatGPT can do in Setup, and read-only keeps it open with the reas
   expect(doc.getElementById('accessNote')!.textContent).toMatch(/^These permissions keep ChatGPT from editing files or running commands/);
 });
 
-it('requires external installation before choosing the built-in browser and signing in', async () => {
-  const shown: unknown[] = [];
-  const opened: Array<[string, unknown]> = [];
-  const mounted = await mountChat({}, [], {
-    showCosBrowser: () => { shown.push(true); return Promise.resolve({ ok: true, data: true }); },
-    openChatGpt: () => { shown.push('external'); return Promise.resolve({ ok: true, data: true }); },
-    signOutChatGpt: () => { shown.push('sign-out'); return Promise.resolve({ ok: true, data: true }); },
-    openLink: (url: string, options: unknown) => { opened.push([url, options]); return Promise.resolve({ ok: true, data: true }); }
-  });
-  const document = mounted.window.document;
-  const browserStep = document.querySelector<HTMLElement>('[data-step="browser"]')!;
-  const visible = (variant: string) => [...browserStep.querySelectorAll<HTMLElement>(`[data-browser-variant="${variant}"]`)]
-    .every(node => !node.hidden);
-  expect(document.querySelector('#wizard > li.step')).toBe(browserStep);
-  const checked = () => [...browserStep.querySelectorAll<HTMLElement>('[data-browser-choice]')]
-    .filter(option => option.getAttribute('aria-checked') === 'true').map(option => option.dataset.browserChoice);
-  // Two equal choices; with Chrome saved, the built-in browser is offered, not preselected.
-  expect(checked()).toEqual(['extension']);
-
-  const cos = structuredClone(mounted.state);
-  cos.config.ui = { ...cos.config.ui, chatBrowser: 'cos' };
-  cos.cosBrowserSignedIn = false;
-  mounted.push(cos);
-  expect(visible('cos')).toBe(true);
-  expect(visible('extension')).toBe(false);
-  expect(checked()).toEqual(['cos']);
-  expect(browserStep.classList.contains('is-current')).toBe(true);
-  expect(document.getElementById('cosBrowserState')!.textContent).toBe('Not signed in yet.');
-  (document.getElementById('showCosBrowser') as HTMLButtonElement).click();
-  expect(shown).toHaveLength(1);
-  // Every page Setup opens in the built-in browser also offers the system's own browser.
-  const others = [...document.querySelectorAll<HTMLButtonElement>('#wizard [data-link-external]')];
-  expect(others.map(button => button.dataset.linkExternal)).toEqual([
-    'https://platform.openai.com/settings/organization/tunnels',
-    'https://platform.openai.com/settings/organization/api-keys',
-    'https://chatgpt.com/plugins'
-  ]);
-  for (const other of others) {
-    expect(other.hidden).toBe(false);
-    expect(other.previousElementSibling?.getAttribute('data-link')).toBe(other.dataset.linkExternal);
-  }
-  others[0]!.click();
-  expect(opened).toEqual([['https://platform.openai.com/settings/organization/tunnels', { external: true }]]);
-
-  // Signed in is the user's part; the step is done once the companion has checked in too.
-  mounted.push({ ...cos, cosBrowserSignedIn: true });
-  expect(browserStep.classList.contains('is-done')).toBe(false);
-  mounted.push({ ...cos, cosBrowserSignedIn: true, bridge: { ...cos.bridge, present: true } });
-  expect(browserStep.classList.contains('is-done')).toBe(false);
-  expect((document.getElementById('browserContinue') as HTMLButtonElement).disabled).toBe(true);
-  const externalReady = { ...cos, cosBrowserSignedIn: true, bridge: { ...cos.bridge, present: true, paired: true,
-    externalExtension: { present: true, version: cos.update.current, lastSeenAt: Date.now() } } };
-  // The extension connecting moves the step on by itself; nobody has to find Continue.
-  mounted.push(externalReady);
-  expect((document.getElementById('browserLocationStage') as HTMLElement).hidden).toBe(false);
-  // Chrome's extension answering is not the CoS browser's own copy reaching the app.
-  expect(browserStep.classList.contains('is-done')).toBe(false);
-  expect(document.getElementById('cosBrowserState')!.textContent).toBe('Signed in. Connecting to ChatGPT…');
-  mounted.push({ ...externalReady, bridge: { ...externalReady.bridge, cosExtension: { present: true } } });
-  expect(browserStep.classList.contains('is-done')).toBe(true);
-  expect(document.getElementById('cosBrowserState')!.textContent).toBe('Signed in. ChatGPT is connected.');
-  // Surely signed in, the same button signs out instead.
-  const cosButton = document.getElementById('showCosBrowser') as HTMLButtonElement;
-  expect(cosButton.textContent).toBe('Sign out of ChatGPT');
-  expect(cosButton.classList.contains('btn-solid')).toBe(true);
-  expect(cosButton.querySelector('i')!.className).toBe('ico ph ph-sign-out');
-  cosButton.click();
-  expect(shown.at(-1)).toBe('sign-out');
-
-  // Chrome, Edge and Brave keep the extension instructions, and a way back to the built-in browser.
-  const chrome = structuredClone(mounted.state);
-  chrome.config.ui = { ...chrome.config.ui, chatBrowser: 'chrome' };
-  mounted.push(chrome);
-  expect(visible('extension')).toBe(true);
-  expect(visible('cos')).toBe(false);
-  expect([...document.querySelectorAll<HTMLElement>('#wizard [data-link-external]')].every(button => button.hidden)).toBe(true);
-  expect(checked()).toEqual(['extension']);
-  // Open ChatGPT opens it where the person chose: their own browser on this path. Being signed in
-  // to the built-in browser does not make this one a sign-out.
-  const externalButton = document.getElementById('openSelectedChatGpt') as HTMLButtonElement;
-  expect(externalButton.textContent).toBe('Sign in to ChatGPT');
-  expect(externalButton.classList.contains('btn-solid')).toBe(true);
-  externalButton.click();
-  expect(shown.at(-1)).toBe('external');
-  // Only a certain answer from that browser turns it into a sign-out.
-  mounted.push({ ...chrome, bridge: { ...chrome.bridge, externalExtension: { present: true, version: chrome.update.current, lastSeenAt: Date.now(), signedIn: true } } });
-  expect(externalButton.textContent).toBe('Sign out of ChatGPT');
-  externalButton.click();
-  expect(shown.at(-1)).toBe('sign-out');
-  mounted.push(chrome);
-  expect(externalButton.textContent).toBe('Sign in to ChatGPT');
-  (document.getElementById('useCosBrowser') as HTMLButtonElement).click();
-  await settle();
-  expect(mounted.calls.at(-1)?.ui?.chatBrowser).toBe('cos');
-
-  // Installation choice is local until the person explicitly chooses where to run ChatGPT.
-  mounted.push(cos);
-  const savesBeforeInstallChoice = mounted.calls.length;
-  (document.querySelector('[data-external-browser="edge"]') as HTMLButtonElement).click();
-  await settle();
-  expect(mounted.calls).toHaveLength(savesBeforeInstallChoice);
-  mounted.push(cos);
-  (document.getElementById('useExtensionBrowser') as HTMLButtonElement).click();
-  await settle();
-  expect(mounted.calls.at(-1)?.ui?.chatBrowser).toBe('edge');
+it('requires versioned external installation without choosing an execution browser or signing in', async () => {
+  const mounted = await mountChat(); const doc = mounted.window.document;
+  const step = doc.querySelector('[data-step="browser"]')!;
+  expect(doc.querySelector('#wizard > li.step')).toBe(step);
+  expect(doc.querySelector('[data-browser-choice], #browserLocationStage')).toBeNull();
+  const paint = (external: unknown, bridge = {}) => {
+    const state = structuredClone(mounted.state);
+    state.config.ui.chatBrowser = 'cos'; state.cosBrowserSignedIn = true;
+    Object.assign(state.bridge, {running: true, paired: true, present: true, externalExtension: external, ...bridge});
+    mounted.push(state); return step.classList.contains('is-done');
+  };
+  expect(paint(null, {cosExtension: {present: true}})).toBe(false);
+  const external = {present: true, version: mounted.state.update.current, lastSeenAt: Date.now(), signedIn: false, chatgptAccess: false};
+  expect(paint(external)).toBe(true);
+  expect(paint(external, {paired: false})).toBe(false);
+  expect(paint(external, {running: false})).toBe(false);
+  expect(paint({...external, version: null})).toBe(false);
+  expect(paint({...external, version: '0.0.1'})).toBe(false);
+  expect(doc.getElementById('extensionStatus')!.textContent).toBe('Update your extension');
+  expect(mounted.calls).toEqual([]);
 });
 
 it('walks the extension install in each browser\'s own words and pictures', async () => {
@@ -767,11 +681,9 @@ it('walks the Firefox add-on install, without Developer mode or a folder', async
   mounted.push(chrome);
   expect([shown('extensionStepOpen'), shown('extensionStepDev'), shown('extensionStepLoad'), shown('extensionStepAddon')]).toEqual([true, true, true, false]);
   (document.querySelector('[data-external-browser="firefox"]') as HTMLButtonElement).click();
-  expect([shown('extensionStepOpen'), shown('extensionStepDev'), shown('extensionStepLoad'), shown('extensionStepAddon'), shown('extensionStepChatGpt')])
-    .toEqual([false, false, false, true, true]);
+  expect([shown('extensionStepOpen'), shown('extensionStepDev'), shown('extensionStepLoad'), shown('extensionStepAddon')])
+    .toEqual([false, false, false, true]);
   expect(document.getElementById('extensionStepAddon')!.textContent).toBe('Add the Chat On Steroids add-on to Firefox');
-  expect(document.getElementById('extensionStepChatGpt')!.textContent).toBe('Open ChatGPT in Firefox');
-  expect(document.querySelector<HTMLImageElement>('#setupExternalIcon')!.src).toContain('firefox');
   // The unpacked folder and its ZIP are for Chromium browsers only.
   expect(document.querySelector<HTMLElement>('#browserExtensionStage .extension-help')!.hidden).toBe(true);
   (document.getElementById('openFirefoxAddon') as HTMLButtonElement).click();
@@ -781,7 +693,6 @@ it('walks the Firefox add-on install, without Developer mode or a folder', async
   (document.querySelector('[data-external-browser="chrome"]') as HTMLButtonElement).click();
   expect([shown('extensionStepOpen'), shown('extensionStepAddon')]).toEqual([true, false]);
   expect(document.querySelector<HTMLElement>('#browserExtensionStage .extension-help')!.hidden).toBe(false);
-  expect(document.querySelector<HTMLOptionElement>('#chatBrowser option[value="firefox"]')?.textContent).toBe('Mozilla Firefox');
 });
 
 it('preserves optional Desktop disclosures and credential fields across status pushes', async () => {
@@ -904,74 +815,6 @@ it('highlights missing required setup fields while respecting drafts and a store
   expect(mounted.calls).toEqual([]);
 });
 
-it('names every connector ChatGPT never called, joined in the UI language', async () => {
-  const mounted = await mountChat({ hasApiKey: true });
-  const doc = mounted.window.document;
-  const surface = (id: string, connectorName: string, optional: boolean, called: boolean) => ({
-    id, connectorName, description: '', cardSummary: '', optional, available: true, localUrl: null, publicUrl: null, tools: ['read'],
-    state: 'live', detail: '', lastRequestAt: called ? Date.now() - 60_000 : null, lastToolCallAt: called ? Date.now() - 60_000 : null, proof: null
-  });
-  const state = structuredClone(mounted.state);
-  state.status.state = 'connected';
-  state.status.lastRequestAt = Date.now() - 60_000;
-  state.status.lastToolCallAt = Date.now() - 60_000;
-  state.status.surfaces = [surface('core', 'Core', false, true), surface('desktop', 'Desktop', true, false), surface('plugins', 'Plugins', true, false)];
-  mounted.push(state);
-  const note = () => doc.getElementById('wizChatgpt')!.textContent!;
-  expect(note()).toContain('“Desktop” and “Plugins” have never been called — create them in ChatGPT');
-  const { setLanguage } = await import('../src/renderer/i18n.js');
-  setLanguage('de');
-  try {
-    // One language throughout: no English "and", and the plural grammar.
-    expect(note()).toContain('“Desktop” und “Plugins” wurden noch nie aufgerufen – lege sie in ChatGPT an');
-  } finally { setLanguage('en'); }
-  const single = structuredClone(state);
-  single.status.surfaces = [surface('core', 'Core', false, true), surface('desktop', 'Desktop', true, false)];
-  mounted.push(single);
-  expect(note()).toContain('“Desktop” has never been called — create it in ChatGPT');
-});
-
-it('counts a plugin ChatGPT used in an earlier run, so a restart does not reopen Setup', async () => {
-  const mounted = await mountChat({ hasApiKey: true });
-  const doc = mounted.window.document;
-  const core = {
-    id: 'core', connectorName: 'Core', description: '', cardSummary: '', optional: false,
-    available: true, localUrl: null, publicUrl: null, tools: ['read'], state: 'live', detail: '',
-    lastRequestAt: null, lastToolCallAt: null, proof: null as null | { requestAt: number; toolCallAt: number }
-  };
-  // Just restarted: connected, but ChatGPT has not called again yet in this run.
-  const restarted = structuredClone(mounted.state);
-  restarted.status.state = 'connected';
-  restarted.status.lastRequestAt = null;
-  restarted.bridge = { ...restarted.bridge, present: true, paired: true, externalExtension: { present: true, version: restarted.update.current, lastSeenAt: Date.now(), signedIn: true } };
-  restarted.status.surfaces = [core];
-  mounted.push(restarted);
-  const chatgpt = doc.querySelector('[data-step="chatgpt"]')!;
-  expect(chatgpt.classList.contains('is-done')).toBe(false);
-  expect(doc.getElementById('readyTitle')!.textContent).toBe('Almost there');
-
-  const yesterday = Date.now() - 86_400_000;
-  const proven = structuredClone(restarted);
-  proven.status.surfaces = [{ ...core, proof: { requestAt: yesterday, toolCallAt: yesterday } }];
-  mounted.push(proven);
-  expect(chatgpt.classList.contains('is-done')).toBe(true);
-  expect(doc.getElementById('readyTitle')!.textContent).toBe('You’re all set!');
-  expect(doc.getElementById('wizChatgpt')!.textContent).toMatch(/whole chain works/);
-
-  // ChatGPT listing the plugin is enough: Setup does not ask for a test message.
-  const listed = structuredClone(restarted);
-  listed.status.surfaces = [{ ...core, proof: { requestAt: null, toolCallAt: null, installedAt: yesterday } as any }];
-  mounted.push(listed);
-  expect(chatgpt.classList.contains('is-done')).toBe(true);
-  expect(doc.getElementById('readyTitle')!.textContent).toBe('You’re all set!');
-  expect(doc.getElementById('wizChatgpt')!.textContent).toMatch(/plugin is in your ChatGPT/);
-
-  // Deleted in ChatGPT: the plugins list no longer names it, the proof goes and the step reopens.
-  mounted.push(structuredClone(restarted));
-  expect(chatgpt.classList.contains('is-done')).toBe(false);
-});
-
-// Mounts the whole app many times over; under a fully parallel suite that alone can pass 30 s.
 it('recognizes a finished first step after a restart from live or lasting evidence, without a click', async () => {
   type External = { present: boolean; version: string | null; lastSeenAt: number | null; signedIn?: boolean | null;
     proof?: { version: string; signedIn: boolean } | null; chatgptAccess?: boolean };
@@ -986,7 +829,6 @@ it('recognizes a finished first step after a restart from live or lasting eviden
     const doc = mounted.window.document;
     return {
       done: doc.querySelector('[data-step="browser"]')!.classList.contains('is-done'),
-      choosing: !(doc.getElementById('browserLocationStage') as HTMLElement).hidden,
       status: doc.getElementById('extensionStatus')!.textContent,
       version: state.update.current
     };
@@ -997,33 +839,33 @@ it('recognizes a finished first step after a restart from live or lasting eviden
 
   // Chrome closed, but this browser had the extension and ChatGPT answered signed in there.
   let result = await scenario('chrome', { present: false, version: null, lastSeenAt: null, signedIn: null, proof: { version: app, signedIn: true } });
-  expect(result).toMatchObject({ done: true, choosing: true, status: 'Extension installed and up to date' });
+  expect(result).toMatchObject({ done: true, status: 'Extension installed and up to date' });
   // Chrome open with no ChatGPT tab: no live answer, the lasting one stands.
   result = await scenario('chrome', { present: true, version: app, lastSeenAt: now, signedIn: null, proof: { version: app, signedIn: true } });
   expect(result).toMatchObject({ done: true, status: 'Extension connected and up to date' });
   // Connected, but the browser keeps it off chatgpt.com: nothing could run on a ChatGPT page.
   result = await scenario('chrome', { present: true, version: app, lastSeenAt: now, signedIn: null, proof: { version: app, signedIn: true }, chatgptAccess: false });
-  expect(result).toMatchObject({ done: false, choosing: false, status: 'The extension may not open ChatGPT' });
-  expect(document.getElementById('extensionSetupDetail')!.textContent).toContain('chatgpt.com');
-  // A live signed-out answer wins over the lasting one.
+  expect(result).toMatchObject({ done: true, status: 'Extension connected and up to date' });
+  expect(document.getElementById('extensionSetupDetail')!.textContent).not.toContain('chatgpt.com');
+  // Provider login is no longer an installation prerequisite.
   result = await scenario('chrome', { present: true, version: app, lastSeenAt: now, signedIn: false, proof: { version: app, signedIn: true } });
-  expect(result.done).toBe(false);
-  // Never signed in there.
+  expect(result.done).toBe(true);
+  // No provider login proof is needed either.
   result = await scenario('chrome', { present: true, version: app, lastSeenAt: now, signedIn: null, proof: { version: app, signedIn: false } });
-  expect(result.done).toBe(false);
+  expect(result.done).toBe(true);
   // An old extension, live or remembered, asks to update and opens on the install part.
   result = await scenario('chrome', { present: true, version: old, lastSeenAt: now, signedIn: true, proof: { version: app, signedIn: true } });
-  expect(result).toMatchObject({ done: false, choosing: false, status: 'Update your extension' });
+  expect(result).toMatchObject({ done: false, status: 'Update your extension' });
   result = await scenario('chrome', { present: false, version: null, lastSeenAt: null, proof: { version: old, signedIn: true } });
-  expect(result).toMatchObject({ done: false, choosing: false, status: 'Update your extension' });
+  expect(result).toMatchObject({ done: false, status: 'Update your extension' });
   // No extension ever: the install part, waiting.
   result = await scenario('chrome', null);
-  expect(result).toMatchObject({ done: false, choosing: false, status: 'Waiting for the browser extension' });
+  expect(result).toMatchObject({ done: false, status: 'Waiting for the browser extension' });
 
-  // Built-in: the extension proven, signed in in its own jar, and its own copy reaching the app.
+  // Saved built-in preference and its login do not override external installation evidence.
   const proven = { present: false, version: null, lastSeenAt: null, proof: { version: app, signedIn: true } };
   result = await scenario('cos', proven, { cosBrowserSignedIn: undefined, cosExtension: { present: true } });
-  expect(result.done).toBe(false);
+  expect(result.done).toBe(true);
   const cos = async (signedIn: boolean | null, cosPresent: boolean) => {
     const mounted = await launch({ cosBrowserSignedIn: signedIn });
     const state = structuredClone(mounted.state);
@@ -1034,58 +876,11 @@ it('recognizes a finished first step after a restart from live or lasting eviden
     return mounted.window.document.querySelector('[data-step="browser"]')!.classList.contains('is-done');
   };
   expect(await cos(true, true)).toBe(true);
-  expect(await cos(true, false)).toBe(false);
-  expect(await cos(false, true)).toBe(false);
+  expect(await cos(true, false)).toBe(true);
+  expect(await cos(false, true)).toBe(true);
 }, 60_000);
 
 // Mounts the whole app many times over; under a fully parallel suite that alone can pass 30 s.
-it('reports each path’s own sign-in, whatever the other browser says, and keeps a logout a logout', async () => {
-  vi.resetModules();
-  const mounted = await mountChat({}, []);
-  const doc = mounted.window.document;
-  const app = mounted.state.update.current as string;
-  const step = doc.querySelector('[data-step="browser"]')!;
-  type Answer = boolean | null;
-  const paint = (where: 'cos' | 'chrome', cos: { signedIn: Answer; connected: boolean },
-    external: { live: boolean; answer: Answer; proof: Answer }) => {
-    const state = structuredClone(mounted.state);
-    state.config.ui = { ...state.config.ui, chatBrowser: where };
-    state.cosBrowserSignedIn = cos.signedIn;
-    state.bridge = { ...state.bridge, running: true, paired: true, present: true, cosExtension: { present: cos.connected },
-      externalExtension: { present: external.live, version: external.live ? app : null, lastSeenAt: external.live ? Date.now() : null,
-        signedIn: external.answer, proof: { version: app, signedIn: external.proof } } };
-    mounted.push(state);
-    const status = doc.getElementById(where === 'cos' ? 'cosBrowserState' : 'externalBrowserState')!;
-    return { done: step.classList.contains('is-done'), text: status.textContent, tone: status.dataset.tone };
-  };
-  const anyExternal = [
-    { live: true, answer: true, proof: true }, { live: true, answer: false, proof: false },
-    { live: true, answer: null, proof: null }, { live: false, answer: null, proof: null }
-  ];
-  // Built-in: only its own jar and its own companion count; Chrome's sign-in changes nothing.
-  for (const external of anyExternal) {
-    expect(paint('cos', { signedIn: true, connected: true }, external)).toEqual({ done: true, text: 'Signed in. ChatGPT is connected.', tone: 'ok' });
-    expect(paint('cos', { signedIn: true, connected: false }, external)).toEqual({ done: false, text: 'Signed in. Connecting to ChatGPT…', tone: 'wait' });
-    expect(paint('cos', { signedIn: false, connected: true }, external)).toEqual({ done: false, text: 'Not signed in yet.', tone: 'wait' });
-    expect(paint('cos', { signedIn: null, connected: true }, external)).toEqual({ done: false, text: 'Starting the built-in browser…', tone: 'wait' });
-  }
-  // Your browser: only ChatGPT's answer there counts; the built-in browser's sign-in changes nothing.
-  for (const cos of [{ signedIn: true, connected: true }, { signedIn: false, connected: false }, { signedIn: null, connected: false }]) {
-    expect(paint('chrome', cos, { live: true, answer: true, proof: true })).toEqual({ done: true, text: 'Signed in. ChatGPT is connected.', tone: 'ok' });
-    expect(paint('chrome', cos, { live: true, answer: false, proof: false })).toEqual({ done: false, text: 'Not signed in to ChatGPT in Chrome.', tone: 'wait' });
-    // A live logout wins over an older sign-in.
-    expect(paint('chrome', cos, { live: true, answer: false, proof: true }).done).toBe(false);
-    // No tab open: the last answer stands, whichever it was.
-    expect(paint('chrome', cos, { live: true, answer: null, proof: true })).toEqual({ done: true, text: 'Signed in. ChatGPT is connected.', tone: 'ok' });
-    expect(paint('chrome', cos, { live: true, answer: null, proof: false })).toEqual({ done: false, text: 'Not signed in to ChatGPT in Chrome.', tone: 'wait' });
-    expect(paint('chrome', cos, { live: true, answer: null, proof: null })).toEqual({ done: false, text: 'Open ChatGPT in Chrome to check the sign-in.', tone: 'wait' });
-    // Browser closed: the same answers, without claiming a live connection.
-    expect(paint('chrome', cos, { live: false, answer: null, proof: true })).toEqual({ done: true, text: 'Signed in.', tone: 'ok' });
-    expect(paint('chrome', cos, { live: false, answer: null, proof: false })).toEqual({ done: false, text: 'Not signed in to ChatGPT in Chrome.', tone: 'wait' });
-    expect(paint('chrome', cos, { live: false, answer: null, proof: null })).toEqual({ done: false, text: 'Open ChatGPT in Chrome to check the sign-in.', tone: 'wait' });
-  }
-}, 60_000);
-
 it('keeps folder access discoverable after setup and navigates without granting access', async () => {
   const addRoot = vi.fn();
   const mounted = await mountChat({ hasApiKey: true }, [], { addRoot });
@@ -1094,7 +889,6 @@ it('keeps folder access discoverable after setup and navigates without granting 
   connected.status.lastRequestAt = Date.now();
   connected.bridge = { ...connected.bridge, present: true, paired: true, externalExtension: { present: true, version: connected.update.current, lastSeenAt: Date.now(), signedIn: true } };
   mounted.push(connected);
-  mounted.window.document.getElementById('browserContinue')!.click();
   mounted.window.document.querySelector<HTMLButtonElement>('[data-rail-step=ready]')!.click();
   const doc = mounted.window.document;
   const styles = doc.createElement('style');
@@ -1109,7 +903,7 @@ it('keeps folder access discoverable after setup and navigates without granting 
   // A finished setup leads with its proof: every check passed, and the way into a chat.
   expect(doc.getElementById('readyTitle')!.textContent).toBe('You’re all set!');
   expect(doc.getElementById('readyStart')!.hidden).toBe(false);
-  expect(doc.querySelectorAll('#readyChecks .ready-check.is-passed')).toHaveLength(7);
+  expect(doc.querySelectorAll('#readyChecks .ready-check.is-passed')).toHaveLength(6);
   expect(mounted.window.getComputedStyle(doc.getElementById('readyChecks')!).display).not.toBe('none');
   doc.querySelector<HTMLButtonElement>('[data-rail-step="folder"]')!.click();
   const manage = doc.getElementById('wizManageFolders')!;
@@ -1224,7 +1018,6 @@ it('always requires the live browser because recording is an invariant', async (
   live.status = (mounted.state as any).status;
   live.bridge = { running: true, port: 8765, paired: true, present: true, lastSeenAt: Date.now(), externalExtension: { present: true, version: live.update.current, lastSeenAt: Date.now(), signedIn: true } };
   mounted.push(live);
-  doc.getElementById('browserContinue')!.click();
   expect(browserStep.classList.contains('is-done')).toBe(true);
   expect(doc.getElementById('bridgeState')!.textContent).toContain('Connected.');
 

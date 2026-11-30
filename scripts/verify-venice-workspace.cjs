@@ -41,6 +41,8 @@ app.whenReady().then(async () => {
         listInputs:()=>ok([]),getSessionPlan:()=>ok(null),browserPreferences:()=>ok({overwrite:true,durations:false}),
         saveSettings:patch=>{window.fixtureCalls.push({method:'saveSettings',args:[patch]});state.config={...state.config,...patch};return ok(state)},
         openLink:(...args)=>{window.fixtureCalls.push({method:'openLink',args});return ok(true)},
+        extensionPath:()=>ok('/synthetic/extension'),
+        openSetupBrowser:(...args)=>{window.fixtureCalls.push({method:'openSetupBrowser',args});return ok(true)},
         skillLibrary:()=>ok({skills:[],roots:[],errors:[],includeInstructions:true}),listSkills:()=>ok([])
       },{get:(target,key)=>key in target?target[key]:String(key).startsWith('on')?fn=>{handlers.set(key,fn);return()=>handlers.delete(key)}:
         (...args)=>{window.fixtureCalls.push({method:key,args});return ok(null)}});
@@ -72,6 +74,30 @@ app.whenReady().then(async () => {
     await js('document.getElementById("openVenice").click()');
     assert.deepEqual(await js('window.fixtureCalls.filter(c=>c.method==="openLink")'),[{method:'openLink',args:['https://venice.ai/chat/agent',{external:true}]}]);
     await capture('history-en-dark');
+    const checkInstallation=async (locale)=>{
+      assert.ok(await visible('#veniceInstallExtension'));
+      assert.ok(await js(`(()=>{const r=document.getElementById('veniceInstallExtension').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));
+      await js(`document.getElementById('veniceInstallExtension').click()`);
+      await until(`document.getElementById('extensionInstallDialog').open`);
+      assert.ok(await visible('#extensionInstallDialog #openExtensionSettings'));
+      assert.ok(await visible('#extensionInstallDialog #bridgeFolder'));
+      assert.equal(await js(`document.getElementById('bridgeFolder').disabled`),false);
+      await js(`document.getElementById('bridgeFolder').click()`);
+      await until(`window.fixtureCalls.some(c=>c.method==='openExtensionFolder')`);
+      assert.equal(await js(`document.querySelectorAll('#bridgeFolder').length`),1);
+      assert.equal(await js(`document.querySelector('#browserLocationStage, #chatBrowser, #openChatGptBrowser, #pluginsOpenChatGPT') === null`),true);
+      await js(`document.querySelector('[data-external-browser=edge]').click();document.getElementById('openExtensionSettings').click()`);
+      await until(`window.fixtureCalls.some(c=>c.method==='openSetupBrowser')`);
+      assert.deepEqual(await js(`window.fixtureCalls.filter(c=>c.method==='openSetupBrowser').at(-1).args`),['edge','extensions']);
+      await js(`document.querySelector('[data-external-browser=chrome]').click()`);
+      await until(`[...document.querySelectorAll('.ext-picture img')].every(i=>i.complete&&i.naturalWidth>0)`);
+      await capture('installation-'+locale);
+      const bounds=await js(`(()=>{const d=document.getElementById('extensionInstallDialog'),t=document.getElementById('browserExtensionTitle').getBoundingClientRect(),p=document.querySelector('.browser-picker').getBoundingClientRect();return{overflow:d.scrollWidth>d.clientWidth,separated:t.bottom<=p.top}})()`);
+      assert.deepEqual(bounds,{overflow:false,separated:true});
+      await js(`document.getElementById('extensionInstallClose').click()`);
+      assert.equal(await js(`document.getElementById('extensionInstallDialog').open`),false);
+    };
+    await checkInstallation('en-desktop');
     await js(`document.getElementById('workspaceSettings').click()`);
     await until(`document.querySelector('[data-tab="agents-tools"]')?.getBoundingClientRect().height>0`);
     assert.ok(await visible('[data-tab="agents-tools"]'));
@@ -96,19 +122,33 @@ app.whenReady().then(async () => {
     for (const [key,value] of Object.entries({followUp:'queue',enterSends:false,playfulContinue:true,mentionCore:false,mentionPlugins:true,tourDone:true})) assert.equal(saved[key],value,key);
     await js(`document.getElementById('backToChat').click();window.fixture.setLanguage('ja')`);
     await until('document.getElementById("openVenice").textContent === "Veniceを開く"');
-    win.setSize(800,900);await capture('history-ja-narrow');
+    win.setSize(800,900);await capture('history-ja-narrow');await checkInstallation('ja-narrow');
     assert.ok(await visible('#openVenice'));
     assert.ok(await js(`(()=>{const n=document.getElementById('openVenice').getBoundingClientRect();return n.left>=0&&n.right<=innerWidth&&n.bottom<=innerHeight})()`));
     await js(`document.getElementById('workspaceSettings').click();document.querySelector('[data-tab="general"]').click()`);
     await until(`document.querySelector('[data-panel="general"]').classList.contains('is-active') && document.getElementById('followOutput').closest('.setting').textContent.includes('ローカルのタイムライン')`);
     await capture('general-ja-narrow');
+    await js(`document.getElementById('backToChat').click()`);
+    assert.ok(await visible('#sidebarPlugins'));
+    await js(`document.getElementById('sidebarPlugins').click()`);
+    await until(`document.querySelector('[data-panel="plugins"]').classList.contains('is-active')`);
+    assert.ok(await visible('#pluginsSetupLink'));
+    assert.equal(await js(`document.querySelector('[data-panel="plugins"]').innerText.includes('ChatGPT')`),false);
+    await capture('plugins-ja-narrow');
+    await js(`document.getElementById('pluginsSetupLink').click()`);
+    await until(`document.getElementById('pluginDialog')?.open`);
+    assert.equal(await js(`document.getElementById('pluginDialog').innerText.includes('ChatGPT')`),false);
+    assert.ok(await visible('#pluginDialog input'));
+    await capture('plugin-connection-ja-narrow');
+    await js(`document.querySelector('#pluginDialog .plugin-dialog-head button').click()`);
+    await until(`!document.getElementById('pluginDialog')`);
     const calls=await js('window.fixtureCalls');
-    const forbidden=['sendInput','planTask','goalOpening','requestChatModels','resetSwarm','runScheduleNow','chatgptProjectChoices','markTourDone'];
+    const forbidden=['sendInput','planTask','goalOpening','requestChatModels','resetSwarm','runScheduleNow','chatgptProjectChoices','markTourDone','openChatGpt','signOutChatGpt','showCosBrowser'];
     assert.deepEqual(calls.filter(c=>forbidden.includes(c.method)),[]);
     const errors=await js('window.fixtureErrors');assert.deepEqual(errors,[]);
-    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,locales:['en','ja'],widths:[1280,800],errors};
+    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,locales:['en','ja'],widths:[1280,800],errors};
     fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(result,null,2));
-    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
+    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
     console.log('PASS: Venice workspace, General preferences, retained history and shared access. '+output);
   } finally {win?.destroy();await server?.close()}
   app.exit(0);

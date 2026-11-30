@@ -17,7 +17,7 @@ export function applyProviderWorkspace(state: AppState): void {
   for (const node of document.querySelectorAll<HTMLElement>(selectors.join(','))) {
     node.dataset.chatgptOnly = ''; node.inert = true; node.hidden = true;
   }
-  for (const id of ['autoConnect', 'chatBrowser', 'sendCheckUrl']) {
+  for (const id of ['autoConnect', 'sendCheckUrl']) {
     const row = document.getElementById(id)?.closest<HTMLElement>('.setting, .field');
     if (row) { row.dataset.chatgptOnly = ''; row.hidden = true; row.inert = true; }
   }

@@ -110,8 +110,6 @@
 .ph.ph-sliders-horizontal::before { content: '\e434'; }
 .ph.ph-sparkle::before { content: '\e6a2'; }
 .ph.ph-star::before { content: '\e46a'; }
-.ph.ph-sign-in::before { content: '\e428'; }
-.ph.ph-sign-out::before { content: '\e42a'; }
 .ph.ph-sun::before { content: '\e472'; }
 .ph.ph-target::before { content: '\e47c'; }
 .ph.ph-terminal-window::before { content: '\eae8'; }

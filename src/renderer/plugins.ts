@@ -62,12 +62,8 @@ async function mutate(work: ReturnType<typeof window.api.pluginsSnapshot>, notif
     return false;
   }
   if (own === epoch) { snapshot = result; pluginsLoaded = true; pluginsLoadFailed = false; renderInstalled(); }
-  if (notify) toast(t("Plugin settings saved. Refresh {0} in ChatGPT to update its tools.", [pluginsConnectorName()]));
+  if (notify) toast(t("Plugin settings saved."));
   return true;
-}
-/** This computer's Plugins connector name, which carries its suffix when one is set. */
-function pluginsConnectorName(): string {
-  return appState?.status.surfaces.find(item => item.id === 'plugins')?.connectorName ?? 'Chat On Steroids Plugins';
 }
 export async function refreshPlugins(): Promise<void> {
   // A failed first load says so, not Loading… for good; Check local status tries again.
@@ -80,29 +76,25 @@ export function applyPluginsState(next: AppState): void {
   const contacted = surface?.state === 'live' && !!surface.lastRequestAt;
   const configured = !!next.config.tunnel.pluginsTunnelId?.trim() || surface?.state === 'live';
   $('pluginsSetupTitle').closest('.plugin-connection')!.classList.toggle('is-configured', configured);
-  ui($('pluginsSetupTitle'), 'textContent', () => configured ? t("Chat On Steroids Plugins in ChatGPT") : t("Set up plugins before your first use"));
-  ui($('pluginsSetupHint'), 'textContent', () => configured
-    ? t("Your enabled plugins reach ChatGPT through one plugin there: Chat On Steroids Plugins. Manage its connection here.")
-    : t("Add {0} to ChatGPT once, so ChatGPT can use your installed plugins.", [pluginsConnectorName()]));
+  ui($('pluginsSetupTitle'), 'textContent', () => t("Plugins connection"));
+  ui($('pluginsSetupHint'), 'textContent', () => t("Manage the MCP connection for enabled plugins."));
   ui($('pluginsSetupLink'), 'textContent', () => configured ? t("Plugin setup") : t("Set up plugins"));
-  ui($('pluginsRefreshName'), 'textContent', pluginsConnectorName);
   $('pluginsSetupLink').classList.toggle('btn-solid', !configured);
   ui(status, 'textContent', () => surface?.state === 'live'
-    ? contacted ? t("Connected to ChatGPT") : t("Plugin online · waiting for ChatGPT")
-    : configured ? t("Chat On Steroids Plugins offline") : t("Setup required · connect your plugins"));
+    ? contacted ? t("MCP client contacted this server") : t("MCP server listening · no client contact")
+    : configured ? t("Plugins MCP connection offline") : t("MCP connection not configured"));
   status.dataset.live = String(surface?.state === 'live');
   ui(status, 'title', () => t(surface?.detail ?? ''));
   const setupStatus = document.getElementById('pluginSetupStatus');
   if (setupStatus) ui(setupStatus, 'textContent', () => surface?.state === 'live'
-    ? tn("{0} tool available · {1}", "{0} tools available · {1}", surface.tools.length, [surface.tools.length, surface.lastRequestAt ? t("Connected to ChatGPT") : t("Ready to add in ChatGPT")])
-    : surface?.state === 'error' ? t(surface.detail) : t("Save your connection below to make enabled plugins available in ChatGPT."));
+    ? tn("{0} tool available · {1}", "{0} tools available · {1}", surface.tools.length, [surface.tools.length, surface.lastRequestAt ? t("MCP client contacted this server") : t("MCP server listening")])
+    : surface?.state === 'error' ? t(surface.detail) : t("Configure the MCP connection for enabled plugins."));
 }
 function showConnection(): void {
   if (!appState) { toast(t("Connection settings are still loading.")); return; }
   const { config, hasApiKey, status } = appState;
   const surface = status.surfaces.find(item => item.id === 'plugins');
   const { box, body } = dialog(() => t("Plugin setup"));
-  body.append(el('p', '', () => t("Connect once. Your enabled plugins share this one plugin in ChatGPT.")));
   const connectionStatus = el('p', 'plugin-setup-status'); connectionStatus.id = 'pluginSetupStatus'; body.append(connectionStatus);
   const copy = (label: string, value: string) => {
     const input = field(body, label, value); input.readOnly = true;
@@ -112,7 +104,7 @@ function showConnection(): void {
   let key: HTMLInputElement | null = null;
   if (config.tunnel.kind === 'openai') {
     body.append(button(() => t("Open Tunnels"), async () => { await run(window.api.openLink('https://platform.openai.com/settings/organization/tunnels')); }));
-    tunnel = field(body, () => t("Plugins tunnel ID"), config.tunnel.pluginsTunnelId ?? '', false, () => t("Create a dedicated tunnel in the same workspace you use in ChatGPT."));
+    tunnel = field(body, () => t("Plugins tunnel ID"), config.tunnel.pluginsTunnelId ?? '', false, () => t("Use a dedicated tunnel from the organization that owns your tunnel API key."));
     tunnel.id = 'pluginsTunnelId'; tunnel.spellcheck = false; tunnel.autocomplete = 'off';
     const shared = el('p', 'hint is-required'); shared.id = 'pluginsTunnelIdShared'; shared.setAttribute('role', 'status');
     tunnel.closest('label')!.after(shared);
@@ -121,16 +113,13 @@ function showConnection(): void {
     if (hasApiKey) body.append(el('p', 'hint', () => t("Your stored tunnel API key is already available.")));
     else key = field(body, () => t("Tunnel API key"), '', true, () => t("Use a restricted key with Tunnels: Read and Tunnels: Use. It is stored securely and shared with Core and Desktop."));
   }
-  // Values needed for ChatGPT setup stay copyable; tool lists belong to each plugin.
-  copy(t("Name in ChatGPT"), surface?.connectorName ?? 'Chat On Steroids Plugins');
+  // Common MCP identifiers stay copyable; tool lists belong to each plugin.
+  copy(t("Name"), surface?.connectorName ?? 'Chat On Steroids Plugins');
   copy(t("Description"), surface?.description ?? 'Tools from your enabled Chat On Steroids plugins.');
   const url = surface?.publicUrl ?? (config.tunnel.kind === 'manual' ? surface?.localUrl : null);
   if (url) copy(t("MCP server URL"), url);
-  body.append(el('p', 'hint', () => config.tunnel.kind === 'openai'
-    ? t("In ChatGPT, add this as a plugin with Tunnel and select your Plugins tunnel. Refresh it after adding or changing plugins.")
-    : t("In ChatGPT, add this as a plugin using its MCP server URL. Refresh it after adding or changing plugins.")));
   const actions = el('div', 'plugin-setup-actions');
-  actions.append(button(() => t("Open ChatGPT plugins"), async () => { await run(window.api.openLink('https://chatgpt.com/plugins')); }), button(() => t("Save & connect"), async () => {
+  actions.append(button(() => t("Save & connect"), async () => {
     if (!appState) return;
     if (tunnel && !tunnel.value.trim()) { tunnel.focus(); throw new Error(t("Enter your Plugins tunnel ID.")); }
     if (key?.value) { const next = await run(window.api.setApiKey(key.value)); if (!next) return; key.value = ''; applyAppState(next); applyPluginsState(next); }
@@ -226,7 +215,7 @@ function renderCatalog(parent: HTMLElement, query = ''): void {
 }
 function renderPluginTools(parent: HTMLElement, plugin: PluginView): void {
     const published = plugin.tools.filter(tool => tool.published).length;
-    const publication = plugin.tools.some(tool => tool.published !== undefined) ? tn(" · {0} available in ChatGPT", " · {0} available in ChatGPT", published) : '';
+    const publication = plugin.tools.some(tool => tool.published !== undefined) ? t(" · MCP published: {0}", [published]) : '';
     parent.replaceChildren();
     if (plugin.status === 'needs-auth' || plugin.status === 'authenticating') {
       const auth = el('div', 'plugin-auth');
@@ -236,14 +225,14 @@ function renderPluginTools(parent: HTMLElement, plugin: PluginView): void {
         : button(() => t("Sign in"), async () => { await mutate(window.api.pluginsAuthenticate(plugin.id), false); }, true));
       parent.append(auth);
     }
-    parent.append(el('h3', '', () => t("Tools")), el('p', 'plugin-tools-summary', () => t("{0}/{1} enabled{2} · This plugin only · Refresh ChatGPT after changes", [plugin.tools.filter(tool => tool.enabled).length, plugin.tools.length, publication])));
+    parent.append(el('h3', '', () => t("Tools")), el('p', 'plugin-tools-summary', () => t("{0}/{1} enabled{2} · This plugin only", [plugin.tools.filter(tool => tool.enabled).length, plugin.tools.length, publication])));
     if (plugin.error) parent.append(el('p', 'plugin-error', () => t(plugin.error!)));
     const tools = el('div', 'plugin-tools');
     for (const tool of plugin.tools) {
       const row = el('label', 'plugin-tool'); const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = tool.enabled; checkbox.disabled = !plugin.enabled;
       checkbox.addEventListener('change', async () => { checkbox.disabled = true; if (!await mutate(window.api.pluginsSetToolEnabled(plugin.id, tool.name, checkbox.checked))) { checkbox.checked = tool.enabled; checkbox.disabled = !plugin.enabled; } });
       const text = el('span'); text.append(el('b', '', tool.name), el('small', 'muted', tool.description || tool.exposedName));
-      if (tool.enabled && tool.published === false) text.append(el('small', 'muted', () => tool.exposureError ?? t("Not available in ChatGPT. Check this plugin’s connection.")));
+      if (tool.enabled && tool.published === false) text.append(el('small', 'muted', () => tool.exposureError ?? t("Not published by MCP. Check this plugin’s connection.")));
       row.append(checkbox, text); tools.append(row);
     }
     parent.append(tools);
@@ -309,7 +298,7 @@ function showConfigure(plugin: PluginView): void {
   }, true));
 }
 function showCatalog(): void {
-  const { body } = dialog(() => t("Add a plugin")); body.append(el('p', 'muted', () => t("Independent integrations, one shared plugin in ChatGPT. Review each plugin’s access and setup before installing.")));
+  const { body } = dialog(() => t("Add a plugin")); body.append(el('p', 'muted', () => t("Review each plugin’s access and setup before installing.")));
   const grid = el('div', 'plugin-catalog'); grid.dataset.pluginCatalog = ''; renderCatalog(grid);
   body.append(grid, el('h3', '', () => t("Bring your own server"))); const custom = el('div', 'plugin-actions');
   custom.append(button(() => t("Import MCPB bundle"), async () => { const path = await run(window.api.pluginsImportBundle()); if (path) showCustom('mcpb', path); }), button(() => t("npm / Python / executable"), () => showCustom('npm')), button(() => t("Remote MCP URL"), () => showCustom('remote')), button(() => t("GitHub repository"), () => showCustom('github')));
@@ -375,7 +364,6 @@ export function initPlugins(onState: (next: AppState) => void = () => {}): void 
   $('pluginsAdd').addEventListener('click', showCatalog); $('pluginsRefresh').addEventListener('click', () => void refreshPlugins());
   $('pluginsSearch').addEventListener('input', renderInstalled);
   $('pluginsSetupLink').addEventListener('click', showConnection);
-  $('pluginsOpenChatGPT').addEventListener('click', async () => { await run(window.api.openLink('https://chatgpt.com/plugins')); });
   $('pluginsLegalOpen').addEventListener('click', async () => { await run(window.api.openLegalNotices()); });
   window.api.onPluginsChanged(() => { void refreshPlugins(); }); void refreshPlugins();
 }

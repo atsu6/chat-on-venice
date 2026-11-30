@@ -378,10 +378,9 @@
           <div class="plugins-content">
           <header class="plugin-page-head"><div><h1>Plugins</h1><p>Bring your favorite tools into the conversation.</p></div><div class="plugin-search-actions"><label class="plugin-search"><i class="ico ph ph-magnifying-glass" aria-hidden="true"></i><input id="pluginsSearch" type="search" placeholder="Search plugins" aria-label="Search plugins" /></label><button class="btn plugin-add" id="pluginsAdd" type="button" aria-label="Add a plugin" title="Add a plugin"><i class="ico ph ph-plus" aria-hidden="true"></i></button></div></header>
           <section class="plugin-connection" aria-labelledby="pluginsSetupTitle">
-            <div><h2 id="pluginsSetupTitle">Set up plugins before your first use</h2><p id="pluginsSetupHint">Add Chat On Steroids Plugins to ChatGPT once, so ChatGPT can use your installed plugins.</p><span id="pluginsConnectionStatus" role="status">Setup required · connect your plugins</span></div>
+            <div><h2 id="pluginsSetupTitle">Plugins connection</h2><p id="pluginsSetupHint">Manage the MCP connection for enabled plugins.</p><span id="pluginsConnectionStatus" role="status">MCP connection not configured</span></div>
             <button class="btn btn-solid" id="pluginsSetupLink" type="button">Set up plugins</button>
           </section>
-          <div class="plugin-refresh-guide"><p>After installing, updating or changing enabled plugins, refresh <strong id="pluginsRefreshName" translate="no">Chat On Steroids Plugins</strong> in ChatGPT to make its tools available.</p><button class="btn" id="pluginsOpenChatGPT" type="button">Open ChatGPT plugins</button></div>
           <div class="plugin-section-head"><h2>Installed <span id="pluginsCount" class="plugin-count">Loading…</span></h2><button class="btn" id="pluginsRefresh" type="button">Check local status</button></div>
           <div id="pluginsInstalled" aria-live="polite"></div>
           <div class="plugin-section-head"><h2>Explore plugins</h2><span class="muted">Made for your workflow</span></div>
@@ -574,7 +573,7 @@
                   <div class="settings-surface workspace-surface scroll">
                     <div class="big">
                       <div><b id="bigHandshake">—</b><span>verified link</span></div>
-                      <div><b id="bigRequest">—</b><span>last ChatGPT call</span></div>
+                      <div><b id="bigRequest">—</b><span>last MCP request</span></div>
                     </div>
                     <div class="facts" id="facts"></div>
                     <div class="checks" id="checksBox" hidden>
@@ -597,7 +596,7 @@
         <section class="panel setup-panel scroll" data-panel="setup">
           <div class="sheet settings-page-content">
             <div class="setup-heading settings-page-head">
-              <div><h1 id="setupTitle">Setup</h1><p>Connect your workspace to ChatGPT.</p></div>
+              <div><h1 id="setupTitle">Setup</h1><p>Manage connections, credentials and access.</p></div>
               <div class="language-tabs" role="group" aria-label="Language">
                 <button type="button" data-language="de" lang="de" translate="no" title="Deutsch" aria-label="Deutsch" aria-pressed="false"><svg class="language-flag" viewBox="0 0 900 600" aria-hidden="true"><image href="./flags/de.svg" width="900" height="600"/></svg></button>
                 <button type="button" data-language="en" lang="en" translate="no" title="English" aria-label="English" aria-pressed="true"><svg class="language-flag" viewBox="0 0 60 40" aria-hidden="true"><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="m0 0 60 40M60 0 0 40"/><path stroke="#c8102e" stroke-width="3" d="m0 0 60 40M60 0 0 40"/><path stroke="#fff" stroke-width="13" d="M30 0v40M0 20h60"/><path stroke="#c8102e" stroke-width="7" d="M30 0v40M0 20h60"/></svg></button>
@@ -667,7 +666,6 @@
                   <li><button type="button" data-rail-step="tunnel"><span class="setup-rail-mark" aria-hidden="true"><i class="ico ph ph-check"></i></span><span class="setup-rail-label">Tunnel</span></button></li>
                   <li><button type="button" data-rail-step="key"><span class="setup-rail-mark" aria-hidden="true"><i class="ico ph ph-check"></i></span><span class="setup-rail-label">API key</span></button></li>
                   <li><button type="button" data-rail-step="connect"><span class="setup-rail-mark" aria-hidden="true"><i class="ico ph ph-check"></i></span><span class="setup-rail-label">Connect</span></button></li>
-                  <li><button type="button" data-rail-step="chatgpt"><span class="setup-rail-mark" aria-hidden="true"><i class="ico ph ph-check"></i></span><span class="setup-rail-label">ChatGPT</span></button></li>
                   <li class="setup-rail-ready"><button type="button" data-rail-step="ready"><span class="setup-rail-mark" aria-hidden="true"><i class="ico ph ph-check"></i></span><span class="setup-rail-label">Ready</span></button></li>
                 </ol>
               </nav>
@@ -677,15 +675,11 @@
             </div>
 
             <ol class="wizard" id="wizard">
-              <!-- One step, two sequential tasks: external companion, then execution browser. -->
+              <!-- Shared extension installation; no provider login or execution browser selection. -->
               <li class="step" data-step="browser">
                 <div class="step-mark"><i class="ico tick ph ph-check" aria-hidden="true"></i></div>
                 <div class="step-body browser-setup">
                   <div class="browser-setup-header">
-                    <ol class="browser-phases" aria-label="Connect your ChatGPT">
-                    <li id="browserPhaseExtension" aria-current="step"><span class="phase-number" aria-hidden="true" translate="no">A</span><span>Install the extension</span></li>
-                    <li id="browserPhaseLocation"><span class="phase-number" aria-hidden="true" translate="no">B</span><span>Where ChatGPT runs</span></li>
-                  </ol>
                     <div class="browser-picker">
                       <p class="step-lead">Choose your browser.</p>
                       <div class="browser-segments" role="radiogroup" aria-label="Browser">
@@ -708,30 +702,15 @@
                           <figure class="ext-figure" id="extensionPictureDev"></figure></div></li>
                         <li data-install-engine="chromium"><div><b id="extensionStepLoad">Click Load unpacked and choose the extension folder</b><button class="btn btn-solid setup-tunnel-open" id="bridgeFolder" type="button"><i class="ico ph ph-folder" aria-hidden="true"></i><span>Open extension folder</span></button>
                           <figure class="ext-figure" id="extensionPictureLoad"></figure></div></li>
-                        <li><div><b id="extensionStepChatGpt">Open ChatGPT in your browser</b><button class="btn btn-quiet" id="openChatGptBrowser" type="button"><span>Open ChatGPT</span><i class="ico ph ph-arrow-square-out" aria-hidden="true"></i></button></div></li>
                       </ol>
                       <details class="extension-help"><summary><svg class="disclosure-chevron details-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5 10.5 8 6 12.5"></path></svg>Need help?</summary><div class="extension-meta"><p class="extension-folder" id="extensionPath"></p><button class="btn btn-quiet" id="bridgeDownload" type="button">Download extension ZIP</button><p id="bridgeState" class="muted"></p></div></details>
                     </div>
 
                     <div class="browser-stage-footer">
                       <div class="status-banner" id="extensionStatusBox" data-tone="wait" role="status" aria-live="polite"><span class="status-banner-title" id="extensionStatus"></span><span class="status-banner-detail" id="extensionSetupDetail"></span></div>
-                      <button class="btn step-next" id="browserContinue" type="button" disabled><span>Continue</span><i class="ico ph ph-arrow-right" aria-hidden="true"></i></button>
                     </div>
                   </section>
-                  <section id="browserLocationStage" class="browser-stage" aria-labelledby="browserLocationTitle" hidden>
-                    <div class="browser-stage-copy">
-                      <h3 id="browserLocationTitle" tabindex="-1">Where should ChatGPT run?</h3>
-                      <p class="step-lead">You can change this later in Settings.</p>
-                      <div class="browser-choice" role="radiogroup" aria-label="ChatGPT browser">
-                        <button class="browser-option" id="useCosBrowser" type="button" role="radio" data-browser-choice="cos"><img src="./browser-icons/cos.png" alt="" /><b>In Chat On Steroids</b><em>Use the app’s built-in browser.</em></button>
-                        <button class="browser-option" id="useExtensionBrowser" type="button" role="radio" data-browser-choice="extension"><img id="setupExternalIcon" src="./browser-icons/chrome.svg" alt="" /><b>In your browser</b><em id="setupExternalLabel"></em></button>
-                      </div>
-                      <div data-browser-variant="cos" class="browser-action"><button class="btn btn-solid" id="showCosBrowser" type="button"><i class="ico ph ph-sign-in" aria-hidden="true"></i><span>Sign in to ChatGPT</span></button><span class="status-pill" id="cosBrowserState" data-tone="off" role="status"></span></div>
-                      <div data-browser-variant="extension" class="browser-action"><button class="btn btn-solid" id="openSelectedChatGpt" type="button"><i class="ico ph ph-sign-in" aria-hidden="true"></i><span>Sign in to ChatGPT</span></button><span class="status-pill" id="externalBrowserState" data-tone="off" role="status"></span></div>
-                      <div id="browserConnectionLost" class="browser-connection-lost" role="status" hidden><p>Reconnect or update your browser extension to continue.</p><button id="browserReviewExtension" class="btn btn-quiet" type="button">Review extension</button></div>
-                      <button class="btn step-back browser-back" id="browserBack" type="button"><i class="ico ph ph-arrow-left" aria-hidden="true"></i><span>Back</span></button>
-                    </div>
-                  </section>
+
                 </div>
               </li>
               <!-- 2 -->
@@ -870,8 +849,7 @@
                   <p class="status-pill" id="wizStatusPill" data-tone="off"></p>
                   <p class="hint is-warn" id="wizStatus" hidden></p>
                   <p class="hint step-quiet" id="backgroundRunningCopy">
-                    Leave it running while you use its plugins in ChatGPT. It stays available when
-                    you close the window.
+                    Leave it running while clients use its tools. It stays available when you close the window.
                   </p>
                   <!-- The step's one action, as large as its picture would be: what the step is for. -->
                   <div class="step-art connect-art">
@@ -880,35 +858,8 @@
                       <span class="connect-label" id="wizConnectLabel">Connect</span>
                     </button>
                   </div>
-                </div>
-              </li>
-              <!-- 6 -->
-              <li class="step" data-step="chatgpt">
-                <div class="step-mark">
-                  <i class="ico tick ph ph-check" aria-hidden="true"></i>
-                </div>
-                <div class="step-body">
-                  <div class="step-main">
-                    <h3>Add it in ChatGPT</h3>
-                    <p class="step-lead">Create the Core plugin with the name and description below.</p>
-                    <div class="step-actions">
-                      <button class="btn btn-solid setup-tunnel-open" type="button" data-link="https://chatgpt.com/plugins">
-                        <i class="ico ph ph-arrow-square-out" aria-hidden="true"></i>Open ChatGPT Plugins
-                      </button>
-                    </div>
-                    <p class="hint" id="wizChatgpt"></p>
-                    <!-- Connection details for a published URL. -->
-                    <p class="hint" id="chatgptConn"></p>
-                  </div>
-                  <!-- The connectors remain available as copyable text. -->
-                  <!-- One card per connector. The name and description are what ChatGPT matches
-                       on when it decides whether to load a connector's tools at all, so both are
-                       given as copyable text rather than described. -->
-                  <!-- One ChatGPT account on several computers: each needs its own plugins, and they
-                       cannot share a name. The suffix names this computer's set; empty keeps the
-                       plain names, and the cards below always show what to type. -->
                   <details class="setup-optional step-wide" id="connectorSuffixField">
-                    <summary><svg class="disclosure-chevron details-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5 10.5 8 6 12.5"></path></svg>Several computers, one ChatGPT account <span class="tag is-optional">optional</span></summary>
+                    <summary><svg class="disclosure-chevron details-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5 10.5 8 6 12.5"></path></svg>MCP server names on this computer <span class="tag is-optional">optional</span></summary>
                     <div class="field">
                       <label for="connectorSuffix">Name for this computer</label>
                       <input
@@ -922,24 +873,13 @@
                         aria-describedby="connectorSuffixHint"
                       />
                       <p class="hint is-warn" id="connectorSuffixError" role="alert" hidden>Use up to 32 letters, digits, spaces, dots, dashes or underscores.</p>
-                      <p class="hint" id="connectorSuffixHint">Each computer needs its own plugins in ChatGPT, and they can't share a name. “Windows” names this computer's plugins “Chat On Steroids Core (Windows)” and so on. After changing it, rename this computer's plugins to match: in ChatGPT, open Settings → Plugins, select each one and edit its app name.</p>
-                    </div>
-                  </details>
-                  <!-- #1495: a workspace member without admin rights can neither add a custom app nor
-                       see the workspace's Platform organization; say whom to ask and for what. -->
-                  <details class="setup-optional step-wide" id="workspaceMemberHelp">
-                    <summary><svg class="disclosure-chevron details-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5 10.5 8 6 12.5"></path></svg>ChatGPT workspace without admin rights <span class="tag is-optional">optional</span></summary>
-                    <div class="field workspace-member-help">
-                      <p class="hint">In Business, Enterprise and Edu workspaces, admins decide who may add custom apps. If Plugins offers no way to add a custom MCP server, ask a workspace admin to add the Core plugin with the name, description and tunnel ID shown here.</p>
-                      <p class="hint">The tunnel must belong to your workspace's organization on platform.openai.com. If Platform only shows your Personal organization, ask an admin to invite you to that organization, or to create the tunnel and a restricted key (Tunnels: Read and Use) for you.</p>
-                      <p class="hint">A Cloudflare quick tunnel gets a new URL on every start, so an admin would have to update the plugin each time. A tunnel ID stays the same, and so does your own HTTPS tunnel with Keep plugin URLs across restarts (Settings → General → For developers).</p>
-                      <p class="hint">Anyone who can use the plugin can use this computer within the permissions you chose. Where the workspace allows it, ask the admin to make the plugin available only to you.</p>
+                      <p class="hint" id="connectorSuffixHint">An optional suffix distinguishes this computer’s MCP servers. Changing it does not rename connections in other clients.</p>
                     </div>
                   </details>
                   <div class="connectors step-wide" id="connectorCards"></div>
                 </div>
               </li>
-              <!-- 7: not a task but the proof. It reads back every check above, says plainly when
+              <!-- Ready: not a task but the proof. It reads back every check above, says plainly when
                    everything works, and points straight at whatever does not yet. -->
               <li class="step step-ready" data-step="ready">
                 <div class="step-mark">
@@ -950,13 +890,13 @@
                     <span class="ready-badge" aria-hidden="true"><i class="ph ph-check"></i></span>
                     <div>
                       <h3 id="readyTitle">You’re all set!</h3>
-                      <p class="step-lead" id="readyLead">ChatGPT can now work in your folders. Ask it anything in a new chat.</p>
+                      <p class="step-lead" id="readyLead">Connection and permissions configured.</p>
                     </div>
                   </div>
                   <ul class="ready-checks" id="readyChecks"></ul>
                   <div class="ready-limited" id="readyLimited" role="status" hidden>
                     <i class="ico ph ph-warning" aria-hidden="true"></i>
-                    <p>Access is limited, so ChatGPT can't edit files or run commands. If you change your mind, choose Full access in Setup's Access step, or turn permissions on in Workspace.</p>
+                    <p>Access is limited, so tools cannot edit files or run commands. If you change your mind, choose Full access in Setup's Access step, or turn permissions on in Workspace.</p>
                     <button class="btn" id="readyChangeAccess" type="button">Change access</button>
                   </div>
                   <div class="step-actions">
@@ -1449,8 +1389,6 @@
                 <header class="settings-page-head automation-page-head" data-agents-page="browser"><div><h1>Browser</h1><p>Background tabs, browser preferences, and history on this computer.</p></div></header>
                 <header data-agents-page="browser" class="settings-section-head automation-section-head"><div><h2 class="settings-section-title">Browser & history</h2><p>Manage background tabs, browser preferences, and history compaction.</p></div></header>
                 <div data-agents-page="browser" class="settings-surface pane">
-                  <label class="setting"><span class="setting-text"><b>ChatGPT browser</b><em>Used when the app launches a browser. Install the browser extension and sign in to ChatGPT in this browser's active profile. Already connected tabs stay in their browser. The built-in Chat On Steroids browser needs no install and runs hidden in the tray.</em></span><select id="chatBrowser"><option value="chrome">Google Chrome / Chromium</option><option value="edge">Microsoft Edge</option><option value="brave">Brave Browser</option><option value="firefox">Mozilla Firefox</option><option value="cos">Chat On Steroids browser (built-in)</option></select></label>
-                  <label class="setting" id="cosBrowserMinimizeRow" hidden><span class="setting-text"><b>Minimize the built-in browser to</b><em>Where its window goes when you minimize it. Its chats go on either way.</em></span><select id="cosBrowserMinimize"><option value="taskbar" id="cosBrowserMinimizeTaskbar">Taskbar</option><option value="tray" id="cosBrowserMinimizeTray">Tray</option></select></label>
                   <div class="setting"><span class="setting-text"><b>Browser extension</b><em>Disconnect the browser extension from this app.</em></span><button class="btn" id="bridgeUnpair" type="button">Disconnect browser</button></div>
                   <label class="setting"><span class="setting-text"><b>Browser bridge port</b><em id="browserBridgePortHint">Auto uses the first available port. A fixed port must be available.</em></span><select id="browserBridgePort"><option value="auto">Auto</option><option value="8765">8765</option><option value="8766">8766</option><option value="8767">8767</option><option value="8768">8768</option><option value="8769">8769</option></select></label>
                   <label class="setting"><span class="setting-text"><b>Background chats</b><em>Keep app-created ChatGPT tabs in the background.</em></span><input id="backgroundChats" type="checkbox" /></label>
@@ -1511,6 +1449,7 @@
             <section class="venice-workspace-entry" id="veniceWorkspaceEntry" hidden>
               <p id="veniceWorkspaceHelp"></p>
               <button class="btn" id="openVenice" type="button"></button>
+              <button class="btn btn-quiet" id="veniceInstallExtension" type="button">Install browser extension</button>
             </section>
             </div></div>
             <form class="composer" id="composer">
@@ -1870,5 +1809,9 @@
       </form>
     </dialog>
     <script type="module" src="./main.ts"></script>
-</body>
+    <dialog class="plugin-dialog extension-install-dialog" id="extensionInstallDialog" aria-labelledby="extensionInstallTitle">
+      <div class="plugin-dialog-head"><h2 id="extensionInstallTitle">Install browser extension</h2><button class="btn" id="extensionInstallClose" type="button">Close</button></div>
+      <div class="plugin-dialog-body" id="extensionInstallBody"></div>
+    </dialog>
+  </body>
 </html>

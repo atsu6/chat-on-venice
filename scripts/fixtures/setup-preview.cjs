@@ -23,8 +23,6 @@ const update=()=>{paint();return ok(fixture)};
 window.simulate = kind => {
   if(kind==='extension') { fixture.bridge.present=true;fixture.bridge.extensionVersion=fixture.update.current;
     fixture.bridge.externalExtension={present:true,version:fixture.update.current,lastSeenAt:Date.now(),signedIn:false}; }
-  if(kind==='login') { fixture.cosBrowserSignedIn=true;
-    if(fixture.bridge.externalExtension) fixture.bridge.externalExtension.signedIn=true; }
   if(kind==='tunnel') fixture.config.tunnel.tunnelId='tunnel_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   if(kind==='key') fixture.hasApiKey=true;
   if(kind==='plugin') {const now=Date.now();fixture.status.lastRequestAt=now;fixture.status.lastToolCallAt=now;
@@ -41,8 +39,7 @@ window.api=new Proxy({
   addRootPath:()=>{fixture.config.roots=[{name:'projeto-demo',path:'C:/Demo/Projeto'}];return update()},
   setApiKey:value=>{fixture.hasApiKey=!!value;return update()},
   openExtensionFolder:()=>ok('C:/Demo/CoS/extension'),extensionPath:()=>ok('C:/Demo/CoS/extension'),
-  openSetupBrowser:(_browser,page)=>{if(page==='chatgpt')simulate('extension');return ok(true)},
-  openChatGpt:()=>{simulate('extension');return ok(true)},showCosBrowser:()=>{simulate('login');return ok(true)},
+  openSetupBrowser:()=>ok(true),
   unpairExtension:()=>{fixture.bridge.paired=false;fixture.bridge.present=false;fixture.bridge.externalExtension=null;return update()},
   connect:()=>{fixture.status.state='connected';fixture.status.publicUrl='https://demo.invalid/mcp';
     fixture.status.surfaces[0].state='live';fixture.status.surfaces[0].publicUrl='https://demo.invalid/mcp';return update()},

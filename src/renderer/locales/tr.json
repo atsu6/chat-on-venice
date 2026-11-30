@@ -964,8 +964,6 @@
   "No installed plugins match your search.": "Aramanızla eşleşen yüklü eklenti yok.",
   "No matching plugins available to add.": "Eklenecek eşleşen eklenti yok.",
   "All catalog plugins are installed. You can also add your own MCP server.": "Katalogdaki tüm eklentiler yüklü. Kendi MCP sunucunuzu da ekleyebilirsiniz.",
-  " · {0} available in ChatGPT": " · ChatGPT'de {0} kullanılabilir",
-  " · {0} available in ChatGPT|one": " · ChatGPT'de {0} kullanılabilir",
   "Finish signing in through your browser.": "Tarayıcınızdan oturum açmayı tamamlayın.",
   "Sign in to {0} to connect your account.": "Hesabınızı bağlamak için {0} üzerinden oturum açın.",
   "Cancel sign-in": "Oturum açmayı iptal et",
