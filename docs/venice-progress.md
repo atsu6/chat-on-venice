@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-11-30
 
-**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧Project・入力・command / resume / native Stop配送に続き、rendererの未参照専用説明と旧ページ観測・表示補助を削除した。次は残るSettings / onboardingの専用参照所有者を共通設定から分離する。Desktopはその後。**
+**文字作業MVPと通信失敗時の停止・失効・設定復元は実Chromeで確認済み。ChatGPT専用部分を整理中。旧配送・ページ観測に続き、Generalの旧送信5設定とcomposer起点の初回ツアーを削除した。次は非表示のSetup wizard / guideの専用参照を、共通の資格情報・権限管理から分離する。Desktopはその後。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -164,10 +164,21 @@ Core exec / stdin / poll / プロセスStopは変更せず、合成実プロセ�
 実Electronの英語／日本語・1280 / 800pxで履歴とTools & access、Venice導線を検査・目視し、Chrome ZIP / Firefox stageの実backgroundも照合した。
 個人用Chrome・開発アプリへの反映と実Venice送信は未実施。通常版の操作・pushは0。境界と全ケースは`venice-page-ui-retirement.md`、初回失敗はfindingsへ記録した。
 
+### ChatGPT整理 — Generalの旧送信設定とcomposerツアーを整理
+
+実装`cf965e8e`。旧送信5設定・hint・apply / save / change listenerと、初回ツアーのDOM・初期化・専用CSSを削除した。
+共有設定の保存時に旧ui値を再計算せず、AppStateでの未設定も維持する。tourDone / IPC、共通shortcut・通知・表示・省電力・privacy・control APIを残す。
+未参照23キーを13カタログから削除し、Generalの現行説明3個をja/enへ登録した。
+最終標準verifyは**10,779 passed / 0 failed / 218 skipped、533 passed / 0 failed / 20 skippedファイル**（553ファイル）。
+10,790 − 15 ＋ 4 = 10,779。全ファイル照合で説明不能な増減0、skip不変。対象314件・CJS142件・typecheck / buildも成功した。
+実Electronのja/en・1280 / 800pxでGeneral、履歴、Tools & accessを確認し、共有設定の実保存と旧6値保持、旧送信0を検査・目視した。
+通常版の操作・実Venice送信・pushは0。範囲・全ケース・再実行は`venice-general-tour-retirement.md`、証拠は`outputs/venice-general-tour-checks/`。
+
 ## ここからの順序
 
 9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-通し基準と推論HTTP失敗時の停止は確認済み。旧popup・reader・Goal / composer・拡張翻訳、旧カタログ／コネクター観測、旧NativeProject作成・Web入力配送と旧command / resume / native Stop配送は整理した。未参照のrenderer専用翻訳と旧ページ観測・表示補助も整理した。次は残るSettings / onboardingの専用参照所有者を、共通設定から分離する。共通設定保存・通常journal・既存receipt、承認・IPC・ツール実行・ローカルProject・履歴・通知は残す。
+文字作業の通し基準と通信失敗時の停止は確認済み。ChatGPT専用UI・配送の整理を進めており、Generalの旧送信設定と初回ツアーまで完了した。
+次は非表示のSetup wizard / guideを、共通の資格情報・権限管理から分離する。共通Project・承認・ツール・履歴・通知・Core Stopと既存記録は維持する。
 
 | 順序 | キュー | できるようにすること | 完了の目安 |
 | --- | --- | --- | --- |

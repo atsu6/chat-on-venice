@@ -4311,3 +4311,44 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron outputs/dev-name-state-
 
 - 残るrendererの旧ChatGPT Settings / onboardingの専用参照所有者を、共通設定と表示から分離する。
   参照元を先に整理し、現行Venice UI、ローカルProject・承認・ツール・履歴・通知・CoreプロセスStopと既存記録を維持する。
+
+
+## 2026-11-30 — Generalの旧送信設定とcomposerツアーを整理
+
+### 分かったこと
+
+- 実装は`cf965e8e`、比較元は`41d7ca7b`。Generalに残るfollowUp / enterSends / playfulContinue / mentionCore / mentionPluginsをDOMと初期hint・apply / save・change listenerから削除した。
+  廃止したcomposerを起点にするtour.ts、初期化・replay frame・offerと専用DOM / CSSも削除した。readyStartの画面遷移は維持する。
+- 既存のsave()のprevious.uiを継承し、旧5値をDOMから既定値へ再計算しない。AppStateでの未設定のown-property、false / true / queueとtourDoneを共有設定保存後も保持する。
+  tourDone / IPC・config / backup契約を消す移行は追加していない。共通shortcut helper / dialog、通知・音・quiet hours・省電力・privacy・control APIは残す。
+  Electronのsrc/main / preload、grant・kernel・Core exec / stdin / poll / Stop、ローカルProject・履歴・通知の所有者、拡張・manifest・画像・依存・workflowは変更していない。
+- renderer/main.tsの変更関数はshowTab / save / applyだけ。他89関数の本文は親と同一で、他の変更は専用import / 初期化の削除だった。
+  現行Generalの説明をタイムラインと通知へ合わせ、3キーをja/enへ登録した。13言語・既存英語fallbackは維持する。
+  未参照の専用23キーを13カタログから削除（299エントリー）。汎用No thanksや参照中の短いラベルは残す。
+  製品480ファイルのAST参照はparse error 0 / 削除キー参照0。全13辞書を親−対象23キー＋該当3キーと比較し、他の値・キーの変更0を確認した。
+- 旧General2件・tour統合3件・tour専用ファイル10件、計15ケースを廃止した。新規はja/enのUI / 検索不在2件と、state push後の共有保存で旧値・未設定を維持する2件。
+  新規4件の製品変更前実行は3 failed / 1 passed。保存済み値は既に維持されていた一方、未設定値にはrendererが既定値を追加していたことと旧DOM残存を再現した。
+  混在General所属検査から旧2設定だけを外し、共通6設定の所属・実保存assertを維持した。shortcutのMac / Windows・de / fr検査も残し、仏語は同じhelperを直接比較する。
+  他のrenderer-state.part2の55定義・part3の75定義、shortcutの1定義は本文同一。共通assert / timeoutの緩和、新規skipはない。全廃止ケースと境界は`venice-general-tour-retirement.md`。
+- 対象12ファイル314件・通常npm test入口のCJS142件、typecheck / buildが成功した。最終標準verifyも初回から終了コード0。
+  **10,779 passed / 0 failed / 218 skipped、533 passed / 0 failed / 20 skippedファイル**（553ファイル）。
+  親と全553ファイルを照合し、10,790 − 15 ＋ 4 = 10,779、説明不能な増減0・skip不変を確認した。
+  差はrenderer-tour 10件の廃止、renderer-state.part3の5件減、新規General4件だけ。既存IPC・shortcut dialog・通知・実合成CoreプロセスStopの検査も成功した。
+- 既存verify:ui -- venice-workspaceへGeneralの確認を追加し、production rendererを隔離userData・合成backendの実Electronで実行した。
+  英語／日本語、1280 / 800px、共有設定保存後のshowMessageTimesと旧6値の保持、旧送信 / tourDone呼出し0・page error 0を検査した。
+  履歴・Tools & access・Venice導線の既存assertも維持した。PNG5枚とJSON（342 bytes）の実在・非0サイズを検査後にPASSを出した。
+  英語General（362,672 bytes）・日本語狭幅General（365,961 bytes）を開いて目視し、説明・スイッチ・改行とスクロール領域を確認した。
+  build済みrendererのJS / CSSも旧tour marker・hint・文言0を検査した。これは常用アプリや個人用Chromeの受け入れとは別の確認である。
+- 通常版の起動/終了・接続・設定と個人用Chromeは未操作。常用開発アプリの再起動、実Venice送信、push・PR操作も行っていない。
+  証拠はGit除外の`outputs/venice-general-tour-checks/`。retirement-ledger / semantic-catalog-audit / preservation-audit / build-content-audit / count-accounting、
+  fail-first / target-first / typecheck / build / verify / uiの各ログ、uiのPNG5枚・results / inventory JSONを保持した。
+
+### 不明なこと
+
+- 常用開発アプリへ今回のソースを反映した実機受け入れは未実施。今回の実Electron確認は合成backendを使った製品rendererの確認である。
+- 非表示のSetup wizardにはAPI key・tunnel profileと共通権限・plugin管理が混在する。専用ガイド・設定と共有credential管理をまとめて削除できる境界は未確定で、今回は据え置いた。
+
+### 次に確認したいこと
+
+- 非表示のSetup wizard / setup-guide / setup-browserの専用参照を、API key・tunnel profileと共通権限・外部MCP管理から分離する。
+  翻訳だけを先に削除せず、保存値と共通のローカルProject・承認・ツール・履歴・通知・Core Stopを維持する。
