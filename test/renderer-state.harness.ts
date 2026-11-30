@@ -85,6 +85,8 @@ export async function mountChat(
     HTMLElement: w.HTMLElement,
     Element: w.Element,
     Node: w.Node,
+    NodeFilter: w.NodeFilter,
+    CSS: w.CSS,
     DocumentFragment: w.DocumentFragment,
     HTMLInputElement: w.HTMLInputElement,
     HTMLSelectElement: w.HTMLSelectElement,
