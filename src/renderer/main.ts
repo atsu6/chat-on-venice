@@ -1,3 +1,4 @@
+import { createVeniceRunAccess } from './venice-run-access.js';
 import { applyProviderWorkspace } from './provider-workspace.js';
 import { chatgptUiAvailable } from '../shared/chat-provider.js';
 import { sendCheckUrl } from '../shared/send-check.js';
@@ -80,6 +81,7 @@ declare global {
 }
 
 const api = window.api;
+const veniceRunAccess = createVeniceRunAccess(document.getElementById('veniceRunAccess')!, api);
 const scheduled = initScheduled({
   list: () => api.listSchedules(),
   pause: (sessionId, paused) => api.pauseSchedule(sessionId, paused),
@@ -1611,6 +1613,7 @@ function apply(next: AppState): void {
   applyPluginsState(next);
   const previousState = state;
   state = next;
+  veniceRunAccess.setEnabled(next.chatProvider === 'venice');
   applying = true;
   const { config } = next;
   const status = presentedStatus(next.status);

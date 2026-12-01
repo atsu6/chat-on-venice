@@ -140,6 +140,8 @@ export async function mountChat(
     {
       getState: () => ok(state),
       getLog: () => ok([]),
+      veniceActiveRuns: () => ok([]),
+      onVeniceRunsChanged: () => () => undefined,
       getSwarm: () => ok({ running: false, runId: null, agents: [], maxWorkers: 2, pendingReports: 0 }),
       onStateChanged: (fn: any) => {
         listener = fn;

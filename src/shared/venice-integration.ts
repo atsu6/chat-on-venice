@@ -114,3 +114,14 @@ export interface VeniceFindResult {
   stoppedBecause: string[];
   binaryPolicy: 'skip' | 'names-only';
 }
+
+/** Read-only projection for the trusted Electron UI; never an execution capability. */
+export interface VeniceRunAccess {
+  runId: string;
+  sessionId: string;
+  sessionTitle: string | null;
+  instructionSummary: string;
+  roots: string[];
+  tools: string[];
+  screenWindowTitle: string | null;
+}

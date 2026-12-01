@@ -3783,5 +3783,16 @@
   "デスクトップの読み取りも許可する": "デスクトップの読み取りも許可する",
   "Venice can receive screenshots and UI text from other apps, outside the selected folders. This does not allow clicks or typing.": "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。",
   "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。": "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。",
-  "Desktop limited to this window:": "デスクトップの読み取り対象："
+  "Desktop limited to this window:": "デスクトップの読み取り対象：",
+  "Local permissions": "ローカルの許可",
+  "Local permissions ({0})": "ローカルの許可（{0}件）",
+  "Permissions stay active after completion. Revoking stops local tools and commands, not Venice generation.": "完了後も許可は残ります。取り消すとローカルツールとコマンドを停止します。Venice側の生成は停止しません。",
+  "Revoke local access": "ローカルアクセスを取り消す",
+  "Revoking…": "取り消し中…",
+  "Could not load local permissions.": "ローカルの許可を取得できませんでした。",
+  "Could not confirm revocation.": "許可の取り消しを確認できませんでした。",
+  "Venice task": "Veniceのタスク",
+  "Write files": "ファイルの書き込み",
+  "Allowed folders": "許可フォルダー",
+  "Revoke local access for {0}": "{0}のローカルアクセスを取り消す"
 }

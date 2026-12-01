@@ -1,4 +1,4 @@
-import type { VeniceGrantPending } from '../shared/venice-integration.js';
+import type { VeniceGrantPending, VeniceRunAccess } from '../shared/venice-integration.js';
 import type { ChatGroup, ChatGroupsState } from '../shared/chat-groups.js';
 import type { DesktopAskPending } from '../shared/desktop-ask.js';
 import type { WorkspaceTerminalEvent, WorkspaceTerminalInfo } from '../shared/workspace-terminal.js';
@@ -119,6 +119,13 @@ export interface SessionDetail {
 const api = {
   veniceContext: (sessionId: string | null) => call<void>('venice:context', { sessionId }),
   veniceGrantPending: () => call<VeniceGrantPending[]>('venice:grantPending'),
+  veniceActiveRuns: () => call<VeniceRunAccess[]>('venice:activeRuns'),
+  veniceRevokeRun: (runId: string) => call<{ revoked: boolean }>('venice:revokeRun', { runId }),
+  onVeniceRunsChanged: (listener: () => void): (() => void) => {
+    const wrapped = (): void => listener();
+    ipcRenderer.on('venice:runsChanged', wrapped);
+    return () => ipcRenderer.removeListener('venice:runsChanged', wrapped);
+  },
   veniceGrantPick: (id: string) => call<VeniceGrantPending[]>('venice:grantPick', { id }),
   veniceGrantAnswer: (id: string, allow: boolean, write = false, shell = false, screen = false) => call<void>('venice:grantAnswer', { id, allow, ...(write ? { write: true } : {}), ...(shell ? { shell: true } : {}), ...(screen ? { screen: true } : {}) }),
   onVeniceGrantPending: (listener: (pending: VeniceGrantPending[]) => void): (() => void) => {

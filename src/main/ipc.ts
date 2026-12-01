@@ -826,6 +826,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, quitToInstall
   };
   veniceToolGateway.setApprovalUi({
     notify: pending => { const window = getWindow(); if (window && !window.isDestroyed()) window.webContents.send('venice:grantPending', pending); },
+    runsChanged: () => { const window = getWindow(); if (window && !window.isDestroyed()) window.webContents.send('venice:runsChanged'); },
     context: async () => {
       const selected = veniceContextSession ? await getSession(veniceContextSession) : null;
       const session = selected && !selected.conversationId && !selected.endedAt ? selected
@@ -838,6 +839,18 @@ export function registerIpc(getWindow: () => BrowserWindow | null, quitToInstall
   handle('venice:context', async (payload, event) => {
     requireVeniceRenderer(event);
     veniceContextSession = z.object({ sessionId: z.string().nullable() }).strict().parse(payload).sessionId;
+  });
+  handle('venice:activeRuns', async (_payload, event) => {
+    requireVeniceRenderer(event);
+    const rows = await veniceToolGateway.activeRuns();
+    return Promise.all(rows.map(async row => ({ ...row, sessionTitle: (await getSession(row.sessionId))?.title ?? null })));
+  });
+  handle('venice:revokeRun', async (payload, event) => {
+    requireVeniceRenderer(event);
+    const { runId } = z.object({ runId: z.string().uuid() }).strict().parse(payload);
+    const revoked = veniceToolGateway.revoke(runId);
+    await veniceToolGateway.waitForRevocation();
+    return { revoked };
   });
   handle('venice:grantPending', async (_payload, event) => { requireVeniceRenderer(event); return veniceToolGateway.pendingApprovals(); });
   handle('venice:grantPick', async (payload, event) => {

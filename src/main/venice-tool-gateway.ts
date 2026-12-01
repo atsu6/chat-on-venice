@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import type { VeniceRunGrant, VeniceToolCallRequest, VeniceToolCallResponse, VeniceGrantPending, VeniceGrantReply, VeniceRunEvent, VeniceScreenWindow } from '../shared/venice-integration.js';
+import type { VeniceRunGrant, VeniceToolCallRequest, VeniceToolCallResponse, VeniceGrantPending, VeniceGrantReply, VeniceRunEvent, VeniceScreenWindow, VeniceRunAccess } from '../shared/venice-integration.js';
 import { recordVeniceRun } from './session/recorder.js';
 import type { Root } from '../shared/types.js';
 import { getConfig, effectiveCapabilities } from './config.js';
@@ -34,6 +34,7 @@ type Approval = { id: string; key: string; sender: VeniceSender; view: VeniceGra
 type ApprovalUi = {
   context(): Promise<Pick<VeniceGrantPending, 'sessionId' | 'sessionTitle' | 'project'>>;
   notify(pending: VeniceGrantPending[]): void;
+  runsChanged?(): void;
 };
 export const veniceGrantRequestSchema = z.object({ requestId: z.string().uuid(),
   tools: z.union([z.tuple([z.literal('core/read')]), z.tuple([z.literal('core/read'), z.literal('core/find')])]), instructionSummary: z.string().trim().min(1).max(1000), instruction: z.string().max(1_000_000).optional() }).strict();
@@ -116,6 +117,20 @@ export class VeniceToolGateway {
   }
 
   setApprovalUi(ui: ApprovalUi): void { this.approvalUi = ui; }
+  /** Only issued, live grants appear. Persisted rows never restore live authority. */
+  async activeRuns(): Promise<Array<Omit<VeniceRunAccess, 'sessionTitle'>>> {
+    await this.initialize();
+    return structuredClone([...this.grants.values()].filter(row => row.active && this.historyEvents.get(row.value.runId)?.has('started')).map(({ value }) => {
+      const started = this.historyEvents.get(value.runId)!.get('started')!;
+      const instruction = (started.type === 'started' ? started.message : '').replace(/\0/g, ' ');
+      return { runId: value.runId, sessionId: value.sessionId, instructionSummary: instruction.length > 240 ? instruction.slice(0, 240) + '…' : instruction,
+        roots: value.roots, tools: value.tools, screenWindowTitle: value.screenWindow?.title ?? null };
+    }));
+  }
+  private publishRuns(): void {
+    try { this.approvalUi?.runsChanged?.(); }
+    catch { logWarn('Venice permissions: UI delivery failed'); }
+  }
   pendingApprovals(): VeniceGrantPending[] {
     return structuredClone([...this.approvals.values()].flatMap(row => row.view ? [row.view] : []));
   }
@@ -255,16 +270,19 @@ export class VeniceToolGateway {
     try { await this.saveGrants(); await this.recordRun(value, { type: 'started', message: instruction }); }
     catch { grant.active = false; throw new Error('venice_grant_not_durable'); }
     if (!grant.active || this.stopped) throw new Error('venice_run_revoked');
+    this.publishRuns();
     return structuredClone(value);
   }
 
   revoke(runId: string): boolean {
     const grant = this.grants.get(runId);
     if (!grant) return false;
+    const wasActive = grant.active;
     grant.active = false;
     this.execRuns.revoke(runId);
     void this.recordRun(grant.value, { type: 'stopped', message: '' }).catch(error => { this.historyFailure = error; });
     void this.saveGrants().catch(() => undefined);
+    if (wasActive) this.publishRuns();
     return true;
   }
   revokeAll(): void {

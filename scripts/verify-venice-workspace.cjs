@@ -31,7 +31,9 @@ app.whenReady().then(async () => {
         lastHandoffId:null,lastHandoffAt:null,lastTurnOutcome:'completed',activeTurnId:null,agents:[],origin:{kind:'desktop'}}];
       const ok=data=>Promise.resolve({ok:true,data});
       const handlers=new Map();
-      window.api=new Proxy({getState:()=>ok(state),getLog:()=>ok([]),getZoom:()=>ok(1),listProjects:()=>ok([]),
+      let localAccess=[], rejectRevoke=false;
+      window.api=new Proxy({getState:()=>ok(state),getLog:()=>ok([]),getZoom:()=>ok(1),listProjects:()=>ok([]),veniceActiveRuns:()=>ok(localAccess),
+        veniceRevokeRun:runId=>{window.fixtureCalls.push({method:'veniceRevokeRun',args:[runId]});if(rejectRevoke){rejectRevoke=false;return Promise.resolve({ok:false,error:'synthetic shutdown unconfirmed'})}localAccess=localAccess.filter(row=>row.runId!==runId);handlers.get('onVeniceRunsChanged')?.();return ok({revoked:true})},
         petsList:()=>ok({pets:[]}),petsOverlayState:()=>ok({visible:false,ready:true,activeCount:0,activityCount:0}),
         listSessions:()=>ok({sessions:rows,total:1,nextCursor:null,activeId:null,pressure:[],blocked:[]}),
         getSession:()=>ok({events:[
@@ -53,7 +55,7 @@ app.whenReady().then(async () => {
         (...args)=>{window.fixtureCalls.push({method:key,args});return ok(null)}});
       await import('/main.ts');
       const {setLanguage}=await import('/i18n.ts');
-      window.fixture={setLanguage,push:()=>handlers.get('onStateChanged')?.(state)};
+      window.fixture={setLanguage,push:()=>handlers.get('onStateChanged')?.(state),access:rows=>{localAccess=rows;handlers.get('onVeniceRunsChanged')?.();handlers.get('onVeniceOpenSession')?.('recorded-history')},rejectRevoke:()=>{rejectRevoke=true},theme:theme=>{state.config.ui.theme=theme;handlers.get('onStateChanged')?.(state)}};
       window.fixture.incompleteGit=async()=>{
         const {createFilePanel}=await import('/file-panel.ts');
         const {t}=await import('/i18n.ts');
@@ -221,10 +223,48 @@ app.whenReady().then(async () => {
       await capture('incomplete-git-'+locale);
       await js(`document.getElementById('incompleteGitCheck').remove()`);
     }
+    const accessA={runId:'11111111-1111-4111-8111-111111111111',sessionId:'synthetic-a',sessionTitle:'Synthetic analysis A',instructionSummary:'Inspect the synthetic project and verify its result.',roots:['/synthetic/日本語のプロジェクト/long-folder-name'],tools:['core/read','core/find','core/exec_command','core/write_stdin'],screenWindowTitle:null};
+    const accessB={...accessA,runId:'22222222-2222-4222-8222-222222222222',sessionId:'synthetic-b',sessionTitle:'Synthetic observation B',instructionSummary:'Read only the synthetic window; no input.',tools:['core/read','desktop/observe'],screenWindowTitle:'Synthetic fixture only'};
+    await resizeWindow(win,1280,900);await js(`window.fixture.setLanguage('en');window.fixture.theme('light');window.fixture.access(${JSON.stringify([accessA,accessB])})`);
+    await until(`document.querySelectorAll('#veniceRunAccess [data-run-id]').length===2 && document.querySelector('[data-panel="chat"]').classList.contains('is-active')`);
+    assert.ok(await visible('#veniceRunAccess'));assert.ok(await visible('#openVenice'));
+    assert.equal(await js(`document.querySelector('#veniceRunAccess > details').open`),false);
+    const insideViewport=async selector=>{
+      const detail=await js(`(()=>{const n=document.querySelector(${JSON.stringify(selector)}),r=n.getBoundingClientRect(),d=document.getElementById('composerDock').getBoundingClientRect();return{inside:r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth,rect:{x:r.x,y:r.y,width:r.width,height:r.height},viewport:{width:innerWidth,height:innerHeight},dock:{x:d.x,y:d.y,width:d.width,height:d.height}}})()`);
+      if(!detail.inside){console.error('Local permission viewport: '+JSON.stringify({selector,...detail}));await capture('local-access-viewport-failure')}
+      return detail.inside;
+    };
+    await capture('local-access-collapsed-en');
+    assert.ok(await insideViewport('#openVenice'));
+    await js(`document.querySelector('#veniceRunAccess > details > summary').click()`);
+    assert.equal(await js(`document.querySelector('#veniceRunAccess > details').open`),true);
+    await js(`document.querySelector('#veniceRunAccess button.venice-access-revoke').focus()`);
+    assert.ok(await js(`document.activeElement.classList.contains('venice-access-revoke')`));
+    await capture('local-access-en-light');
+    assert.ok(await insideViewport('#openVenice'));
+    await resizeWindow(win,800,900);await js(`window.fixture.setLanguage('ja');window.fixture.theme('dark')`);
+    assert.ok(await js(`document.activeElement.classList.contains('venice-access-revoke')`));
+    assert.equal(await js(`document.querySelector('#veniceRunAccess [data-run-id="${accessA.runId}"] .venice-access-scopes').textContent.includes('コマンド')`),true);
+    const overflow=await js(`(()=>{const h=document.getElementById('veniceRunAccess');return{outer:h.scrollWidth>h.clientWidth,rows:[...h.querySelectorAll('[data-run-id]')].some(n=>n.scrollWidth>n.clientWidth)}})()`);
+    assert.deepEqual(overflow,{outer:false,rows:false});await capture('local-access-ja-narrow');
+    await js(`window.fixture.rejectRevoke();document.querySelector('#veniceRunAccess [data-run-id="${accessA.runId}"] button').click()`);
+    await until(`document.querySelector('#veniceRunAccess [role="alert"]').textContent==='許可の取り消しを確認できませんでした。'`);
+    assert.equal(await js(`document.querySelector('#veniceRunAccess [data-run-id="${accessA.runId}"] button').disabled`),false);
+    await capture('local-access-retry-ja-narrow');
+    assert.ok(await insideViewport('#veniceRunAccess [role="alert"]'));
+    await js(`[...document.querySelectorAll('#veniceRunAccess .venice-access-retry')].find(n=>!n.hidden).click()`);
+    await until(`document.querySelectorAll('#veniceRunAccess [data-run-id]').length===1`);
+    assert.ok(await js(`document.querySelector('#veniceRunAccess [data-run-id="${accessB.runId}"]')!==null`));
+    assert.deepEqual(await js(`window.fixtureCalls.filter(c=>c.method==='veniceRevokeRun').map(c=>c.args[0])`),[accessA.runId,accessA.runId]);
+    await capture('local-access-revoked-ja-narrow');
+    await js(`document.querySelector('#veniceRunAccess [data-run-id="${accessB.runId}"] button').click()`);
+    await until(`document.getElementById('veniceRunAccess').hidden`);
+    assert.equal(await js(`document.activeElement.id`),'openVenice');
+    await capture('local-access-cleared-ja-narrow');assert.ok(await insideViewport('#openVenice'));
     const errors=await js('window.fixtureErrors');assert.deepEqual(errors,[]);
-    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,incompleteGitSnapshot:true,sharedStoredApiKeys:true,retainedCheckoutReview:true,preservedCoreStylePreferences:true,locales:['en','ja'],widths:[1280,800],errors};
+    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,localPermissionRevocation:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,incompleteGitSnapshot:true,sharedStoredApiKeys:true,retainedCheckoutReview:true,preservedCoreStylePreferences:true,locales:['en','ja'],widths:[1280,800],errors};
     fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(result,null,2));
-    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','connection-en-desktop.png','connection-ja-narrow.png','recording-storage-en-desktop.png','recording-storage-ja-narrow.png','incomplete-git-en.png','incomplete-git-ja.png','stored-keys-en-desktop.png','stored-keys-ja-narrow.png','retained-checkouts-en-desktop.png','retained-checkouts-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
+    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','connection-en-desktop.png','connection-ja-narrow.png','recording-storage-en-desktop.png','recording-storage-ja-narrow.png','incomplete-git-en.png','incomplete-git-ja.png','stored-keys-en-desktop.png','stored-keys-ja-narrow.png','retained-checkouts-en-desktop.png','retained-checkouts-ja-narrow.png','local-access-collapsed-en.png','local-access-en-light.png','local-access-ja-narrow.png','local-access-retry-ja-narrow.png','local-access-revoked-ja-narrow.png','local-access-cleared-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
     console.log('PASS: Venice workspace, General preferences, retained history and shared access. '+output);
   } finally {win?.destroy();await server?.close()}
   app.exit(0);

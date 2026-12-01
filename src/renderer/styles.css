@@ -5373,5 +5373,25 @@ html[data-chat-provider="venice"] .composer-dock { margin-bottom: 20px; border-b
 .venice-workspace-entry button { flex: none; }
 @media (max-width: 850px) { .venice-workspace-entry { align-items: flex-start; flex-direction: column; gap: 10px; } }
 
+html[data-chat-provider="venice"] .composer-dock:has(#veniceRunAccess:not([hidden])) { flex-shrink: 0; }
+.venice-run-access { padding: 10px 16px; border-top: 1px solid var(--line); }
+.venice-run-access[hidden] { display: none; }
+.venice-run-access h3 { display: inline; margin: 0; font-size: 14px; }
+.venice-access-disclosure > summary { cursor: pointer; border-radius: 4px; }
+.venice-access-disclosure > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.venice-access-disclosure[open] > summary { margin-bottom: 8px; }
+.venice-access-disclosure > p { margin: 0 0 10px; font-size: 14px; line-height: 1.6; }
+.venice-access-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; max-height: min(220px, 22vh); overflow-y: auto; }
+.venice-access-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.venice-access-title, .venice-access-instruction { overflow-wrap: anywhere; }
+.venice-access-id { align-self: center; color: var(--soft); font-size: 12px; }
+.venice-access-list p { margin: 0; }
+.venice-access-instruction, .venice-access-scopes, .venice-access-list details { grid-column: 1 / -1; font-size: 14px; line-height: 1.6; }
+.venice-access-scopes { color: var(--soft); }
+.venice-access-list details ul { padding-left: 20px; overflow-wrap: anywhere; }
+.venice-access-list summary { cursor: pointer; }
+.venice-access-revoke { grid-column: 1 / -1; justify-self: start; min-height: 32px; border: 1px solid var(--line); color: var(--ink); font-size: 14px; }
+.venice-access-error { color: var(--red); }
+
 .extension-install-dialog { width: min(760px, calc(100vw - 32px)); }
 .extension-install-dialog .step-nav { display: none; }
