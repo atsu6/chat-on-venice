@@ -108,3 +108,23 @@ Linuxのbackendは合成応答であり、Linuxネイティブ画面・実モデ
 後続のローカル許可一覧・個別取り消しは`venice-local-access.md`、根拠はfindingsの`LOCAL-ACCESS-20261201-1`を参照する。この追加は実モデルの再試行ではない。元のMac native・パッケージ・実モデル3/3の証拠と区別して記録する。
 
 `b4689aed`の追加後は、全体 **10,815 passed / 0 failed / 222 skipped、548 passed / 20 skippedファイル（568）**、CJS **157 passed / 0 failed / 0 skipped**、typecheck / build成功。前回10,794に新規21件・2ファイルを追加し、既存ファイルの件数・status変化は0。実登録IPC handlerと既存kernelを通す合成NodeプロセスではAだけの取り消し／終了とB生存を確認した。別Electronでは本物のrendererと合成backendで一覧・再試行・フォーカス・日英／明暗／2幅を確認した。今回の追加機能を含むパッケージ生成や実Venice再送は行っていない。
+
+
+## 新しい初回導線のパッケージ検査 — PACKAGED-ACCESS-20261201-1
+
+アプリ実装`f5cc4e01`を通常のmacOS arm64 packageコマンドで再生成した。ad-hoc resource sealと
+MCP / Sharp / PTY / tree-sitter / Desktopの同梱runtimeロードが成功。Developer ID署名／notarizationや新規Macへの導入は未確認。
+
+`30b2d605`の手動harnessは実パッケージのmain / preload / rendererを使い、専用userData・空きbridgeポートで
+日英ガイド・明暗・Escのfocus復帰・既存拡張導入画面・実HTTPからの承認画面とnative IPCによる拒否・設定とsessionの再起動保持を確認した。
+ガイドの実矩形は1292×811 viewport内、横overflowなし。PNG5枚と結果JSONの実在・非0、検査中のrenderer例外0、
+各起動の`shutdown sequence complete`とexit 0を確認してからPASSを出した。実ウィンドウ画像も目視済み。
+
+根拠は`outputs/venice-packaged-frontdoor/runtime-kSmnbx/`、入口ログは同親の`acceptance.log`。
+packageログは`outputs/venice-packaged-access-20261201/package.log`。関連5ファイルは**63 passed / 0 failed / 0 skipped**。
+製品コード・依存・既存テストは変更していないため、全体10,827 / 0 / 222、CJS157、型・buildの前段の証拠を再利用し、新規実行とは数えない。
+
+実フォルダー選択の自動操作は2回失敗し、承認後の個別取り消し・所有process終了は保留した。
+既存のbackend検査をパッケージの実機結果に読み替えない。詳細と再開条件は`venice-local-access.md`。
+最終検証の専用PID77385 / 77570・ポート53407 / 53417は終了し、通常版PID14820・8765と開発版8766はpaired=trueを維持。
+実Venice追加送信・push / PR操作・通常版の停止は0。

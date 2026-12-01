@@ -5062,3 +5062,28 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 
 - 新しい案内とローカル許可UIがパッケージ版でも使えるか確認する。配布前には同じproductName / appIdと既存更新処理を持つ点を踏まえ、通常版の置換を伴わない形を別に判断する。
 - README／GitHub説明を公開する場合は、対象が`atsu6/chat-on-venice`であることと公開内容を日本語で確認する。通常版維持・pushなしを継続し、Chat On Steroidsの公開リポジトリや既存PRは触らない。
+
+
+## 2026-12-01 — 新しい初回導線の実パッケージ確認（PACKAGED-ACCESS-20261201-1）
+
+### 分かったこと
+
+- アプリ実装`f5cc4e01`を`volta run --node 22.23.5 npm run dist:dir:mac:arm64`で生成した。ad-hoc resource sealとMCP・Sharp/libvips・PTY・tree-sitter・Desktopの実ロードが成功。通常版のインストール先を変更せず、生成物を専用userData・空きポートで起動した。
+- `30b2d605`の`test/venice-frontdoor.packaged.cjs`は、本物のpackage main / preload / rendererをPlaywright Electronで操作する手動入口。`app.isPackaged=true`・正しいapp.asarとuserData・ready後・8765/8766以外のportを必須化した。検証用`COS_DEV_BRAND=1`でnative／rendererタイトルは`Chat On Venice (dev)`。日英ガイド・明暗・native Escとfocus復帰・既存拡張導入への遷移・sessionと設定の再起動保持が成功した。
+- 自分の新規プロファイルだけをpairし、実認証HTTPのgrant requestから実承認画面を表示した。root未選択ではAllow無効、write / shell / screenはOFF。実Deny→native main-frame IPC→拒否応答→発行済み許可0件を確認した。Veniceへの送信・ツール実行・debug grantは0。本文のVenice URLは送信元の合成metadataで、アクセス先ではない。
+- 承認後のA / B取り消しを通す試験ではnativeフォルダー選択が開いたが、自動操作で合成rootへ移動できなかった。初回はexact focus未確認でキー未配送、新しいAXを取得してフォーカス確認後もフォルダー移動画面の表示を確認できず、90秒で期限切れ。2回目も同じpostconditionを確認できず期限切れとなり、規則どおり保留した。同名の通常版／検証版があるため、app名だけのsurface取得もAMBIGUOUS_TARGETになる。native sheet単体はAX elementなしと返った。製品の取り消し不具合とは断定せず、許可を発行する前に終了した。ログは`outputs/venice-packaged-access-20261201/runtime-{WrpVNF,oDN0rb}/`。未実行の取り消し経路を含む試作harnessはコミットせず、成功した独立範囲だけの入口を残した。
+- harness作成中にroot名の既存スキーマ、`getSession`の`data.summary.title`、通常ログの保存先を取り違えて失敗したため、実契約に合わせた。Playwright inspectorを接続したまま`app.quit()`のprocess終了を待つと「Waiting for the debugger to disconnect」で止まる。公開`app.close()`がnative `app.quit()`とinspector切断を行う実装を確認し、起動ごとのapp.logのshutdown完了と実exit 0を検査する形にした。製品コードやassert / timeoutは緩めていない。
+- Playwrightのpage screenshotは、このMacのElectron標準ズームでnative windowの下端／右端を切り取っていた。ガイド矩形の実測はviewport内だったため、CSSを変えず、検証用PIDに厳密一致する`agent-desktop screenshot`へ証拠取得を変更した。実ウィンドウの5画像を確認し、全成果物・renderer例外0・通常終了の後だけPASSを出す。出力は毎回新規ディレクトリで、前回の画像を使わない。
+- 最終結果は`outputs/venice-packaged-frontdoor/{acceptance.log,runtime-kSmnbx/result.json}`。PNGは英語明色1,211,557 bytes、導入1,398,660 bytes、承認既定1,403,651 bytes、日本語暗色1,258,997 bytes、再起動1,266,504 bytes。結果JSONとガイド矩形JSONも保持する。harnessは追跡済みソース、成果物とuserDataは既存ignore内。必要環境と実行コマンドを`venice-getting-started.md`に記した。実画面とOS権限が必要であり、npm test / headless CIに入るとは案内しない。
+- branding / quick start / native access / access UI / public docsの5ファイルは**63 passed / 0 failed / 0 skipped**。構文と既存privacy gateも成功。製品コード・依存・既存テストは変更0なので、前段の全体10,827 passed / 0 failed / 222 skipped・CJS157とtypecheck / buildを再利用し、新たな全体実行とは数えない。
+- 最終package PID77385 / 77570は通常終了、専用53407 / 53417は閉鎖。通常版PID14820・8765（2.1.57）と既存開発版8766（2.1.55）はbridge15 / paired=trueを維持した。通常版停止・OS通知設定変更・個人Chrome操作・実Venice送信・push / PR操作は0。
+
+### 不明なこと
+
+- フォルダー選択後に発行したrunを、今回のパッケージ画面から個別revokeして実所有processを止める経路は未確認。既存21テストの実Node検査と、合成backendによるrenderer検査を、この受け入れの代用にしない。
+- Developer ID署名／notarization、別Macの空checkoutからの導入、Windows / Linux実機は未実施。通常の製品packageで(dev)を出す設定へ変えたわけではない。
+
+### 次に確認したいこと
+
+- native選択の実操作を確認できる状態で、専用合成rootへのA / B承認→Aだけrevoke→A終了／B生存→新規A拒否→通常終了でB終了を再開する。今回と同じ失敗操作を繰り返さず、人によるfolder選択または配送確認付きのnative操作を再開条件にする。
+- 実パッケージでは既存の「Chat On Steroids 2.1.57が公開されました」という更新bannerも残っている。Venice版の更新案内とは別で、今回は既存更新処理を変更していない。通常版installerでVenice版を置き換えない注意をはじめ方へ追加し、更新案内のprovider分離を次の改善対象として記録した。
