@@ -18,10 +18,10 @@ it('resolves all local Markdown and HTML links in the public entry documents',()
   expect(checked).toBeGreaterThan(25);
   for(const lang of ['en','ja']){const image=`docs/images/venice-quick-start-${lang}.png`;expect(readFileSync(image).subarray(0,8)).toEqual(Buffer.from([137,80,78,71,13,10,26,10]));expect(statSync(image).size).toBeGreaterThan(10000);}
 });
-it('keeps the GitHub About draft aligned with package description without changing product identity',()=>{
+it('keeps the published GitHub About copy aligned with package description without changing product identity',()=>{
   const pkg=JSON.parse(read('package.json'));const draft=read('docs/github-description.md');const about=/```text\n([^\n]+)\n```/.exec(draft)![1]!;
   expect(about).toBe(pkg.description);expect(about.length).toBeLessThanOrEqual(350);expect(about).toContain('Venice');expect(about).not.toContain('ChatGPT');
-  expect(pkg.homepage).toBe('https://github.com/totec448-spec/chat-on-steroids'); expect(draft).toContain('atsu6/chat-on-venice');expect(draft).toContain('GitHubの設定は変更していません');
+  expect(pkg.homepage).toBe('https://github.com/totec448-spec/chat-on-steroids'); expect(draft).toContain('atsu6/chat-on-venice');expect(draft).toContain('Aboutの説明だけを掲載済み');expect(draft).toContain('WebsiteとTopicsは候補のまま、未変更');
   const builder=read('electron-builder.yml');expect(builder).toMatch(/^productName: Chat On Steroids$/m);expect(builder).toMatch(/^appId: com\.chatonsteroids\.app$/m);
 });
 it('explains remote data, unrestricted shell scope, device limitations and the held transport',()=>{

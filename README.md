@@ -7,7 +7,7 @@
 
 Chat On Venice connects a Venice conversation to local files and commands. Write a task in the browser's **Chat On Venice panel**, choose access in the Electron app, and follow the actual tool results.
 
-Forked from [Chat On Steroids](https://github.com/totec448-spec/chat-on-steroids). This fork uses Venice's Web UI; the original ChatGPT sending, Goal and worker interfaces have been retired.
+Chat On Venice is an independent project built on [Chat On Steroids](https://github.com/totec448-spec/chat-on-steroids). It uses Venice's Web UI; the original ChatGPT sending, Goal and worker interfaces have been retired.
 
 ![Quick start in the actual Electron app](docs/images/venice-quick-start-en.png)
 
@@ -70,7 +70,7 @@ Revocation refuses new local tool calls and terminates the run's owned commands.
 
 ## Packaging notes
 
-The macOS package is ad-hoc sealed, **not Developer ID signed or notarized**. The original productName/appId and packaging metadata are retained; do not treat a fork package as a separately identified installation alongside regular CoS.
+The macOS package is ad-hoc sealed, **not Developer ID signed or notarized**. The original productName/appId and packaging metadata are retained; do not treat a Venice package as a separately identified installation alongside regular CoS.
 
 The inherited Linux AppImage launcher can add `--no-sandbox` when the host disables **unprivileged user namespaces**. That fallback weakens Chromium renderer isolation; it does not turn approved folders into a process sandbox. Linux device acceptance is still pending. [Inherited security limitations →](SECURITY.md#expected-limitations)
 
@@ -91,4 +91,4 @@ Attestation-based direct transport is **on hold**, not a prerequisite for the wo
 
 Built on the Electron shell, tools, permissions, recording and notification work of [Chat On Steroids](https://github.com/totec448-spec/chat-on-steroids) and its [contributors](CONTRIBUTORS.md). [MIT license](LICENSE).
 
-An independent fork, not an official Venice or Chat On Steroids release. Use your own authorized files and accounts, follow your provider's rules, and stop a workflow if the provider refuses it or issues a warning. Do not use alternate routes to evade restrictions.
+An independent project, not an official Venice or Chat On Steroids release. Use your own authorized files and accounts, follow your provider's rules, and stop a workflow if the provider refuses it or issues a warning. Do not use alternate routes to evade restrictions.

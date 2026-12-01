@@ -8,7 +8,7 @@
 Chat On Veniceは、Veniceの会話からローカルファイルを読み、検索・編集し、コマンドを実行するためのアプリです。
 ブラウザーの**Chat On Veniceパネル**で指示し、Electronアプリで許可を選び、実際のツール結果を確認します。
 
-[Chat On Steroids](https://github.com/totec448-spec/chat-on-steroids)を基にした独立したフォークです。送信先はVeniceのWeb画面で、旧ChatGPT送信・Goal・workerの専用UIは整理済みです。
+[Chat On Steroids](https://github.com/totec448-spec/chat-on-steroids)を基に開発した独立プロジェクトです。送信先はVeniceのWeb画面で、旧ChatGPT送信・Goal・workerの専用UIは整理済みです。
 
 ![実Electronの使い方ガイド](docs/images/venice-quick-start-ja.png)
 

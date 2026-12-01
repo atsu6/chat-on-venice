@@ -1,15 +1,16 @@
-# GitHub掲載文案 — Chat On Venice
+# GitHub掲載情報 — Chat On Venice
 
-対象は **atsu6/chat-on-venice**。このファイルは文案であり、GitHubの設定は変更していません。
+対象は **atsu6/chat-on-venice**。2026-12-01に利用者の承認を受け、下記Aboutの説明だけを掲載済みです。
+WebsiteとTopicsは候補のまま、未変更です。
 Chat On Steroidsの公開リポジトリや既存PRは対象外です。
 
-## Aboutの説明（英語、推奨）
+## Aboutの説明（英語、掲載済み）
 
 ```text
 A Venice browser workspace for local files, commands and read-only desktop observations, with native approval and history.
 ```
 
-`package.json`のdescriptionと揃えます。
+`package.json`のdescriptionと同じ文面です。
 
 ### 日本語で掲載する場合
 
@@ -28,10 +29,17 @@ Veniceからローカルファイルの読み書き・検索・コマンド実�
 
 ## 紹介文で揃えること
 
-- Chat On Steroidsからの独立したフォークで、Venice／Chat On Steroidsの公式リリースではない。
+- Chat On Steroidsを基に開発した独立プロジェクトで、Venice／Chat On Steroidsの公式リリースではない。元のLICENSEと貢献者のクレジットを維持する。
 - 現在はmacOS開発プレビュー。Windows／Linuxの接続実装はあるが、実機受け入れは未完了。
 - Desktopは読み取り専用。コマンドはフォルダー内に隔離されず、許可したデータはVeniceへ送信され得る。
 - Goal／worker、attestation直接送信、恒久無料、安定版の全OS対応は宣伝しない。
-- 元プロジェクトの配布物をこのフォークのダウンロード先にしない。
+- 元プロジェクトの配布物をChat On Veniceのダウンロード先にしない。
 
 掲載・push・GitHub設定変更を行う際は、対象リポジトリと公開内容を日本語で確認してから実行します。
+
+## ソース公開と自動配布
+
+- ソースとREADMEの反映先は、このリポジトリの`main`。開発ブランチも同じHEADへ通常のfast-forwardで更新する。
+- GitHubの実値は`isFork: false`、`parent: null`。リポジトリの削除・作り直しや履歴の切断は不要。
+- `main`へのpushでインストーラーを自動公開する既存のCanaryは、利用者の承認によりGitHub側で無効化した（`disabled_manually`）。CIは`active`のまま。workflowファイル・push条件は変更していない。
+- 今回はソース公開のみ。インストーラー、Release、タグ、PRを作らず、Chat On Steroidsの公開リポジトリや既存PR用ブランチも変更しない。

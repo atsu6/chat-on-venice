@@ -5113,3 +5113,22 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 
 - 保留中の、実folder選択→A / B承認→Aだけrevoke／実process終了→B生存→quitでB終了の受け入れを、native操作の配送が確認できる状態で再開する。今回、debug grantや合成backendでその保留を完了にしていない。
 - 実Veniceの追加送信・公開配布・GitHub説明への反映は別承認。通常版CoSの公開リポジトリ／既存PR用ブランチは触らず、pushなしを継続する。
+
+
+## 2026-12-01 — Chat On Veniceのソース公開と自動配布の分離（SOURCE-PUBLICATION-20261201-1）
+
+### 分かったこと
+
+- 公開先は利用者本人の`atsu6/chat-on-venice`に限定して承認を受けた。GitHubの実値は`isFork: false`、`parent: null`で、既に独立リポジトリだった。削除・作り直し・履歴再構成は行わず、READMEではChat On Veniceを独立プロジェクトとして紹介し、元のLICENSEと貢献者のクレジットを残す。
+- Aboutは`package.json`のdescriptionと同じ英語文を掲載し、APIのreadbackで一致を確認した。WebsiteとTopicsは未変更。`docs/github-description.md`は文案のままという古い状態表示を実際の掲載状況へ更新し、対応テストの期待値も掲載済みの状態へ変更した。リンク・製品identity・データ送信／権限説明の検査は維持する。
+- 公開前の確認で、既存Canaryがmainへのpushからパッケージとprereleaseを自動公開することを発見した。インストーラー配布なしという範囲を守るためpush前で止め、利用者の明示承認後に、このリポジトリのCanaryだけをGitHub側で`disabled_manually`にした。通常CIは`active`で、workflowファイル・push条件・workflow_dispatchは変更0。
+- ソースの反映は既存mainが現在の開発HEADの祖先であることを確認し、開発ブランチとmainを同じHEADへ通常のfast-forwardで進める。Chat On Steroidsの公開リポジトリ、既存PRとそのブランチは対象外。新しいRelease・タグ・PRは作らない。
+- 今回の変更はREADME・掲載記録と、その掲載状態を検査する期待値のみ。公開文書4テストは**4 passed / 0 failed / 0 skipped**、空白検査も成功した。製品コードは変更していないため、直前HEADの全体**10,845 passed / 0 failed / 222 skipped（552 passed / 20 skippedファイル）**、CJS**157 passed / 0 failed**とtypecheck / build・実packageの証拠を再利用する。今回の全体再実行とは数えない。
+
+### 不明なこと
+
+- Developer ID署名／notarization、別Macでの導入、Windows／Linux実機は引き続き未確認。ソースの公開をインストーラー配布や全OSの安定版受け入れと混同しない。
+
+### 次に確認したいこと
+
+- main反映後の実HEAD・README・Aboutと、Canary無効／CI有効を読み戻す。mainのpushで実際に起動したCIの結果は、ローカル検証とは分けて報告する。
