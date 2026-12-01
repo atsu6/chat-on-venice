@@ -5008,3 +5008,29 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 ### 次に確認したいこと
 
 - 観測アダプターの実装不足は解消した。11はWindows / Linuxのnative・通知・パッケージ実機受け入れを残して進行中。対応環境でread-onlyの範囲を保って実測し、display画像をwindow限定とは扱わない。使用済みの実モデル枠は再利用せず、通常版維持・pushなしを継続する。
+
+
+## 2026-12-01 — アプリ側のローカル許可一覧と個別取り消し（LOCAL-ACCESS-20261201-1）
+
+### 分かったこと
+
+- 利用者の「一旦実機ないから大丈夫。開発をつづけて」を受け、Windows / Linuxのnative・通知・パッケージ実機は機材待ちの別枠へ延期した。macOSの基本経路の受け入れは完了として日常運用を進める。他OSの合成contract成功を実機成功へ読み替えない。
+- `b4689aed`で、Webパネルが反応しない場合にも使える、Electron側のローカル許可一覧と1件ずつの取り消しを実装した。既存の配色・typography・Venice導線を維持し、普段は件数だけに折り畳む。タイトル・短いrun ID・指示冒頭・承認範囲・rootと固定windowタイトルを表示する。
+- gatewayの発行済みactive grantが正本。`SessionSummary.veniceRuns`や履歴の完了から権限を推測しない。完了しても許可中なら残し、永続化待ち／失敗は出さない。複製DTOにbrowser / documentの接続情報を含めず、再起動から実行権限を復元しない。
+- native main-frame限定の`venice:activeRuns` / `venice:revokeRun`と`venice:runsChanged`を追加した。UUIDだけで既存revokeを呼び、所有コマンドの終了待機を含むACKを返す。HTTP / MCP / ブラウザー向けrouteは増やさない。read / write / shell / screenの既定・共通履歴・通知・Core Stopは据え置く。Venice側の生成停止や適用済み編集の巻き戻しとは区別する。
+- 新規21ケース（backend10 / renderer11）を追加した。別renderer／子frameの拒否、厳密payload、未発行／失敗／復元時の非公開、完了と許可の分離、複製と安全な文字表示、失効ACK・失敗の再試行・旧応答・provider切替とja/enの直接登録を検査する。実登録IPC handler＋既存kernel / process ownerを使うテストでは、実NodeプロセスA / Bの生存を確認し、Aの取り消しでAだけが終了しBは生存、新しいAのcallはRUN_REVOKEDとなった。Electronオブジェクトはstubであり、この試験を実ElectronのIPC往復と混同しない。
+- 初期表示は常時展開で、旧来の非0矩形チェックでは画面外の「Veniceを開く」を見逃した。折り畳み・既存導線を先・エラーを一覧の前・一覧内scrollへ修正し、Open Veniceとエラーのviewport内包含を必須化した。厳密検査の初回はdockの既存アニメーション途中を読み、raw座標で下端超過を記録した。既存captureのanimation終了処理の後に同じ厳密条件を検査する順へ直した。timeoutや境界値は緩めていない。
+- 初回取得失敗の見出しが「0件」となる誤表示も負例で再現した（1 failed / 10 passed、`unknown-first-read.log`）。件数不明の見出しとja/enキーを追加し、既知の最後の行と再試行を保持する形へ修復した。ACK済みの行は、その直後の一覧取得失敗でも許可中として復活しない。
+- 最終候補の全体`npm test`は **10,815 passed / 0 failed / 222 skipped、548 passed / 20 skippedファイル（568）**、CJS **157 passed / 0 failed / 0 skipped**。前回10,794＋新規21＝10,815。全ファイルのcase数／status収支で、追加2ファイル以外の変化0。削除・新規skip・assert / timeout緩和は0。共有renderer fixtureへは新APIの空応答と購読解除stubだけを追加した。先行候補の10,814成功後に上記の負例と修復を加えたため、新候補で全体を再実行した。
+- typecheck / build成功。既存の実Electron workspace harnessを拡張し、本物のrenderer＋合成backendで英語明色1280px／日本語暗色800px、折り畳み・focus維持・対象だけの失敗→再試行→非表示・最後のOpen Veniceへのfocus復帰・renderer例外0を確認した。通常の共有権限・設定・履歴の検査も保持した。最終PNG6枚とJSONは実在・非0・今回のsource変更後のmtimeを照合し、明色／暗色の実画像を目視した。
+- 根拠はGit除外の`outputs/venice-local-access-20261201/`。`full-final.json` / `full-final.log`、`test-count-delta.json`、`targeted-final.log`、`typecheck-current.log` / `build-current.log`、`electron-current.log`と`electron/{artifacts.json,results.json,local-access-*.png}`を保存する。前段の負例／viewport診断ログも保持する。通常版は同じPIDで維持し、8765 / 8766は両方paired=true。通知設定・個人Chrome・実Venice追加送信・push / PR操作は0。
+
+### 不明なこと
+
+- Windows / Linuxのnative受け入れと、今回の新しい許可UIを含むパッケージ版の確認は未実施。旧Macパッケージ／実モデル3/3の証拠は当時のものとして保持する。新機能は別Electronの実描画と実Nodeプロセスを使うIPC handler検査で確認した。
+- 多様な自然画像・別model・無人長時間の成績は未測定。今回、実Veniceの送信枠を再利用していない。
+
+### 次に確認したいこと
+
+- Macの日常運用改善を継続する。既存のgrant32件・結果台帳256件・予約512件の上限は変更せず、取り消しで枠が空くとは案内しない。長期利用時の上限到達と回復は、同一callIdの二重実行防止・保存済み結果の再取得を維持する範囲で別に検討する。
+- 他OS実機は対応機材が用意できた時点で再開する。通常版を維持し、追加実Venice送信とpushは別の承認があるまで行わない。使い方と再実行手順の正本は`venice-local-access.md`。

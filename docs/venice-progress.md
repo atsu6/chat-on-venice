@@ -1,6 +1,6 @@
 # Venice ロードマップと進捗
 
-0〜8（4.5除く）は初期実装完了。実測で見つかった残件は下の現在地を参照。**8: 通知のmacOS実機受け入れまで完了**。追加の **4.5: attestation輸送は保留**。
+0〜10（4.5除く）と11のmacOS基本経路は受け入れ済み。Windows / Linuxの実機確認は機材待ちの別枠へ延期し、Macの日常運用改善を進める。**4.5: attestation輸送は保留**。
 
 ## 目標
 
@@ -9,7 +9,16 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-12-01
 
-**macOSの基本経路の総合検証を通過した。実ツール連結＋stdin / poll / Stop分離3/3、Chromium 8検証・Electron 4フェーズ・実パッケージ起動に加え、実Veniceの異なる合成カード3種も3/3成功（新規3chat・6送信全200、実行前のツール照合あり／応答改変なし）。履歴・失効・復旧まで確認。721b44edでWindows、0684c558でLinuxの観測gateway接続を実装した。Linuxは文字列window ID / AT-SPIと画面全体PNGの契約を維持する。最新の全体回帰は10,794成功 / 0失敗 / 222 skip（546成功・20 skipファイル）、CJS157成功。Windows / Linux実機のnative・通知・パッケージ起動は未確認であり、11全体は進行中。**
+**macOS MVPの総合検証は完了。現在は日常運用の改善を進めている。**
+
+実ツール連結＋stdin / poll / Stop分離3/3、Chromium 8検証・Electron 4フェーズ・実パッケージ起動を確認済み。
+実Veniceの合成カード3種も3/3成功（新規3chat・6送信全200、実行前のツール照合あり／応答改変なし）。履歴・失効・復旧まで確認した。
+Windowsは`721b44ed`、Linuxは`0684c558`で観測gatewayを接続済み。Linuxの文字列window ID / AT-SPIと画面全体PNGの契約は維持する。
+両OSのnative・通知・パッケージ実機は未確認で、利用者判断により機材待ちの別枠へ延期した。Mac開発の待ち条件にはしない。
+
+`b4689aed`で、アプリ側の**ローカル許可一覧・対象runだけの取り消し**を追加した。Webパネルが固まっても、所有コマンドを終了できる。
+最新の全体は**10,815成功 / 0失敗 / 222 skip、548成功・20 skipファイル（568）**、CJS157成功。typecheck / buildと実Electronも成功。
+使い方・失敗時の再試行・停止範囲は`venice-local-access.md`。実Veniceの追加送信・通常版停止・pushは行っていない。
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -195,17 +204,18 @@ Core exec / stdin / poll / プロセスStopは変更せず、合成実プロセ�
 
 ## ここからの順序
 
-9へ進む前に、文字作業MVPの通し検証・通信断確認とChatGPT専用部分の整理を挟む。キュー番号は変更しない。
-文字作業の通し基準と通信失敗時の停止は確認済み。旧接続案内・Browser / Goal / Models / Workers設定に続き、非表示の会話スタイル編集UIも共有Coreデータから分離した。
-次は非表示composerの専用所有者を、共通の履歴・ツール・プロセス表示から分離する。共通Project・資格情報・権限・承認・通知・Core Stopと既存記録は維持する。
+文字作業MVP、通信断、旧ChatGPT専用UIの整理、macOSのAX / PNGと総合検証は完了した。
+現在は日常運用の改善へ進む。まずWebパネルから独立したローカル許可一覧と個別取り消しを追加した。
+共通Project・資格情報・権限・承認・履歴・通知・Core Stopは維持する。キュー番号は変えない。
 
-| 順序 | キュー | できるようにすること | 完了の目安 |
+| 状態 | キュー | 確認済みのこと | 残す条件 |
 | --- | --- | --- | --- |
-| 完了 | 7. 履歴UI | 指示、ツール実行、結果、失敗・停止理由を後から追える | 別runと混ざらず、再起動後も記録を表示できる。履歴を開いても再実行しない |
-| 完了 | 8. 通知 | 完了・失敗・承認待ちに気付ける | 通常パッケージのmacOSバナー・実クリック・対象復帰・非許可を確認済み |
-| 拡張1 | 9. Desktop AX観測 | 対象アプリのウィンドウと要素を構造化テキストで把握できる | 実機で権限・対象ウィンドウ・run所有者を照合でき、無許可や古い参照は拒否する |
-| 拡張2 | 10. Desktop画像 / vision | 対象画面をモデルの視覚入力として渡せる | ローカルpreviewだけでなく、モデルへの添付受付と画像内容の理解を実測する |
-| 仕上げ | 11. 総回帰 | 一連の作業と停止・復旧を通して使える | 実モデル・実アプリで各経路を確認し、失効・通信断・再起動で二重実行しない |
+| 完了 | 7. 履歴UI | 指示・ツール・結果・失敗／停止理由を保存し、再起動後も表示 | 履歴を開いても再実行しない |
+| macOS完了 | 8. 通知 | 通常パッケージのバナー・実クリック・対象復帰・非許可 | Windows / Linux実機は別枠に延期 |
+| macOS完了 | 9. Desktop AX観測 | nativeの要素・対象window・run所有者・失効 | read-onlyを維持。他OSは接続実装／合成contractまで |
+| macOS MVP完了 | 10. Desktop画像 / vision | native PNGの別添付と実モデルの正答 | 対象は合成画像。他model・自然画像は未測定 |
+| macOS完了／他OS延期 | 11. 総回帰 | ツール連結・stdin / poll / Stop分離、パッケージ、実モデルの合成カード3/3 | 対応機材が用意できたら他OSのnative・通知・起動を確認 |
+| 開発継続 | 日常運用改善 | アプリ側の許可一覧・対象runだけの取り消し。詳細は`venice-local-access.md` | 実機待ちで止めず、Macで使う経路を改善する |
 
 ### 文字作業MVP — read / findと新規チャット開始の実測完了
 
@@ -305,7 +315,7 @@ Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確�
   `venice-attestation-status.md`とADR 0001へ残す。既存のUI送信経路の開発とは分ける。
 - **devブランディング: 完了済み。** 名前・アイコンの整理は開発基盤の前作業。
   Chat On Steroidsの公開リポジトリへPR #2285を提出済み。提出用ブランチは凍結し、Venice開発とは別管理にする。
-- **Windows / Linuxの実機: 未完了。** Windowsの観測入口は`721b44ed`、Linuxのread-onlyアダプターは`0684c558`で接続した。Linuxは既存opt-inを維持し、snapshotの文字観測とdisplay 0の全画面PNGを区別する。両OSのnative・通知・パッケージ起動の実機結果はなく、通知を含む現在の実機受け入れはmacOS。
+- **Windows / Linuxの実機: 機材待ちの別枠へ延期（利用者承認、2026-12-01）。** Windowsの観測入口は`721b44ed`、Linuxのread-onlyアダプターは`0684c558`で接続した。Linuxは既存opt-inを維持し、snapshotの文字観測とdisplay 0の全画面PNGを区別する。両OSのnative・通知・パッケージ起動の実機結果はなく、通知を含む現在の実機受け入れはmacOS。
 
 ### 手動PNGの実モデル認識 — VISION-LIVE-20261201-1
 
@@ -336,7 +346,7 @@ read / findだけのgrantは合成PNGだけのrootに限定し、write / shell /
 | 8. 通知 — 完了（macOS受け入れ済み） | `848e554c`, `5f5b7fbc`, `7f56cb27` | macOSは通常パッケージで確認済み。Windows / Linux実機は11の総回帰で扱う。再実行手順は計画§17 |
 | 9. Desktop AX観測 — 完了（macOS read-only） | `68a5b579`, `0ee4734d` | 独立screen同意・既存kernel / native AX・run所有者・失効を実測。操作は公開しない。他OS実機は11で扱う |
 | 10. Desktop画像 / vision — 完了（macOS read-only PNG MVP） | `0ee4734d`, `d24db9d4`, `843a4277` | 合成ウィンドウ固定→native observe→PNG自動添付→実モデル正答が1/1成功・2送信。HTTP / 履歴 / Stop失効まで確認。他OS・多様な画像と反復は11で扱う |
-| 11. 総回帰 — 進行中（macOS合成データ受け入れ通過） | `843a4277`, `e50e81f8`, `0f1ecd68`, `721b44ed`, `0684c558` | 前段のMac実測・実パッケージ起動・実Veniceカード3/3を保持。Windows / Linux観測入口を接続し、最新全体10,794成功 / 0失敗 / 222 skip・CJS157成功。Linux接続後もMac native連結と画像UIを再確認。Windows / Linux実機は未完了。詳細`venice-regression-20261201.md` |
+| 11. 総回帰 — macOS完了／他OS実機延期 | `843a4277`, `e50e81f8`, `0f1ecd68`, `721b44ed`, `0684c558` | 前段のMac実測・実パッケージ起動・実Veniceカード3/3を保持。Windows / Linux観測入口を接続し、Linux接続時の全体10,794成功 / 0失敗 / 222 skip・CJS157成功。接続後もMac native連結と画像UIを再確認。Windows / Linux実機は利用者判断で機材待ちに延期。詳細`venice-regression-20261201.md` |
 
 実送信の証拠と各段階の条件は `venice-findings.md` と `venice-integration-plan.md` を参照。
 3・4・5・6・7・8の初期実装は実Venice送信なしのローカル・合成経路で検証した。後日の実Venice結果は上の実測節とfindingsを参照。4・5は独立したshell同意を使う。

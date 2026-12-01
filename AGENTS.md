@@ -7354,6 +7354,10 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
   共有配色・サイズ調整は`popup-shell.js`、接続先識別は既存Venice transportが所有する。旧popup.html / popup.jsを復活させない。
 - renderer-state / renderer-timelineの共有fixtureはWindow例外をafterEachで失敗へ反映する。
   jsdomの実CSS / NodeFilter注入と既存assertを維持し、console抑制や例外の握り潰しでgreenにしない。根拠は`docs/venice-dom-test-globals.md`。
+- Electronのローカル許可一覧は、発行済みactive grantの複製だけを表示する。`SessionSummary.veniceRuns`や履歴の完了状態を実行権限にしない。
+  native main-frame検証済みIPCだけで個別revokeし、所有コマンドを終了する。Web側の生成停止や編集の巻き戻しとは区別する。
+  取得失敗を0件と表示せず、取り消しのACK前はpendingを維持する。復元・新規HTTP / MCP route・台帳上限変更は行わない。
+  使い方と検証は`docs/venice-local-access.md`。Windows / Linux実機は利用者判断で別枠に延期し、Mac開発の待ち条件にしない。
 - 回帰は`venice-electron-provider` / `venice-electron-ipc` / `venice-provider-workspace`、実Electronは`npm run verify:ui -- venice-workspace`。
 
 ## Venice: 言語

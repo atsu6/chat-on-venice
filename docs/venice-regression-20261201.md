@@ -1,6 +1,6 @@
 # macOS総合検証 — 2026-12-01
 
-読む→検索→編集→コマンド検査→画面取得→履歴→失効を、通常版を動かしたまま3回連続で確認した。実stdin / 空poll / 同一call再取得と、Stopが別runのプロセスを止めないことも3回成功。macOSのローカル受け入れは通過した。続く実Veniceの合成カード反復も、新規chat3件・計6送信で3/3成功した（実行前にツール名と引数を照合、応答改変なし）。ロードマップ11全体はWindows / Linux実機を残して進行中。
+読む→検索→編集→コマンド検査→画面取得→履歴→失効を、通常版を動かしたまま3回連続で確認した。実stdin / 空poll / 同一call再取得と、Stopが別runのプロセスを止めないことも3回成功。macOSのローカル受け入れは通過した。続く実Veniceの合成カード反復も、新規chat3件・計6送信で3/3成功した（実行前にツール名と引数を照合、応答改変なし）。ロードマップ11はmacOSの基本経路を受け入れ済み。Windows / Linux実機は後述の利用者判断で機材待ちの別枠へ延期した。
 
 ## 今回通したもの
 
@@ -99,3 +99,12 @@ attestation輸送は別管理の保留、Chat On Steroidsへの既存PR用ブラ
 Macの既存native全連結を再実行し、11 canonical callsとstdin / poll / replay / Stop分離、640×416 / 46,044-byte PNGが成功。独立Chromiumの画像UIも2合成turn・1 observe・外部通信0で成功し、明色と390px暗色の実描画を目視した。画像／JSONは`outputs/venice-linux-observe-20261201/{native,visual}/`、全体と収支は同ルートの`full.json` / `full.log` / `test-count-delta.json`。既存の見た目・文言・操作は変えていない。
 
 Linuxのbackendは合成応答であり、Linuxネイティブ画面・実モデルの新規試行には数えない。Windows / Linux実機を残して11は進行中。通常版維持、追加Venice送信・push / PR操作0。
+
+
+## 実機待ちと日常運用の扱い — 2026-12-01
+
+利用者から「一旦実機ないから大丈夫。開発をつづけて」と指示されたため、Windows / Linuxのnative・通知・パッケージ実機確認は機材待ちの別枠へ延期した。上の「11は進行中」は当時の状態として残す。現在はmacOSの受け入れを完了扱いにし、他OSを検証済みとはせずMacの日常運用改善を続ける。
+
+後続のローカル許可一覧・個別取り消しは`venice-local-access.md`、根拠はfindingsの`LOCAL-ACCESS-20261201-1`を参照する。この追加は実モデルの再試行ではない。元のMac native・パッケージ・実モデル3/3の証拠と区別して記録する。
+
+`b4689aed`の追加後は、全体 **10,815 passed / 0 failed / 222 skipped、548 passed / 20 skippedファイル（568）**、CJS **157 passed / 0 failed / 0 skipped**、typecheck / build成功。前回10,794に新規21件・2ファイルを追加し、既存ファイルの件数・status変化は0。実登録IPC handlerと既存kernelを通す合成NodeプロセスではAだけの取り消し／終了とB生存を確認した。別Electronでは本物のrendererと合成backendで一覧・再試行・フォーカス・日英／明暗／2幅を確認した。今回の追加機能を含むパッケージ生成や実Venice再送は行っていない。
