@@ -997,5 +997,6 @@ Core plan / human requests・本文draft・保存済みretry・履歴・Core pro
 - UI送信はnative File inputと可視receiptを検証する。未知selector・upload未確認は失敗し、imageにはEnter nudgeを使わない。
   準備中 / submit直前にもStopを確認し、未確定添付が残るdocumentでは次の送信を拒否する。JSON修復で同じ画像を再添付しない。
 - macOSの実native AX / PNGと、全routeローカルの実Chromium File受付・light / dark / 390px表示を検査した。
-  実Veniceモデルの画像理解は未測定で、ロードマップ10の完了条件は変えない。
+  その後の`VISION-LIVE-20261201-1`で、手動合成PNGは実VeniceのPrivate GLM 5.3 Flashへ1送信で全項目正答。HTTP 200 / SSE完了・canonical履歴・Stop失効を照合した。
+  Desktop OFFの承認枠なのでnative observe→画像の次turn添付→実モデル認識は未実施。対象画面を渡す10の完了条件は変更せず、手動PNGの成功だけで全完了にしない。
   再現手順・実測・制限は`venice-desktop-observation.md` / `venice-image-input.md`、最終収支は`venice-overnight-20261201.md`。

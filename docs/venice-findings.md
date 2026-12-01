@@ -4865,3 +4865,26 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 ### 次に確認したいこと
 
 - 開発拡張だけを利用者が再読み込みしたら、専用tabをこちらでreloadし、両worldのhelper・無料vision条件・readのみのrunを確認して最大2送信枠内で採点する。read rootには同じ合成PNGだけを置き、ログやローカル解答はgrant外へ分けた。通常版維持・pushなし。
+
+
+## 2026-12-01 — 手動PNGの実Venice認識が1送信で成功（VISION-LIVE-20261201-1）
+
+### 分かったこと
+
+- 承認済みの新規合成chat1件・PNG1枚・最大2送信の枠で、**1試行中1回成功・推論送信1回**。追加送信 / JSON修復は0。readのみでwrite / shell / DesktopはOFFのまま行った。
+- `d24db9d4`反映後の実panelで640×400 / 11,575 bytesのPNGをpreviewでき、既存のnative File送信経路を通った。モデルは大きな英数字R7Q2、赤色の円3個、青色の正方形2個を全て正答し、action=doneで終了した。解答はローカルの別ファイルに置き、request JSONにも指示にもR7Q2を含めなかった。
+- 現行のPrivate GLM 5.3 Flashを、UIのchecked variantとnative GET model catalog（active / usesCredits=false / supportsMultiModal=true / maxImages=10）で再確認した。同名の有料E2EEではなく、送信前後の表示名変更0。modelの切替操作はしていない。
+- 実POSTはouterface.venice.aiの`/api/inference/chat/agents/venice`、HTTP 200。recon #1はbody complete / status 200、SSEのresponse.completedあり。binary PNG 11,575 bytesがmultipartの別partに入り、JSON partへbase64を混ぜていなかった。CDPのgetRequestPostDataはbinary multipartをbase64Encoded=trueで返すため、まずdecodeしてpartを分ける必要がある。
+- nativeブラウザー本体のJSON正答と、panelの正答step / 失効済み表示をCUAのcropで目視した。スクリーンショットはこのチャットのinline証拠であり、ローカルPNGを新たに保存したとは扱わない。
+- 専用rootには同じ合成PNGだけを置いた。実grantはcore/read / core/findのみ、write / shell / screen=false。ローカルtoolは呼ばれていない。canonical履歴はseq1 started → seq2 completedで、正答43文字がそのまま記録されていた。
+- Stop後はUIの失効済み / Stop無効化と、永続grantのactive=falseを確認した。完了後のStopでterminalをstoppedへ書き換えない既存契約どおり、canonical結果はcompletedを保持している。通常版8765と開発版8766を維持、push / PR操作0。
+- 実ID / chat URL / runtime参照を含む証拠はGit除外の`outputs/venice-vision-live-20261201/result.json`。認証header・生のmultipart / SSEはexportせず、model選択・MIME / bytes・HTTP status・採点・scope / 失効だけを保存した。コード / テストは今回変更しておらず、直前候補の全体10,750 passed / 0 failed / 222 skipped（543 passed / 20 skippedファイル）、CJS155成功と型 / buildの有効な証拠を再利用した。
+
+### 不明なこと
+
+- 今回のmultipart requestにはmodel IDがなく、送信wireから内部model IDを独立に照合することはできなかった。選択modelの根拠はUIのvariantとcatalog照合。請求残高を読んだり、非公開endpointを再送したりしていない。
+- Desktop観測画像→自動で次turnへ添付→実モデルが理解する通し経路。macOS native / 合成File検査と今回の手動PNG成功を、この連結の実測に数え直さない。Windows / Linux・他形式・多様な画像の連続成功率も未測定。
+
+### 次に確認したいこと
+
+- ロードマップ10は手動PNGの実モデル受け入れまで進んだが、対象画面の連結が残るため進行中を維持する。専用合成ウィンドウだけを対象とするDesktop読取と、そのPNG / UI文字のVenice送信は新しい具体的な同意範囲を確定してから実施する。今回のDesktop OFFと未使用1送信を根拠に広げない。

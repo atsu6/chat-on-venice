@@ -23,16 +23,16 @@ Observed: native PNG 640×416 / 46,044 bytes; two synthetic UI submissions (init
 
 New CJS cases in the normal `test:venice` route cover bounds/MIME/dimensions, Desktop identity and next-turn attachment, one attachment across JSON repair, initial-image lifetime, Stop before submit, native file input/receipt, unknown selectors/upload timeout, stale-attachment lock and no Enter nudge. New UI tests cover independent consent, ja/en catalog registration, preview/removal/refusal and literal text plus safe image rendering. All earlier CJS cases remain.
 
-## Still required for real vision acceptance
+## Live acceptance: manual PNG passed; Desktop image chain pending
 
-**This establishes the transport and local Desktop observation, not a Venice model's image understanding.** No real Venice send was made. Roadmap item 10 still requires verifying the live page's native file input/upload receipt, confirming a free vision-capable model, then sending only a newly approved synthetic image and scoring its answer. The model's image acceptance and recognition success rate remain unmeasured. Windows/Linux native behavior and other image formats also remain untested here. Do not count a stub's answer as recognition evidence.
+On 2026-12-01, the real Venice Web UI accepted the synthetic PNG through the shipped panel and native File input. One inference send returned all expected content correctly: **R7Q2**, **three red circles**, **two blue squares**. HTTP 200, `response.completed`, canonical completion history and grant revocation were confirmed. The result is **one successful trial out of one**, not a local model stub.
 
-The observed artifacts are archived outside the temporary worktree at `outputs/venice-overnight-checks/artifacts/image-visual/`. The model name and live upload selectors have not been verified by the local stub.
+Roadmap 10 remains in progress: its target is a Desktop screen reaching the model. The native-observe → automatic next-turn PNG path has passed local/synthetic checks, but was not exercised against a real model in this read-only run with Desktop OFF. Other formats, broader recognition coverage and Windows/Linux native behavior also remain untested. The earlier local visual artifacts are archived at `outputs/venice-overnight-checks/artifacts/image-visual/`; the live result is `outputs/venice-vision-live-20261201/result.json`.
 
 
 ## Live preflight and image-model guard — 2026-12-01 (VISION-PREFLIGHT-20261201)
 
-The user approved one new synthetic chat, one PNG and at most two inference sends, read only with write/shell/Desktop OFF. No image has been uploaded and no inference sent in this allowance yet. The dedicated card is `outputs/venice-vision-live-20261201/synthetic-vision.png` (640×400, 11,575 bytes); its answer key stays local and is not part of the instruction.
+The user approved one new synthetic chat, one PNG and at most two inference sends, read only with write/shell/Desktop OFF. At this preflight stage, uploads and inference sends were both zero; the later live result is below. The dedicated card is `outputs/venice-vision-live-20261201/synthetic-vision.png` (640×400, 11,575 bytes); its answer key stays local and is not part of the instruction.
 
 The page's own model-catalog GET response identified the selected plain Private **GLM 5.3 Flash** as `z-ai-glm-5-3-flash`, active, `usesCredits: false`, `supportsMultiModal: true`, maxImages 10. This is an observation, not a permanent free-model allowlist. The catalog also contains a credit-consuming E2EE model with the same display name: display text alone does not prove pricing or internal model identity. Recheck the selected variant and current metadata before the actual send.
 
@@ -42,7 +42,7 @@ Live read-only DOM inspection also confirmed the single `minds-chat-file-input` 
 
 Checks: UI sender 31 passed, including four new model-guard cases; normal CJS route 153 passed / 0 failed / 0 skipped. Typecheck and build succeeded. The updated isolated Chromium check completed two synthetic image turns and one Desktop request, decoded both Files and passed light/dark/390px inspection with external requests 0. It reused the earlier valid synthetic native screenshot from `outputs/venice-overnight-checks/artifacts/native/`; this is not a new native AX or model-recognition measurement. Fresh visual outputs are `.tmp/venice-desktop-images-visual/`, logs are `outputs/venice-vision-live-20261201/`.
 
-The dev app alone is running on port 8766 with the existing dedicated userData; `/hello` reports version 2.1.55, bridge 15, paired true. Normal CoS remains running on 8765. Applying the extension change is waiting for a **manual reload of Chat On Venice (dev) and the dedicated Venice test tab**: the browser tool refused access to `chrome://extensions/`, and no alternate route was used. Live image acceptance and understanding remain unmeasured; roadmap 10 stays in progress.
+The dev app alone is running on port 8766 with the existing dedicated userData; `/hello` reports version 2.1.55, bridge 15, paired true. Normal CoS remains running on 8765. Applying the extension change initially required a **manual reload of Chat On Venice (dev) and the dedicated Venice test tab**: the browser tool refused access to `chrome://extensions/`, and no alternate route was used. No live image result was available at that preflight stage; the later acceptance below supersedes that gap.
 
 
 ## Correcting the real extension injection — VISION-ISOLATED-20261201
@@ -57,4 +57,17 @@ Two new normal-route CJS cases enforce exact generated-source equality and simul
 
 Targeted Vitest: 214 passed / 0 failed across four files; typecheck/build and the updated real Chromium File/preview/next-turn test succeeded (two synthetic turns, one observation, external requests zero). Fresh visual artifacts are `outputs/venice-vision-live-20261201/visual-isolated/`. The final normal `npm test` passed: Vitest 10,750 passed / 0 failed / 222 skipped, 543 passed / 20 skipped files (563); CJS 155 passed / 0 failed / 0 skipped. The two newly added cases are CJS; existing Vitest counts and skips are unchanged. Earlier stale manifest/hook expectations and their corrections are recorded in findings.
 
-The live send allowance is still unused: Venice uploads **0**, inference sends **0 of 2**. One file was selected locally in the panel only. The next acceptance step requires another manual reload of **Chat On Venice (dev)** so Chrome picks up the changed manifest; then reload only the dedicated test tab. Normal CoS remains separate. Item 10 is still in progress until real image acceptance and content recognition pass.
+At the end of this repair, the live allowance was unused: uploads **0**, inference sends **0 of 2**. The user subsequently reloaded **Chat On Venice (dev)**, and the dedicated tab was reloaded for the successful live check below. Normal CoS stayed separate.
+
+
+## Real Web UI result — VISION-LIVE-20261201-1
+
+The approved allowance was one new synthetic chat, one PNG and at most two inference sends, read only with write/shell/Desktop OFF. **One send was used; no second send or repair was needed.** The operator rechecked the current native model catalog: the selected plain Private GLM 5.3 Flash corresponds to active `z-ai-glm-5-3-flash`, `usesCredits: false`, `supportsMultiModal: true`, maxImages 10. The checked menu item was Private, not the same-name paid E2EE variant. Its visible name stayed unchanged through attachment and completion. This inference request contains no model ID, so the selected variant is evidenced by UI/catalog, not a fabricated wire field.
+
+The 640×400 / 11,575-byte card was previewed in the actual isolated panel and submitted through the native composer. The captured POST was `outerface.venice.ai/api/inference/chat/agents/venice`, HTTP 200, recon record 1 with body read complete and `response.completed`. It is multipart: a `request` JSON part plus one binary `synthetic-vision.png` part, `image/png`, exactly 11,575 bytes. Neither the image's base64 nor the answer code appears in the request JSON. CDP returns this binary post body with `base64Encoded: true`: decode it before reading multipart fields, rather than parsing it as JSON.
+
+The model returned `action: done` and: **大きな英数字は「R7Q2」。図形は赤色の円（丸）が3個、青色の正方形（四角形）が2個。** All three local scoring checks matched the image-only answer key. No local tool was called. Native browser text and the panel result/revoked state were inspected and captured as CUA inline crops.
+
+The app's canonical history contains `started` → `completed` (seq 1–2) with that full answer. Stop then disabled the control and displayed revoked; the durable grant has `active: false`, read/find only, write/shell/screen false, and the root contains only the synthetic PNG. Completion deliberately stays completed after revocation rather than being rewritten as stopped. Runtime identifiers and the chat URL are kept only in ignored `outputs/venice-vision-live-20261201/result.json`; no credentials or raw payload were exported. Normal CoS stayed running; no push.
+
+Reproduce only with a valid new real-send allowance: use a fresh scoped read-only run, verify the current free/vision variant, select the card in the panel, ask for its code and colored shape counts without supplying the answers, set maxSteps 1 / maxSends 2, approve only its synthetic root, compare the completed answer, then Stop and check canonical completion plus inactive grant. The unused send is not permission to broaden this run to Desktop. The next live Desktop-image chain needs its own screen scope and synthetic-screen transmission authorization.
