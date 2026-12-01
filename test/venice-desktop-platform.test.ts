@@ -68,9 +68,14 @@ it.each(['darwin', 'win32'] as const)('does not register observation with screen
 });
 it.each(['linux', 'freebsd'] as const)('does not silently use the numeric-window backend on %s', platform => {
   selected.platform = platform;
-  const reg = createRegistrar(null, { roots: [], caps: effectiveCapabilities(getConfig()), readOnly: false }, 'desktop');
+  let schema: import('zod').z.ZodType | undefined;
+  const reg = createRegistrar(null, { roots: [], caps: effectiveCapabilities(getConfig()), readOnly: false }, 'desktop', (_name, declaration) => { schema = declaration.inputSchema; });
   registerVeniceDesktopTools(reg);
-  expect(reg.registered()).toEqual([]);
+  if (platform === 'linux') {
+    expect(reg.registered()).toEqual(['observe']);
+    expect(schema!.safeParse({ what: 'window', window: 42 }).success).toBe(false);
+    expect(schema!.safeParse({ what: 'snapshot', window_id: 'w-synthetic' }).success).toBe(true);
+  } else expect(reg.registered()).toEqual([]);
 });
 it('routes a Windows observation through the existing kernel, persists exact attribution and replays without recapture', async () => {
   const native = vi.spyOn(computer, 'getWindowState').mockResolvedValue(state);

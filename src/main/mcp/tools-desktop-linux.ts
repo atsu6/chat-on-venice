@@ -9,7 +9,7 @@ import { parseLinuxScreenshot, LinuxScreenshotError } from '../computer/linux-sc
 import { MAX_VIEW_IMAGE_BYTES, validateImageBytes } from '../codex/view-image.js';
 import sharp from 'sharp';
 import { askBeforeDesktopStep, desktopStepEnded } from '../desktop-ask-window.js';
-import { currentCaller } from './call-context.js';
+import { currentCall, currentCaller } from './call-context.js';
 import { requestCorrelation } from '../session/correlation.js';
 import { fail, type SurfaceRegistrar, type ToolResult } from './kernel.js';
 import { toolDeclaration } from './tool-declarations.js';
@@ -46,6 +46,8 @@ function sessionFor(principal: string): string {
   return `cos-${createHash('sha256').update(principal).digest('hex').slice(0, 40)}`;
 }
 function refusal(control: boolean): ToolResult | null {
+  const origin = currentCall()?.origin;
+  if (origin?.type === 'venice' && !origin.current()) return fail('RUN_REVOKED');
   const config = getConfig();
   if (config.ui.linuxDesktopEnabled !== true) return fail('LINUX_DESKTOP_DISABLED: Enable native Linux Desktop access in Settings. Browser permissions alone cannot enable it.');
   if (control && config.readOnly) return fail('TOOL_DISABLED: Read-only mode forbids native Linux input.');
@@ -135,13 +137,13 @@ const actSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('set_value'), ref: z.string().max(MAX_LINUX_DESKTOP_REF_LENGTH).regex(LINUX_DESKTOP_REF_PATTERN), value: z.string().max(4000) }).strict()
 ]);
 
-export function registerLinuxDesktopTools(reg: SurfaceRegistrar): void {
-  if (process.platform !== 'linux' || !(reg.ctx.exposedLinuxDesktop ?? getConfig().ui.linuxDesktopEnabled)) return;
-  if (reg.exposedCaps.screen) reg.register('linux_observe', toolDeclaration('linux_observe', () => ({
+/** Reuse Linux's own read schema; the Venice alias never registers linux_act. */
+export function registerLinuxDesktopObservationTool(reg: SurfaceRegistrar, name: 'linux_observe' | 'observe' = 'linux_observe'): void {
+  if (reg.exposedCaps.screen) reg.register(name, toolDeclaration(name, () => ({
     description: 'Native Linux AT-SPI observation: list running apps, windows or displays, read the accessibility tree of an exact window, or capture a DISPLAY screenshot through the Wayland portal (not a window screenshot). Requires the separate Linux Desktop opt-in and live screen permission. Observations without proven chat identity require explicit Allow unattributed desktop calls; their refs cannot be acted on.',
     inputSchema: observeSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
-  }), 'linux'), async input => reg.guarded('screen', 'linux_observe', async () => {
+  }), 'linux'), async input => reg.guarded('screen', name, async () => {
     const denied = refusal(false); if (denied) return denied;
     if (input.what === 'screenshot' && input.display !== 0)
       return fail('LINUX_SCREENSHOT_DISPLAY_UNSUPPORTED: only display 0 is available.');
@@ -166,19 +168,23 @@ export function registerLinuxDesktopTools(reg: SurfaceRegistrar): void {
         const screenshot = await parseLinuxScreenshot(value);
         let png = screenshot.png;
         let resized = false;
-        // The Desktop connector has the same 8 MiB *wire* budget as view_image,
-        // not the backend's 8 MiB raw capture limit. On a large display shrink
-        // the already-authorized PNG in memory; never repeat the portal request.
-        if (png.length > MAX_VIEW_IMAGE_BYTES) {
+        // Venice's existing single-PNG UI transport is smaller than MCP's wire
+        // budget. Resize the authorized pixels, never request the portal again.
+        const venice = currentCall()?.origin?.type === 'venice';
+        const maxBytes = venice ? 700_000 : MAX_VIEW_IMAGE_BYTES;
+        const outsideVeniceBounds = venice && (screenshot.width > 4096 || screenshot.height > 4096 || screenshot.width * screenshot.height > 4_000_000);
+        if (png.length > maxBytes || outsideVeniceBounds) {
           resized = true;
-          for (const width of [2560, 1920, 1280]) {
+          for (const width of venice ? [1280, 960, 640, 320] : [2560, 1920, 1280]) {
             png = await sharp(screenshot.png)
-              .resize({ width, withoutEnlargement: true })
+              .resize(venice ? { width, height: width, fit: 'inside', withoutEnlargement: true } : { width, withoutEnlargement: true })
               .png({ compressionLevel: 9 }).toBuffer();
-            if (png.length <= MAX_VIEW_IMAGE_BYTES) break;
+            if (png.length <= maxBytes) break;
           }
         }
-        if (png.length > MAX_VIEW_IMAGE_BYTES) return fail('DESKTOP_IMAGE_TOO_LARGE: display PNG does not fit the bounded MCP image transport.');
+        if (png.length > maxBytes) return fail(venice
+          ? 'DESKTOP_IMAGE_TOO_LARGE: display PNG does not fit the bounded Venice image transport.'
+          : 'DESKTOP_IMAGE_TOO_LARGE: display PNG does not fit the bounded MCP image transport.');
         if (await validateImageBytes(png) !== 'image/png') return fail('DESKTOP_IMAGE_INVALID: expected PNG pixels.');
         const metadata = await sharp(png).metadata();
         const revokedAfterProcessing = refusal(false); if (revokedAfterProcessing) return revokedAfterProcessing;
@@ -227,6 +233,11 @@ export function registerLinuxDesktopTools(reg: SurfaceRegistrar): void {
     }
     return successful(result);
   }));
+}
+
+export function registerLinuxDesktopTools(reg: SurfaceRegistrar): void {
+  if (process.platform !== 'linux' || !(reg.ctx.exposedLinuxDesktop ?? getConfig().ui.linuxDesktopEnabled)) return;
+  registerLinuxDesktopObservationTool(reg);
   if (reg.exposedCaps.control) reg.register('linux_act', toolDeclaration('linux_act', () => ({
     description: 'Act on a fresh, provably owned Linux AT-SPI accessibility ref, click or set_value only. Ref actions ALWAYS require proven chat/session identity even with Allow unattributed desktop calls. Browser windows, stale/foreign refs and unclear target ownership are rejected; no pointer or keyboard fallback. Reobserve after an action. Requires separate Linux opt-in, live control permission and Read-only off.',
     inputSchema: actSchema,

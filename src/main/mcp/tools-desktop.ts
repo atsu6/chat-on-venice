@@ -5,7 +5,7 @@ import { registerWindowsDesktopTools } from './tools-desktop-windows.js';
 import { registerBrowserTools } from './tools-browser.js';
 import { desktopAutomationSupported } from '../platform.js';
 import { guardDesktopTools } from './desktop-caller.js';
-import { registerLinuxDesktopTools } from './tools-desktop-linux.js';
+import { registerLinuxDesktopTools, registerLinuxDesktopObservationTool } from './tools-desktop-linux.js';
 
 export function registerDesktopTools(reg: SurfaceRegistrar): void {
   registerBrowserTools(reg);
@@ -20,5 +20,6 @@ export function registerDesktopTools(reg: SurfaceRegistrar): void {
 
 /** Venice exposes one read-only vocabulary, not each platform's control surface. */
 export function registerVeniceDesktopTools(reg: SurfaceRegistrar, platform: NodeJS.Platform = process.platform): void {
-  if (desktopAutomationSupported(platform)) registerDesktopObservationTool(guardDesktopTools(reg));
+  if (platform === 'linux') registerLinuxDesktopObservationTool(guardDesktopTools(reg), 'observe');
+  else if (desktopAutomationSupported(platform)) registerDesktopObservationTool(guardDesktopTools(reg));
 }

@@ -17,7 +17,7 @@ vi.mock('../src/main/config.js', () => ({
     readOnly: testState.readOnly, capabilities: { screen: testState.screen, control: testState.control } }),
   effectiveCapabilities: () => ({ screen: testState.screen, control: testState.control && !testState.readOnly })
 }));
-vi.mock('../src/main/mcp/call-context.js', () => ({ currentCaller: () => testState.caller }));
+vi.mock('../src/main/mcp/call-context.js', () => ({ currentCaller: () => testState.caller, currentCall: () => null }));
 vi.mock('../src/main/logger.js', () => ({ logInfo: vi.fn() }));
 vi.mock('../src/main/session/correlation.js', async original => ({ ...(await original<typeof import('../src/main/session/correlation.js')>()),
   requestCorrelation: (requestId: string) => testState.correlation?.requestId === requestId ? testState.correlation : null }));

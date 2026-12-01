@@ -10,7 +10,7 @@ core/find({query, path?, mode?, include?, exclude?, case_sensitive?, regex?, max
 core/apply_patch({patch}) -> appで書き込みを別途許可したroot内だけを変更。*** Begin Patch / *** Add File: path / +行 / *** Update File: path / *** Move to: path / @@ / -旧行 / +新行 / *** Delete File: path / *** End Patch 形式。shell実行はできない
 core/exec_command({cmd, workdir?, yield_time_ms?, shell?, login?, stdin_open?}) -> 独立したshell許可が必要。cwdは許可root内。既定10秒・最大30秒で待ち、processId・exitCode・stdout/stderr出力を返す。出力は64KiBまで。stdin_open:trueを明示した場合だけ入力を開く（既定false）。同時3本まで。Stopでrunのプロセスを終了
 core/write_stdin({session_id, chars?, yield_time_ms?}) -> 同じrunが起動したprocessIdをsession_idに指定。shell許可が必要。chars省略/空文字は出力poll、非空文字はstdin_open:trueのプロセスへ入力。既定10秒・最大30秒。累積stdout/stderrと終了状態を返す。同じcallIdの再取得は入力を繰り返さない。閉じたstdinには送らない
-desktop/observe({what?, window?, screenshot?, max_width?, max_elements?}) -> 独立した画面読み取り許可が必要。既存nativeのUI要素と画面画像を返す。whatはactive/windows/window/ui。対象windowを明示し、screenshot:falseなら文字観測のみ。クリックや文字入力は不可。画像は次のメッセージへ別添付し、本文にbase64は入れない
+desktop/observe(args) -> 独立した画面読み取り許可が必要。まず{what:"windows"}で対象IDを確認。macOS/Windowsは{what?:active/windows/window/ui, window?:数値ID, screenshot?, max_width?, max_elements?}。対象windowを明示し、screenshot:falseなら文字観測のみ。Linuxは既存のLinux Desktop opt-inも必要で、{what:"windows"/"apps"/"displays"}、{what:"snapshot",window_id:"返された文字列ID"}で文字観測、{what:"screenshot",display:0}で画面全体の画像（window限定ではない）。Linuxのsnapshotに画像は付かず、window指定を画面全体画像へ自動変換しない。どのOSもクリックや文字入力は不可。画像は次のメッセージへ別添付し、本文にbase64は入れない
 now() -> 現在時刻のISO文字列
 tab_open({url}) -> 作業用タブを作成または指定URLへ遷移してURLを返す。DOMツールの前に実行する
 query({selector}) -> 件数と最大20件の番号・tagName・id・クラス先頭・テキスト先頭40文字

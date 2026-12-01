@@ -265,3 +265,37 @@ test('Stop during image preparation checks the existing run before the sender su
   const rejected = assert.rejects(pending, error => error.code === 'VENICE_TASK_STOPPED');
   h.api.stopTask(); submit(); await rejected; assert.equal(sent, 0);
 });
+
+test('Linux snapshot keeps its string window ID through the gateway and sends text without an image', async t => {
+  const args = {what: 'snapshot', window_id: 'w-synthetic.1'}, observed = {complete: true, window: {id: args.window_id}, tree: {role: 'button', name: 'Synthetic Linux action'}};
+  const h = agentHarness(t, {replies: [tool('desktop/observe', args), done('synthetic Linux text inspected')], localTransport: async (url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(url, '/venice/tools'); assert.equal(body.request.surface, 'desktop'); assert.equal(body.request.tool, 'observe');
+    assert.deepEqual(body.request.args, args);
+    return {ok: true, data: {callId: body.request.callId, state: 'completed', result: {content: [{type: 'text', text: JSON.stringify(observed)}], structuredContent: {value: observed}}}};
+  }});
+  await h.api.setLocalRun('11111111-1111-4111-8111-111111111111');
+  const result = await h.api.runTask('inspect only the synthetic Linux window', {maxSends: 2});
+  assert.equal(result.summary, 'synthetic Linux text inspected');
+  assert.deepEqual(h.attachments.map(row => row.length), [0, 0]);
+  assert.ok(h.prompts[0].includes('window_id:')); assert.ok(h.prompts[1].includes('Synthetic Linux action'));
+});
+test('Linux display PNG stays labeled display, attaches once, and never enters textual history', async t => {
+  const dimensions = {scope: 'display', display: 0, width: 1, height: 1, sourceWidth: 1, sourceHeight: 1, resized: false};
+  const h = agentHarness(t, {replies: [tool('desktop/observe', {what: 'screenshot', display: 0}), done('synthetic display inspected')], localTransport: async (url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(url, '/venice/tools'); assert.equal(body.request.surface, 'desktop'); assert.equal(body.request.tool, 'observe');
+    assert.deepEqual(body.request.args, {what: 'screenshot', display: 0});
+    return {ok: true, data: {callId: body.request.callId, state: 'completed', result: {content: [{type: 'text', text: JSON.stringify(dimensions)}, {type: 'image', ...syntheticImage}], structuredContent: {value: dimensions}}}};
+  }});
+  await h.api.setLocalRun('11111111-1111-4111-8111-111111111111');
+  const history = [], result = await h.api.runTask('inspect only the synthetic Linux display', {maxSends: 2, onHistoryStep: step => history.push(plain(step))});
+  assert.equal(result.summary, 'synthetic display inspected');
+  assert.deepEqual(h.attachments.map(row => row.length), [0, 1]);
+  assert.equal(h.attachments[1][0].data, syntheticImage.data);
+  const previous = JSON.parse(h.prompts[1].split('前のツール結果: ')[1]);
+  assert.deepEqual(previous.result.structuredContent.value, dimensions);
+  assert.ok(h.prompts[0].includes('画面全体の画像（window限定ではない）'));
+  assert.ok(h.prompts.every(prompt => !prompt.includes(syntheticImage.data)));
+  assert.ok(!JSON.stringify(history).includes(syntheticImage.data));
+});
