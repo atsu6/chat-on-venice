@@ -19,7 +19,10 @@ const executable = path.resolve(
 );
 if (!existsSync(executable)) throw new Error(`Could not find unpacked macOS ${arch} app executable`);
 
-const child = spawn(executable, [], {
+// Optional isolated profile for local acceptance beside the installed application.
+// Existing CI invocations without this argument retain their original launch contract.
+const profile = process.argv[3] ? path.resolve(process.argv[3]) : null;
+const child = spawn(executable, profile ? [`--user-data-dir=${profile}`] : [], {
   stdio: ['ignore', 'pipe', 'pipe'],
   env: { ...process.env, CLF_DEBUG: '1' }
 });

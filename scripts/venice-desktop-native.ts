@@ -79,6 +79,68 @@ app.whenReady().then(async () => {
   const history = (await readEvents(session.id, { limit: 100 })).filter(row => row.kind === 'tool_call');
   assert.equal(history.length, 6); assert(history.every(row => row.kind === 'tool_call' && row.call.attribution === 'host_admitted'));
   await fs.writeFile(path.join(output, 'chain.json'), JSON.stringify({ calls, result: 'RESULT=42', canonicalHistory: history.length, revoked: true, realVeniceSends: 0 }, null, 2));
+  // Exercise real pipes and run-owned Stop, not only synthetic UI process snapshots.
+  const interactiveFile = path.join(folder, 'process-fixture.cjs');
+  await fs.writeFile(interactiveFile, `
+    if (process.argv[2] === 'hold') {
+      process.stdout.write('pid=' + process.pid + '\\n');
+      setInterval(() => {}, 1000);
+    } else {
+      process.stdin.setEncoding('utf8');
+      process.stdin.once('data', text => {
+        process.stdout.write('received:' + text, () => process.stderr.write('diagnostic\\n', () => process.exit(0)));
+      });
+      process.stdout.write('ready\\n');
+    }
+  `);
+  const invoke = async (runId: string, tool: string, args: Record<string, unknown>, callId = randomUUID()) => {
+    const request = { runId, callId, surface: 'core' as const, tool, args };
+    const response = await veniceToolGateway.call(request, sender);
+    assert.equal(response.state, 'completed'); assert(!response.error, response.error);
+    const result = response.result as { isError?: boolean; structuredContent?: import('../src/shared/venice-integration.js').VeniceExecOutput };
+    assert.notEqual(result.isError, true, JSON.stringify(result)); assert(result.structuredContent);
+    return { request, response, output: result.structuredContent };
+  };
+  const shellGrant = () => veniceToolGateway.grant(session.id, [output], sender, false, true);
+  const start = (runId: string, mode: string, stdin = false) => invoke(runId, 'exec_command', {
+    cmd: `${JSON.stringify(node)} ${JSON.stringify(interactiveFile)} ${mode}`, login: false,
+    stdin_open: stdin, yield_time_ms: 1000
+  });
+  const inputRun = await shellGrant();
+  assert.equal(inputRun.write, undefined); assert.equal(inputRun.screen, undefined);
+  const started = await start(inputRun.runId, 'input', true);
+  assert.equal(started.output.running, true); assert.equal(started.output.stdout, 'ready\n');
+  const processId = started.output.processId; assert.equal(typeof processId, 'number');
+  const poll = await invoke(inputRun.runId, 'write_stdin', { session_id: processId, chars: '', yield_time_ms: 250 });
+  assert.equal(poll.output.running, true); assert.equal(poll.output.stdout, 'ready\n'); assert.equal(poll.output.stderr, '');
+  const input = await invoke(inputRun.runId, 'write_stdin', { session_id: processId, chars: 'synthetic-stdin\n', yield_time_ms: 1000 });
+  assert.equal(input.output.running, false); assert.equal(input.output.exitCode, 0);
+  assert.equal(input.output.stdout, 'ready\nreceived:synthetic-stdin\n'); assert.equal(input.output.stderr, 'diagnostic\n');
+  assert.deepEqual(await veniceToolGateway.call(input.request, sender), input.response, 'Replay must not deliver stdin twice.');
+  await veniceToolGateway.runEvent({ runId: inputRun.runId, event: { type: 'completed', message: 'Synthetic stdin and empty poll validated.' } }, sender);
+  veniceToolGateway.revoke(inputRun.runId);
+  const ownerA = await shellGrant(), ownerB = await shellGrant();
+  const a = await start(ownerA.runId, 'hold'), b = await start(ownerB.runId, 'hold');
+  const ownedPid = (stdout: string) => { const match = /^pid=(\d+)\n$/.exec(stdout); assert(match, stdout); return Number(match[1]); };
+  const pidA = ownedPid(a.output.stdout), pidB = ownedPid(b.output.stdout); assert.notEqual(pidA, pidB);
+  const alive = (pid: number): boolean => {
+    try { process.kill(pid, 0); return true; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; throw error; }
+  };
+  const exited = async (pid: number) => {
+    const deadline = Date.now() + 5000;
+    while (alive(pid) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
+    assert.equal(alive(pid), false, 'The owned process must actually exit after Stop.');
+  };
+  assert(alive(pidA) && alive(pidB)); veniceToolGateway.revoke(ownerA.runId); await veniceToolGateway.waitForRevocation();
+  await exited(pidA); assert(alive(pidB), 'Stopping A must not stop B.');
+  assert.equal((await veniceToolGateway.call({ runId: ownerA.runId, callId: randomUUID(), surface: 'core', tool: 'write_stdin', args: { session_id: a.output.processId } }, sender)).error, 'RUN_REVOKED');
+  veniceToolGateway.revoke(ownerB.runId); await veniceToolGateway.waitForRevocation(); await exited(pidB);
+  const finalHistory = (await readEvents(session.id, { limit: 100 })).filter(row => row.kind === 'tool_call');
+  assert.equal(finalHistory.length, 11); assert(finalHistory.every(row => row.kind === 'tool_call' && row.call.attribution === 'host_admitted'));
+  await fs.writeFile(path.join(output, 'process-lifecycle.json'), JSON.stringify({ stdin: true, emptyPoll: true,
+    sameCallReplay: true, stdoutStderrSeparate: true, stopAExited: true, ownerBSurvived: true, stopBExited: true,
+    revokedCallRefused: true, canonicalToolCalls: finalHistory.length, realVeniceSends: 0 }, null, 2));
   await veniceToolGateway.stop();
   console.log(JSON.stringify({ passed: true, nativeAX: true, nativeScreenshot: true, output, bytes: png.length, realVeniceSends: 0 }));
   await closeFixture(); app.quit();

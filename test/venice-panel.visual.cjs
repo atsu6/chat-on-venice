@@ -93,8 +93,17 @@ const root = path.resolve(__dirname, '..');
     assert.equal(await page.evaluate(() => window.syntheticSends), 4);
     assert.equal(await panel.locator('li').count(), 0);
     assert.deepEqual(errors, []);
-    assert.deepEqual(routed, ['https://venice.ai/synthetic-panel', ...Array(4).fill('https://venice.ai/synthetic-rpc')]);
-    assert.deepEqual(messages.map(message => message.op), ['localDocument', 'requestGrant', 'requestGrant', 'revokeLocal']);
+    // Two now steps and the terminal must be persisted before the next run/Stop.
+    assert.deepEqual(messages.map(message => message.op), ['localDocument', 'requestGrant', 'runEvent', 'runEvent', 'runEvent', 'requestGrant', 'revokeLocal']);
+    assert.deepEqual(routed, ['https://venice.ai/synthetic-panel', ...Array(7).fill('https://venice.ai/synthetic-rpc')]);
+    const history = messages.filter(message => message.op === 'runEvent').map(message => message.args.event);
+    assert.deepEqual(history.slice(0, 2).map(({type, index, name, ok, args, truncated}) => ({type, index, name, ok, args, truncated})), [1, 2].map(index => ({type:'step',index,name:'now',ok:true,args:'{}',truncated:false})));
+    for (const event of history.slice(0, 2)) assert.equal(new Date(event.result).toISOString(), event.result);
+    assert.deepEqual(history[2], {type:'completed',message:'合成テストが完了しました。3ステップの結果を確認できます。',truncated:false});
+    assert.deepEqual(h.historyRequests.map(row => row.event), history);
+    assert.equal(new Set(h.historyRequests.map(row => row.runId)).size, 1);
+    for (const name of ['venice-panel-desktop.png', 'venice-panel-mobile.png']) assert.ok(fs.statSync(path.join(screenshots, name)).size > 0);
+    fs.writeFileSync(path.join(screenshots, 'result.json'), JSON.stringify({passed:true,modelSends:4,rpcOperations:messages.map(message=>message.op),history,errors,externalRequests:0},null,2));
     console.log('Passed: separate MAIN/ISOLATED worlds; run/progress/stop/collapse; hostile page CSS; 1280px/light and 390px/dark; axe; zero network forwarding.');
   } finally { for (const close of cleanups) close(); await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
