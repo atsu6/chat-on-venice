@@ -998,5 +998,8 @@ Core plan / human requests・本文draft・保存済みretry・履歴・Core pro
   準備中 / submit直前にもStopを確認し、未確定添付が残るdocumentでは次の送信を拒否する。JSON修復で同じ画像を再添付しない。
 - macOSの実native AX / PNGと、全routeローカルの実Chromium File受付・light / dark / 390px表示を検査した。
   その後の`VISION-LIVE-20261201-1`で、手動合成PNGは実VeniceのPrivate GLM 5.3 Flashへ1送信で全項目正答。HTTP 200 / SSE完了・canonical履歴・Stop失効を照合した。
-  Desktop OFFの承認枠なのでnative observe→画像の次turn添付→実モデル認識は未実施。対象画面を渡す10の完了条件は変更せず、手動PNGの成功だけで全完了にしない。
+  別承認の`DESKTOP-VISION-LIVE-20261201-1`では、新規合成chat・read + Desktop読取のみでnative observe→PNG自動添付→実モデル認識を2送信で完走した。画像だけの英数字と赤青の図形 / 個数、AXのボタン名が正答。HTTP 2件全200 / SSE完了・canonical記録・Stop失効を照合し、10のmacOS PNG MVPを完了とする。他OSや一般成功率へは広げない。
   再現手順・実測・制限は`venice-desktop-observation.md` / `venice-image-input.md`、最終収支は`venice-overnight-20261201.md`。
+
+- 合成画面だけを許可する場合は、host専用の`COS_VENICE_SCREEN_WINDOW`で正確なtitleを指定する。screen同意の前に対象を表示し、macOSのnative一覧で一意のID / title / processへ固定する。read / write / shellの既定や、未設定runのDesktop挙動は変えない。
+  gateway / kernelはwindow / uiと固定ID（または完全一致titleのID化）だけを通し、active / 全一覧 / 別ID / 部分title / identityの返らないmatch短絡を拒否する。native結果のidentityとwindow captureも検証し、screen fallbackは公開しない。不正な明示設定・他OSはfail closed。

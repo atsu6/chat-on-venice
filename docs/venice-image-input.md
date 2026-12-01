@@ -71,3 +71,60 @@ The model returned `action: done` and: **大きな英数字は「R7Q2」。図�
 The app's canonical history contains `started` → `completed` (seq 1–2) with that full answer. Stop then disabled the control and displayed revoked; the durable grant has `active: false`, read/find only, write/shell/screen false, and the root contains only the synthetic PNG. Completion deliberately stays completed after revocation rather than being rewritten as stopped. Runtime identifiers and the chat URL are kept only in ignored `outputs/venice-vision-live-20261201/result.json`; no credentials or raw payload were exported. Normal CoS stayed running; no push.
 
 Reproduce only with a valid new real-send allowance: use a fresh scoped read-only run, verify the current free/vision variant, select the card in the panel, ask for its code and colored shape counts without supplying the answers, set maxSteps 1 / maxSends 2, approve only its synthetic root, compare the completed answer, then Stop and check canonical completion plus inactive grant. The unused send is not permission to broaden this run to Desktop. The next live Desktop-image chain needs its own screen scope and synthetic-screen transmission authorization.
+
+
+## Host-pinned Desktop image acceptance — DESKTOP-VISION-LIVE-20261201-1
+
+Implementation: `843a4277`. A separate allowance approved one new chat and at most two sends, read + Desktop read only, with write/shell/control OFF. **One attempt completed in exactly two sends**: request `desktop/observe`, then automatically attach its PNG to the next native UI turn and finish. No initial file was manually attached. The selected Private `z-ai-glm-5-3-flash` was active, free (`usesCredits: false`), multimodal and allowed ten images in the current catalog; the checked UI variant was not paid E2EE. Both captured inference URLs independently named this model.
+
+The AppKit fixture in `test/fixtures/venice-vision-window.swift` renders the code only in canvas pixels, with a generic AX image label. The native observation exposed nine controls including `Fixture action`, plus a **640×452 / 55,497-byte PNG**. The model correctly read **H6T9, two red circles, four blue squares, and Fixture action**. The answer code was absent from both request JSON parts and the tool's UI text. Both inference POSTs returned HTTP 200 and `response.completed`; the second was multipart with a separate PNG part, not base64 in the prompt. The canonical app history contains started → one host-admitted observe → completed (seq 1–3); the kernel received the pinned numeric window ID. Stop then revoked the grant without rewriting the completed outcome.
+
+The real approval dialog showed the exact synthetic target before consent. The panel's actual captured image, tool/done rows and revoked state were visually inspected. Runtime IDs, sanitized HTTP metadata, answer and the extracted PNG live only in ignored `outputs/venice-desktop-vision-live-20261201/{result.json,observation.png}`. No credentials or raw request/SSE were exported. The fixture exited through its private sentinel; the development app was restored without the temporary policy on its original 8766/userData, normal CoS stayed on 8765, and active grants were zero. No push.
+
+### Restrict an approved run to one window
+
+`COS_VENICE_SCREEN_WINDOW='{"title":"<exact unique title>"}'` is optional **host configuration**, not a browser argument or screen consent. On macOS, the app resolves exactly one native window at grant creation and stores its ID/title/process. Missing or ambiguous targets, invalid explicit configuration and unsupported hosts fail closed. The dialog shows this read-only target when screen is checked. Screen consent is still independently OFF by default and requires the existing live capability. Without this environment setting, existing grants keep their original behavior.
+
+The gateway and kernel accept only `what: "window"` or `what: "ui"` with that exact ID, or an exact `wait_for` title alias normalized to the ID; the native substring waiter is not used. Active/global lists, other IDs, partial titles and `match` shortcuts are refused. The native UI-search shortcut lacks full identity metadata, so pinned runs deliberately use the full window/UI snapshot instead. Before publishing, the macOS adapter rechecks ID/title/process and rejects missing requested images, foreign capture IDs and screen-fallback pixels. This is a macOS restriction, not a PID pin or a portable other-OS implementation.
+
+### Reproduce only under a fresh real-send allowance
+
+Prerequisites: this checkout with independent `npm ci`, Node **22.23.5**, project Electron **44.3.0**, Xcode command-line tools/AppKit, the existing native helper (`npm run desktop:mac`), and already-granted macOS screen/accessibility access. Use the existing Chrome development extension and a logged-in Venice page. Recheck the current free vision variant before sending; unknown pricing, automatic switching or 429 stops the trial. Do not reuse this exhausted two-send allowance.
+
+From the checkout root, prepare a unique inert window; the source/answer key stays outside the approved read root:
+
+```sh
+cd /Users/atsu/chat-on-venice
+nonce="$(node -p "require('node:crypto').randomUUID()")"
+dir="$PWD/outputs/vision-$nonce"
+title="Venice synthetic vision $nonce"
+mkdir -p "$dir/read-root"
+printf 'Synthetic read scope only. No answers here.\n' > "$dir/read-root/scope.txt"
+node -p 'JSON.stringify({title:process.argv[1]})' "$title" > "$dir/policy.json"
+swiftc -O test/fixtures/venice-vision-window.swift -o "$dir/VeniceVisionFixture"
+"$dir/VeniceVisionFixture" "$title" H6T9 "$dir/fixture.close" > "$dir/fixture.log" 2>&1 &
+fixture_pid=$!
+```
+
+Normally exit **only the existing 8766 development process**, leaving normal CoS running. Then launch that same dev runtime with the policy (never a second instance):
+
+```sh
+env -u ELECTRON_RUN_AS_NODE CLF_BRIDGE_PORTS=8766 \
+  COS_VENICE_SCREEN_WINDOW="$(cat "$dir/policy.json")" \
+  /Users/atsu/.volta/bin/volta run --node 22.23.5 \
+  npm run dev -- -- --user-data-dir=/Users/atsu/chat-on-venice/outputs/venice-read-live/runtime
+```
+
+In one fresh test chat, leave initial PNG empty, set maxSteps/maxSends to 2/2, and instruct the first response to return only `{"action":"tool","name":"desktop/observe","args":{"what":"window","wait_for":"<the exact title above>","screenshot":true,"max_width":640,"max_elements":20}}`. Ask the second response to read the large code, red/blue shape types/counts and button label from the returned image and finish as `action: done`. **Do not put the code/count answers in the prompt.** Approve only `read-root`, screen ON, write/shell OFF; if the exact target row is missing, do not approve. Compare the image-only answers, two successful inference responses, one recorded native call and completion, then Stop and verify the durable inactive grant.
+
+After the scoped dev process has exited normally, close only its fixture and restore the original development command:
+
+```sh
+touch "$dir/fixture.close"
+wait "$fixture_pid"
+env -u ELECTRON_RUN_AS_NODE -u COS_VENICE_SCREEN_WINDOW CLF_BRIDGE_PORTS=8766 \
+  /Users/atsu/.volta/bin/volta run --node 22.23.5 \
+  npm run dev -- -- --user-data-dir=/Users/atsu/chat-on-venice/outputs/venice-read-live/runtime
+```
+
+One successful synthetic card establishes this bounded macOS path; other OSes, diverse images and repeated model success rates remain unmeasured.

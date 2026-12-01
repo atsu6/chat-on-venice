@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-12-01
 
-**実Veniceで手動PNGの画像認識が1試行中1回成功した。無料・画像対応を確認したPrivate GLM 5.3 Flashへ1送信で、文字と図形の種類・個数を全て正答。HTTP 200・SSE正常終了・完了履歴とrun失効まで確認した。macOSのread-only Desktop AXと、Desktop画像の次turn添付はそれぞれ実機 / 合成検証済み。次はDesktop観測画像→実モデル認識を連結する。今回の許可はDesktop OFFなので、その経路は未実施。ローカル総回帰は10,750 passed / 0 failed / 222 skipped、CJS155成功。**
+**実Veniceでnative Desktop観測→PNGの自動添付→画像認識が1試行中1回成功した。対象はhostが固定した合成ウィンドウ1つ。無料・画像対応を確認したPrivate GLM 5.3 Flashへ2送信で、英数字・赤青の図形と個数・ボタン名を全て正答。HTTP 2件全200・SSE完了・canonical履歴とStop失効を確認した。10はmacOSのread-only PNG MVPとして完了。残る11は他OS実機・多様な画像と反復時の安定性。ローカル最終回帰は10,758 passed / 0 failed / 222 skipped（544 passed / 20 skippedファイル、計564）、CJS155成功。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -329,8 +329,8 @@ read / findだけのgrantは合成PNGだけのrootに限定し、write / shell /
 | 7. 履歴UI — 完了 | `4aae9145` | なし（追加16件。全体12,931成功・失敗0。実store・認証HTTP・実Electron再起動で確認） |
 | 8. 通知 — 完了（macOS受け入れ済み） | `848e554c`, `5f5b7fbc`, `7f56cb27` | macOSは通常パッケージで確認済み。Windows / Linux実機は11の総回帰で扱う。再実行手順は計画§17 |
 | 9. Desktop AX観測 — 完了（macOS read-only） | `68a5b579`, `0ee4734d` | 独立screen同意・既存kernel / native AX・run所有者・失効を実測。操作は公開しない。他OS実機は11で扱う |
-| 10. Desktop画像 / vision — 進行中（手動PNGは実測済み） | `0ee4734d`, `ee5ad34f`, `d24db9d4` | 手動PNGの実モデル認識は1/1成功。残りはnative Desktop観測画像を次turnで実モデルへ渡す連結確認。Desktop OFFの今回枠では実施しない |
-| 11. 総回帰 — 進行中 | `0ee4734d`, `ee5ad34f`, `d24db9d4` | ローカル最終npm testは10,750成功・失敗0・222 skip、543成功 / 20 skipファイル（563）。CJS155成功・失敗0。macOSの実ツール連結・AX / PNG / 失効まで成功。手動PNGは実Veniceで確認済み。Desktop画像の実モデル連結と他OS実機は残る |
+| 10. Desktop画像 / vision — 完了（macOS read-only PNG MVP） | `0ee4734d`, `d24db9d4`, `843a4277` | 合成ウィンドウ固定→native observe→PNG自動添付→実モデル正答が1/1成功・2送信。HTTP / 履歴 / Stop失効まで確認。他OS・多様な画像と反復は11で扱う |
+| 11. 総回帰 — 進行中 | `0ee4734d`, `d24db9d4`, `843a4277` | ローカル最終npm testは10,758成功・失敗0・222 skip、544成功 / 20 skipファイル（564）。CJS155成功・失敗0。macOSの実ツール連結・AX / PNG→実モデル / 失効まで成功。他OS実機・多様な画像と反復時の安定性は残る |
 
 実送信の証拠と各段階の条件は `venice-findings.md` と `venice-integration-plan.md` を参照。
 3・4・5・6・7・8の初期実装は実Venice送信なしのローカル・合成経路で検証した。後日の実Venice結果は上の実測節とfindingsを参照。4・5は独立したshell同意を使う。

@@ -4888,3 +4888,30 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 ### 次に確認したいこと
 
 - ロードマップ10は手動PNGの実モデル受け入れまで進んだが、対象画面の連結が残るため進行中を維持する。専用合成ウィンドウだけを対象とするDesktop読取と、そのPNG / UI文字のVenice送信は新しい具体的な同意範囲を確定してから実施する。今回のDesktop OFFと未使用1送信を根拠に広げない。
+
+
+## 2026-12-01 — 固定ウィンドウのDesktop画像が実Veniceまで連結（DESKTOP-VISION-LIVE-20261201-1）
+
+### 分かったこと
+
+- 別途承認された新規合成chat1件・最大2送信・read + Desktop読み取りだけで、**1試行中1完走、2送信を使用**。初期画像の手動添付なしで、実モデルのdesktop/observe要求→実native AX / PNG→次turnの自動添付→doneまで通った。write / shell / controlはOFF、JSON修復・追加送信は0。
+- 実装`843a4277`はhost専用の`COS_VENICE_SCREEN_WINDOW`を追加する。macOSの一意な完全一致titleをgrant時にID / title / processへ固定し、承認画面にも読み取り専用の対象行を表示する。ブラウザーから指定・上書きできず、screen同意そのものと生きたSee the screenは従来どおり必要。未設定runと既存read / write / shellの契約は変えない。不正な明示設定・曖昧な対象・他OSはfail closed。
+- gateway / kernelは固定ID、または完全一致titleをIDへ正規化したwindow / uiだけを許可する。active / 全ウィンドウ一覧 / 別ID / 部分一致を拒否。nativeの結果もID / title / processとwindow captureを照合し、要求画像の欠落・別capture ID・screen fallbackを公開しない。PID固定とは扱わない。
+- 実測後の通読で、native findUiのmatch短絡にはidentityを最後に照合する情報がないと分かったため、固定runに限りmatchも拒否した。フルUI snapshotは残し、通常Desktopの検索挙動は変えない。実測したwhat=windowの経路は変更せず、その実測証拠を再利用した。追加assertと最終全体検証はこの拒否を含む。
+- 合成画面の正本は`test/fixtures/venice-vision-window.swift`。AppKitの別processなのでElectron自身の観測除外と混同しない。大きい解答コードはcanvasだけに描き、AXは一般的なimage labelとボタン名だけにした。合成read-rootには55-byteの無害なscope markerしか置かず、fixtureソース・解答・ログはgrant外。Swiftでcompileして実際に起動した。
+- native結果は**9 controls、640×452 / PNG 55,497 bytes**。実観測PNGを目視し、合成ウィンドウ以外が含まれていないことを確認した。モデルは**H6T9 / 赤い円2個 / 青い正方形4個 / Fixture action**を全て正答。解答コードは両request JSONとAX文字に含まれていない。
+- 送信前にnative UIのchecked variantとmodel catalogを照合し、Private `z-ai-glm-5-3-flash`のactive=true / usesCredits=false / supportsMultiModal=true / maxImages=10を確認。同名の有料E2EEは選ばず、model切替なし。今回の2つの推論URLにはagentModelIdがあり、選択IDとの一致も確認できた。前回の手動PNGでwire IDが無かった事実はそのまま残す。
+- 実POSTは2件ともouterface.venice.aiの`/api/inference/chat/agents/venice`、HTTP 200 / response.completed。最初は画像なしJSON、2回目はrequest JSON（14,436 bytes）とPNG 1 part（55,497 bytes）のmultipart。本文へbase64を混ぜず、認証headerや生multipart / SSEはexportしなかった。
+- canonical履歴はseq1 started → seq2 host_admitted observe（336ms）→ seq3 completed。kernelの実引数が固定numeric IDであることと、正答120文字を確認。開始から完了までは5,273ms。Stop後のUI失効済み / Stop無効と永続grantのactive=falseを照合し、完了をstoppedへ書き換えない既存契約も維持した。
+- 実承認画面の限定対象行と、実panelの観測画像 / tool / done / 失効済み表示をCUAで目視した。画像と実ID / chat URL / HTTPの秘匿情報なしの結果はGit除外の`outputs/venice-desktop-vision-live-20261201/{observation.png,result.json}`だけに保存。送信枠の記録も2/2使用済みにした。
+- 専用fixtureは私有sentinelで終了し、開発版だけを同じ8766・専用userDataへ、一時window policyなしで戻した。通常版8765と開発版8766の接続、active grant=0を確認。元からONだったglobal screen設定は変更していない。push / PR操作は0。
+- 回帰はVitest **10,758 passed / 0 failed / 222 skipped、544 passed / 20 skippedファイル（564）**、通常入口のCJS **155 passed / 0 failed / 0 skipped**。7つのwindow-scopeケースと1つのdialogケースで前回10,750から+8、成功ファイル+1、skip不変。テスト削除・skip追加・assert / timeoutの緩和はない。型・build・対象3ファイル21件も成功。
+- 最初の全体も同じ件数で成功し、その後match短絡の拒否を追加したため最終候補の全体を再確認した。両ログを残し、最終の`full-final.log` / `full-final.json`は322.94秒・exit 0。再現の前提・compile / 起動 / cleanupコマンドは`venice-image-input.md`、権限契約は計画§20へ統合した。
+
+### 不明なこと
+
+- 他OS実機、他の画面や画像・モデルでの反復成功率。1/1成功を一般的な成功率へ外挿しない。固定window policyはmacOSだけで、他OSの同じ制限は未実装。
+
+### 次に確認したいこと
+
+- ロードマップ10はmacOS read-only PNG MVPとして完了、11は進行中を維持する。次は多様な合成課題と反復、未確認OSの受け入れを切り分ける。今回の実送信枠は消費済みなので、新しい実送信へ自動で流用しない。通常版維持・pushなしを継続する。
