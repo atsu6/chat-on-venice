@@ -5087,3 +5087,29 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 
 - native選択の実操作を確認できる状態で、専用合成rootへのA / B承認→Aだけrevoke→A終了／B生存→新規A拒否→通常終了でB終了を再開する。今回と同じ失敗操作を繰り返さず、人によるfolder選択または配送確認付きのnative操作を再開条件にする。
 - 実パッケージでは既存の「Chat On Steroids 2.1.57が公開されました」という更新bannerも残っている。Venice版の更新案内とは別で、今回は既存更新処理を変更していない。通常版installerでVenice版を置き換えない注意をはじめ方へ追加し、更新案内のprovider分離を次の改善対象として記録した。
+
+
+## 2026-12-01 — Venice版を通常版CoSの更新経路から分離（UPDATE-POLICY-20261201-1）
+
+### 分かったこと
+
+- `d7903abd`で実装した。単に配布先を別GitHub URLへ変えるのではなく、確認済みのVenice配布チャンネルが無い現状に合わせ、ソースからの手動更新へ限定した。mainが選ぶproviderを`shared/application-updates.ts`で判定し、provider未指定／ChatGPTの既存callerは従来どおりCoSのrelease更新を使う。
+- Veniceでは起動時・Settingsからの確認をno-opにし、CoSのcacheやhandoff記録を読み崩さない。配布URL・install・Update allは拒否し、過去に検証済みだったCoS artifactもquit時に適用しない。待機中の旧release応答がproviderを失った場合もstagingへ進まない。旧更新後にだけ使うChatGPT connector復旧も、intentを消費する前に休止する。共通plugin管理・資格情報・ツール・承認・履歴・通知の条件は変えていない。
+- rendererは旧ChatGPT用Update all／接続チェックカードを隠し、共通のActivityログ・診断は残す。日英の手動更新説明を既存i18n経路に登録した。新規2キー・ja/enだけの追加で、他カタログは既存fallbackを維持する。古い拡張だけはこのcheckoutのVenice拡張をreloadする案内を続け、より新しい拡張のdowngradeや、ChatGPT presenceの不在をVenice接続失敗とする案内は出さない。
+- 新規backend11件・renderer7件を追加。release fetch／timer／cache削除／handoff消費なし、3 OSのsource-only判断、URL拒否、Update allのconnection・refresh・quit未実行、旧artifactの適用拒否、待機応答の失効、旧providerの正の対照、古いsnapshotのrelease操作非表示、拡張reload保持、日英の直接カタログ登録を検査した。既存テストは変更しない。手動package harnessは追加assertと画像2枚を増やし、従来5枚＋新規2枚＝7枚を厳密に要求する。
+- 最終全体は **10,845 passed / 0 failed / 222 skipped、552 passed / 20 skippedファイル（572）**。通常入口のCJSは **157 passed / 0 failed / 0 skipped**。前回10,827＋18＝10,845。case名／statusの全ファイル照合で、追加2ファイル以外の変更0、削除0・新規skip0。関連336件、typecheck、build、既存実Electron workspaceとprivacy gateも成功した。
+- 初回全体も10,845成功だったが、その後の実packageで新しい段落が既存footの11pxになっていることを検出した。14px以上を要求するharnessを通すため、新段落のselectorだけを既存token・14pxへ直した。判定を下げず、package再生成・全体再実行で最終候補を確認した。`package-ui-first.log`と`full-first.json` / `full-first.log`を経緯として残す。
+- 最終macOS arm64 packageはad-hoc sealとMCP／Sharp／PTY／tree-sitter／Desktop実ロードが成功。実main / preload / rendererでdownload / install / Update allの3 IPCが同じsource-only理由で拒否され、refresh後もcheckedAtはnullだった。新規profileだけをpairし、native承認の既定OFF／Deny・日英ガイド・Esc focus・拡張導入・設定／sessionの再起動保持も成功。Activityの日英案内は実14px・横overflowなしで、両実画像を目視した。実画面7枚・JSONの実在／非0、renderer例外0、起動ごとの通常shutdown完了とexit 0の後だけPASSを出した。
+- 最終packageの証拠は`outputs/venice-packaged-frontdoor/runtime-Uo9Vah/`。全体・収支・型・build・通常Electron・package生成と実画面入口のログは`outputs/venice-update-policy-20261201/`。生成物やnative profileはGit除外のまま、harnessの正は`test/venice-frontdoor.packaged.cjs`。新しい更新手順は`docs/venice-updates.md`に記し、起動時は同じuserDataとポートを使う。
+- 利用者から実行中タスクが無いことと開発版だけの再起動許可を受け、対象がcom.github.Electron / PID83597の1件であると確認して通常終了した。shutdown完了後、同じcheckout／userDataの旧electron-vite serverだけを終了し、`CLF_BRIDGE_PORTS=8766 npm run dev -- -- --user-data-dir=/Users/atsu/chat-on-venice/outputs/venice-read-live/runtime`をNode22.23.5で再開した。新PID15524、session 12件の欠落0、renderer準備完了、bridge15 / paired=trueを確認。新起動以降に旧CoS release通知は無く、liveのWorkspace画面でも旧bannerが無いことを目視した。開発版は起動したままにする。
+- その間に通常版の終了を検出し一度起動し直したが、利用者から自分で通常版を閉じたと確認を受けた。開発版再起動による障害とは扱わず、以降は利用者の手動終了を自動復旧しない。最後の8765は2.1.57 / bridge15 / paired=true。通常版のインストール済みファイルや設定は編集していない。実Venice追加送信・push / PR操作は0。
+
+### 不明なこと
+
+- live開発版のActivityへのAXPressは、フォーカス確認後も画面遷移を確認できなかったため繰り返さない。実Activity表示とその操作は専用の実パッケージで確認済み。以前のnative folder pickerを含め、自動操作の配送結果と製品のUI不具合を混同しない。
+- Windows / Linux実機、Developer ID署名／notarization、新しいMacの空checkoutからの導入は未確認。CoSの更新を受けなくしたことで、これらの受け入れが済んだとは扱わない。
+
+### 次に確認したいこと
+
+- 保留中の、実folder選択→A / B承認→Aだけrevoke／実process終了→B生存→quitでB終了の受け入れを、native操作の配送が確認できる状態で再開する。今回、debug grantや合成backendでその保留を完了にしていない。
+- 実Veniceの追加送信・公開配布・GitHub説明への反映は別承認。通常版CoSの公開リポジトリ／既存PR用ブランチは触らず、pushなしを継続する。

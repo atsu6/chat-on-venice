@@ -17,7 +17,7 @@ Windowsは`721b44ed`、Linuxは`0684c558`で観測gatewayを接続済み。Linux
 両OSのnative・通知・パッケージ実機は未確認で、利用者判断により機材待ちの別枠へ延期した。Mac開発の待ち条件にはしない。
 
 `b4689aed`で、アプリ側の**ローカル許可一覧・対象runだけの取り消し**を追加した。Webパネルが固まっても、所有コマンドを終了できる。
-最新の全体は**10,827成功 / 0失敗 / 222 skip、550成功・20 skipファイル（570）**、CJS157成功。typecheck / buildと実Electronも成功。
+最新の全体は**10,845成功 / 0失敗 / 222 skip、552成功・20 skipファイル（572）**、CJS157成功。typecheck / buildと実Electronも成功。
 使い方・失敗時の再試行・停止範囲は`venice-local-access.md`。実Veniceの追加送信・通常版停止・pushは行っていない。
 
 `7abc8d04`で初回導線とnativeの3ステップガイドを追加した。日英README・実画面・はじめ方・docs入口・GitHub About文案も整備。待受portとVenice実行成功を区別し、公開説明はローカル文案に留める。詳細は`venice-getting-started.md`と`github-description.md`。
@@ -25,7 +25,12 @@ Windowsは`721b44ed`、Linuxは`0684c558`で観測gatewayを接続済み。Linux
 `30b2d605`で実macOSパッケージのガイド・既定OFF／拒否・日英／明暗／sessionの再起動保持を確認した。
 実native画像5枚・JSON・通常終了を必須にする手動harnessを追加。関連63件成功、製品コードは変更なし。
 **承認後の個別取り消し実機は、nativeフォルダー選択の自動操作が2回期限切れになったため保留**。
-次はこの操作経路の復旧と、残っているChat On Steroidsの更新案内の分離を扱う。詳細は`venice-local-access.md`とfindingsの`PACKAGED-ACCESS-20261201-1`。
+次はこの操作経路の復旧を扱う。詳細は`venice-local-access.md`とfindingsの`PACKAGED-ACCESS-20261201-1`。
+
+`d7903abd`でVenice版を通常版CoSのrelease更新経路から分離した。確認・download・install・quit handoffと旧更新後のChatGPT接続を止め、日英のソース更新案内を表示する。古いVenice拡張のreload案内は維持する。
+新規18件を追加し、既存ケースの件数／status変更0。実パッケージで更新3 IPC拒否・日英14px・7画像・設定／session保持が成功した。
+利用者の許可で開発版だけ再起動し、同じuserDataの12 sessionを保持、8766 / bridge15 / paired=trueと新しいrendererの起動を確認。更新方法は`venice-updates.md`。
+通常版の終了は利用者の手動操作と確認済みで、開発版による障害とは扱わない。追加実Venice送信・push / PRは0。
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。

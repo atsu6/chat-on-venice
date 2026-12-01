@@ -128,3 +128,27 @@ packageログは`outputs/venice-packaged-access-20261201/package.log`。関連5�
 既存のbackend検査をパッケージの実機結果に読み替えない。詳細と再開条件は`venice-local-access.md`。
 最終検証の専用PID77385 / 77570・ポート53407 / 53417は終了し、通常版PID14820・8765と開発版8766はpaired=trueを維持。
 実Venice追加送信・push / PR操作・通常版の停止は0。
+
+
+## 通常版の更新経路から分離 — UPDATE-POLICY-20261201-1
+
+実装`d7903abd`。VeniceではCoSのrelease確認・配布URL・install・quit handoff・Update allを入口で拒否／休止する。
+旧更新後のChatGPTコネクター復旧も開始せず、通常の共通plugin管理と診断・履歴・許可・通知は維持する。
+既存provider未指定／ChatGPTの更新契約は残す。
+
+新規backend11件・renderer7件。最終全体は **10,845 passed / 0 failed / 222 skipped、552 passed / 20 skippedファイル（572）**、CJS **157 passed / 0 failed / 0 skipped**。
+前回10,827＋18＝10,845。全ファイルのcase名／statusを照合し、追加2ファイル以外の変更・削除・新規skipは0。
+関連336件、typecheck、build、既存Electron workspaceも成功。最終根拠は`outputs/venice-update-policy-20261201/{full-final.json,full-final.log,test-count-delta.json}`。
+
+初回の全体は緑だったが、実パッケージ検査で新しい案内文が11pxと判明し失敗した。
+新しい段落だけ既存tokenの14pxへ直し、全体を最終候補で取り直して上の数字を得た。元の11px検査を緩めず、失敗ログは`package-ui-first.log`へ保持した。
+
+通常のmacOS arm64 packageを再生成し、ad-hoc seal・native runtimeを検査した。
+本物のmain / preload / rendererでdownload / install / Update allを直接呼んで拒否され、refreshの後もcheckedAtはnullのまま。
+Activityの日英案内・14px・横はみ出しなし、旧更新操作の非表示を確認した。ガイド・承認既定／拒否・再起動保持の既存検査も継続し、実画像7枚と結果JSON・通常終了の後にPASSを出した。
+根拠は`outputs/venice-packaged-frontdoor/runtime-Uo9Vah/`、入口ログは`outputs/venice-update-policy-20261201/package-ui-final.log`。更新案内の日英の実画像を目視した。
+
+利用者の承認後、開発版PID83597を通常終了し、旧dev serverだけを止めて同じ専用userData・8766で再起動した。
+新PID15524、保存済みsession 12件の欠落0、renderer準備完了、bridge15 / paired=true、新起動以降に旧CoSのrelease通知が無いことを確認。
+通常版の終了は利用者が手動操作したと確認したため、開発版の障害とは扱わない。検出直後に通常版を一度起動し直しており、以降の手動終了は自動復旧しない。
+最後の通常版8765は2.1.57 / bridge15 / paired=true。実Venice追加送信・push / PR操作は0。liveの復旧入口と記録は`outputs/venice-update-policy-20261201/{start-dev.zsh,live-dev.log,live-health.json}`。
