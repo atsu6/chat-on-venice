@@ -65,3 +65,14 @@ npm run verify:ui -- settings-search
 空き容量dialogは開いて閉じるだけで、clearImageStorageが呼ばれないことを検査する。
 実拡張の切断や、実際の録画の削除は行わない。ポートと記録設定の保存は合成APIで検査する。
 PNG / 結果の実在と非0サイズを確認してから成功を報告する。ログ・廃止台帳・件数照合はGit除外の`outputs/venice-browser-settings-checks/`へ保持する。
+
+## 公開後CIのrecovery検査も現行境界へ揃える
+
+CI run `46635286169`では、`scripts/verify-recovery-episode.cjs`の回復履歴検査に混在していた
+旧`pluginRefreshOffer`の幅・ボタン配置が失敗した。このカードは上記の承認済み整理でDOMごと廃止済み。
+復活させず、同じ通常UI入口で、offer / reminder / recovery DOMの不在、保存済みschema acknowledgementの保持、
+旧answer / reset APIの無呼出しを検査する。これは廃止カードだけの幾何assertの置換である。
+回復の最新理由・時刻／回数・展開順・focus・警告色・640 / 760px・明暗・回復後に消える共通assertはすべて維持する。
+
+再実行は`npm run verify:ui -- recovery-episode`。合成履歴の旧ChatGPT文言は保存記録の表示用であり、
+ChatGPTの再起動・送信・自動修復を開始する試験ではない。実画像は`.tmp/recovery-episode/`に生成される。

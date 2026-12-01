@@ -12,6 +12,8 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 let server, win;
 const fixture = `(() => {
  localStorage.setItem('cos.ui.language','en');
+ localStorage.setItem('cos.plugins.refreshReminder.acknowledgedSchemas','{"core":"synthetic-retained-schema"}');
+ window.retiredRefreshCalls=[];
  const old=window.api,ok=data=>Promise.resolve({ok:true,data});
  const start=Date.now()-3*3600000, min=m=>start+m*60000, text=t=>({text:t,truncated:false,chars:t.length});
  let seq=0; const e=x=>({seq:++seq,...x});
@@ -33,6 +35,8 @@ const fixture = `(() => {
  window.timeline=query.has('stopped')?[...window.base,window.stoppedNote]:window.base.slice();
  const methods={
   markWhatsNewSeen:()=>ok(true),chatGroups:()=>ok({version:1,groups:[],members:{}}),
+  answerPluginRefreshOffer:(...args)=>{window.retiredRefreshCalls.push(['answerPluginRefreshOffer',...args]);return ok(true)},
+  resetPluginRefresh:(...args)=>{window.retiredRefreshCalls.push(['resetPluginRefresh',...args]);return ok(true)},
   // Main announces a changed chat; the fixture does the same when its timeline changes.
   onSessionChanged:fn=>{window.sessionChanged=fn;return old.onSessionChanged?.(fn)??(()=>{});},
   // Like main: an incremental read returns only what is newer than what the page has.
@@ -105,17 +109,11 @@ app.whenReady().then(async () => {
   assert.ok(tiny.whole, `the summary shows whole: ${tiny.text}`);
   assert.ok(tiny.label >= 200, `the reason keeps the row: ${tiny.label}px`);
   assert.ok(tiny.fits, 'the row fits');
-  // The offer card above the chat (Keep plugins up to date) at the same width: its buttons take their
-  // own line, so its explanation is not squeezed into a nine-line column beside them (2.1.51 polish pass).
-  const offer = await js(`(() => { const c=document.getElementById('pluginRefreshOffer'); if (!c || c.hidden || !c.getClientRects().length) return null;
-    const text=c.querySelector('.offer-text').getBoundingClientRect(), later=c.querySelector('.offer-later').getBoundingClientRect(), accept=c.querySelector('.offer-accept').getBoundingClientRect();
-    return { text: Math.round(text.width), below: later.top >= text.bottom - 1 && accept.top >= text.bottom - 1, together: Math.abs(later.top - accept.top) < 2 && later.right <= accept.left,
-      right: Math.round(c.getBoundingClientRect().right - accept.right) }; })()`);
-  assert.ok(offer, 'the fixture shows the plugin offer card');
-  assert.ok(offer.text >= 240, `the offer explanation keeps its width: ${offer.text}px`);
-  assert.ok(offer.below, 'the offer buttons sit under the explanation');
-  assert.ok(offer.together, 'Not now and Turn on stay side by side');
-  assert.ok(offer.right <= 20, `the buttons end at the card's right edge: ${offer.right}px`);
+  // Recovery history remains readable, but the retired ChatGPT refresh offer must not return.
+  // Reading an old recovery episode must not answer its offer or erase a saved acknowledgement.
+  assert.deepEqual(await js(`['pluginRefreshOffer','pluginRefreshReminder','pluginRefreshRecovery'].filter(id=>document.getElementById(id))`), []);
+  assert.equal(await js(`localStorage.getItem('cos.plugins.refreshReminder.acknowledgedSchemas')`), '{"core":"synthetic-retained-schema"}');
+  assert.deepEqual(await js('window.retiredRefreshCalls'), []);
   await shot('stopped-640.png');
   await shot('stopped-narrow.png');
   win.setContentSize(1280, 900); await until('innerWidth===1280');
@@ -135,6 +133,8 @@ app.whenReady().then(async () => {
   await js(`window.timeline=[...window.base, window.stoppedNote, {seq:1000,time:Date.now(),source:'extension',kind:'turn_end',turnId:'t-2',outcome:'completed'}]`);
   await reopen();
   await until(`!document.querySelector('#recoveryStatus .recovery-episode-meta')`);
+  assert.deepEqual(await js('window.retiredRefreshCalls'), []);
+  assert.equal(await js(`localStorage.getItem('cos.plugins.refreshReminder.acknowledgedSchemas')`), '{"core":"synthetic-retained-schema"}');
   assert.deepEqual(errors, []);
   console.log('PASS: ' + feature + ' latest step, since and tries, the list, amber when stopped, light and dark, narrow, gone once working');
   win.destroy(); await server.close(); app.exit(0);

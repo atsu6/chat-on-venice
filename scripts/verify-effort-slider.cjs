@@ -1,100 +1,124 @@
-// Real Electron check of the thinking-effort control with real pointer and key input.
-// Instant models (one effort) get no slider; reasoning models glide with the pointer and settle
-// on the nearest effort. Synthetic IPC only; no account, provider or installed app.
+// Legacy filename retained by verify:ui. The picker/slider was retired, not hidden or disabled.
+// Verify its current boundary in real Electron: recorded Instant/reasoning/long-ladder identities
+// stay exact, unavailable efforts are refused, and unrelated saves preserve the old defaults.
+// Production renderer/model admission, synthetic IPC only; no account or installed app.
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { fixtureConfigSource, BENIGN_RENDERER_ERRORS } = require('./fixtures/app-defaults.cjs');
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, '.tmp/effort-slider');
 app.setPath('userData', path.join(output, 'profile'));
 app.disableHardwareAcceleration();
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-// The account shapes this control has to handle: an Instant model, a three-step reasoning model
-// and a long ladder.
-const MODELS = `[
-  {id:'gpt-5-6',label:'5.6 Instant',efforts:['none']},
-  {id:'gpt-5-6-thinking',label:'5.6 Thinking',efforts:['medium','high','xhigh']},
-  {id:'gpt-6-sol',label:'GPT-6 Sol',efforts:['low','medium','high','xhigh','max','ultra']}]`;
-let server;
+const models = [
+  { id: 'gpt-5-6', label: '5.6 Instant', efforts: ['none'] },
+  { id: 'gpt-5-6-thinking', label: '5.6 Thinking', efforts: ['medium', 'high', 'xhigh'] },
+  { id: 'gpt-6-sol', label: 'GPT-6 Sol', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] }
+];
+let server, win;
 app.whenReady().then(async () => {
   const { createServer } = await import('vite');
-  const fixture = fs.readFileSync(path.join(__dirname, 'fixtures/composer-ui.js'), 'utf8')
-    .replace(/models:\[\s*\{id:'gpt-6-sol'[\s\S]*?\n \]\};/, `models:${MODELS}};`);
-  assert.ok(fixture.includes("'5.6 Instant'"), 'fixture model list replaced');
+  const fixture = fixtureConfigSource() + fs.readFileSync(path.join(__dirname, 'fixtures/composer-ui.js'), 'utf8') + `
+  (() => {
+    localStorage.clear(); localStorage.setItem('cos.ui.language','en');
+    window.modelProbe={requests:0,accessReads:0,saves:[],errors:[],catalog:${JSON.stringify(models)}};
+    window.addEventListener('error',e=>{if(!${JSON.stringify(BENIGN_RENDERER_ERRORS)}.includes(e.message))window.modelProbe.errors.push(e.message)});
+    window.addEventListener('unhandledrejection',e=>window.modelProbe.errors.push(String(e.reason)));
+    const old=window.api, ok=data=>Promise.resolve({ok:true,data:structuredClone(data)});
+    let state;
+    const getState=async()=>{
+      if(!state){
+        state=(await old.getState()).data;state.chatProvider='venice';
+        state.config=fixtureConfig(state.config);
+        Object.assign(state.config.ui,{defaultChatModel:'gpt-6-sol',defaultChatReasoning:'ultra',showMessageTimes:false});
+      }
+      return ok(state);
+    };
+    const methods={getState,
+      veniceActiveRuns:()=>{window.modelProbe.accessReads++;return ok([])},
+      getChatModels:()=>ok({state:'ready',requestedAt:1,observedAt:2,models:window.modelProbe.catalog}),
+      requestChatModels:()=>{window.modelProbe.requests++;return ok({state:'ready',requestedAt:1,observedAt:2,models:window.modelProbe.catalog})},
+      saveSettings:async patch=>{window.modelProbe.saves.push(structuredClone(patch));await getState();state.config={...state.config,...(patch.patch||patch)};window.composerFixture.emit('onStateChanged',state);return ok(state)}
+    };
+    window.api=new Proxy(methods,{get:(target,key)=>key in target?target[key]:old[key]});
+  })();`;
   server = await createServer({ configFile: false, root: path.join(root, 'src/renderer'),
     cacheDir: path.join(output, 'vite'), logLevel: 'error',
     resolve: { alias: { '@phosphor-icons/web': path.join(root, 'node_modules/@phosphor-icons/web/src') } },
-    server: { host: '127.0.0.1', port: 4421, strictPort: true, fs: { allow: [root] } },
-    plugins: [{ name: 'ipc-fixture', transformIndexHtml(html) {
-      return html.replace('</head>', '<script src="/composer-fixture.js"></script></head>');
-    }, configureServer(vite) { vite.middlewares.use((req, res, next) => {
-      if (req.url !== '/composer-fixture.js') return next();
-      res.setHeader('Content-Type', 'text/javascript'); res.end(fixture);
+    server: { host: '127.0.0.1', port: 0, fs: { allow: [root] } },
+    plugins: [{ name: 'model-boundary-fixture', transformIndexHtml(html) {
+      return html.replace('</head>', '<script src="/model-fixture.js"></script></head>');
+    }, configureServer(vite) { vite.middlewares.use((req,res,next)=>{
+      if(req.url!=='/model-fixture.js')return next();
+      res.setHeader('Content-Type','text/javascript');res.end(fixture);
     }); } }]
   });
   await server.listen();
-  const win = new BrowserWindow({ show: false, width: 1440, height: 960,
-    webPreferences: { sandbox: true, offscreen: true, backgroundThrottling: false } });
-  const errors = [];
-  win.webContents.on('console-message', event => { if (event.level === 'error') errors.push(event.message); });
-  const js = source => win.webContents.executeJavaScript(source);
-  const capture = async name => { fs.mkdirSync(output, { recursive: true }); fs.writeFileSync(path.join(output, name + '.png'), (await win.webContents.capturePage()).toPNG()); };
-  const click = async selector => { await js(`document.querySelector(${JSON.stringify(selector)}).click()`); await pause(250); };
-  // A move with the button held is a drag only when it says so (leftButtonDown).
-  const mouse = (type, x, y, held = false) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, ...(held ? { modifiers: ['leftButtonDown'] } : {}) });
-  const key = async keyCode => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await pause(260); };
-  const state = () => js(`(() => { const s = document.querySelector('#composerPowerChoices input'), t = document.querySelector('.power-track');
-    return { slider: !!s, value: s ? Number(s.value) : null, fraction: t ? Number(t.style.getPropertyValue('--power-fraction')) : null,
-      stops: document.querySelectorAll('.power-track .power-stop').length, endpoints: !!document.querySelector('#composerPowerChoices .effort-endpoints'),
-      effort: document.getElementById('composerReasoning').value, subtitle: document.getElementById('composerPowerModel').textContent,
-      label: document.getElementById('composerModelLabel').textContent,
-      rect: s ? s.getBoundingClientRect().toJSON() : null }; })()`);
+  win = new BrowserWindow({ show:false, width:1440, height:960,
+    webPreferences:{sandbox:true,offscreen:true,backgroundThrottling:false} });
+  const errors=[];
+  win.webContents.on('console-message',e=>{if(e.level==='error'&&!BENIGN_RENDERER_ERRORS.includes(e.message))errors.push(e.message)});
+  const js=source=>win.webContents.executeJavaScript(source).catch(error=>{console.error('Renderer expression:',source);throw error});
+  const until=async source=>{
+    for(const end=Date.now()+5000;Date.now()<end;){if(await js(source))return;await pause(50)}
+    console.error('Model boundary state:',await js(`({details:[...document.querySelectorAll('.sess-detail')].map(el=>el.textContent),summary:window.composerFixture.summary.selectedModel,admitted:window.modelAdmission?.confirmedComposerModel(),errors:window.modelProbe.errors})`));
+    throw new Error('Timed out: '+source);
+  };
+  const capture=async name=>{
+    await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+    const image=(await win.webContents.capturePage()).toPNG();
+    assert.ok(image.length>10000,'Non-empty current renderer capture: '+name);
+    fs.mkdirSync(output,{recursive:true});fs.writeFileSync(path.join(output,name+'.png'),image);
+  };
+  const retired=['modelMenu','composerModel','composerReasoning','composerSpark','composerPowerChoices','refreshComposerModels'];
+  const names={none:'Instant',low:'Low',medium:'Medium',high:'High',xhigh:'Extra high',max:'Max',ultra:'Ultra'};
+  const results=[];
   try {
-    await win.loadURL('http://127.0.0.1:4421'); await pause(2200);
-    await js(`document.querySelector('#sessionList [data-id="composer-preview"]').click()`); await pause(500);
-    await click('#modelMenu > summary');
-
-    // An Instant model has one effort: nothing to slide.
-    await click('[data-model="gpt-5-6"]');
-    let s = await state();
-    assert.equal(s.slider, false, 'Instant model shows no slider');
-    assert.equal(s.endpoints, false, 'Instant model shows no endpoint labels');
-    assert.equal(s.effort, 'none'); assert.ok(s.subtitle.length > 0, 'the effort is still named');
-    await capture('instant');
-
-    // A reasoning model: three stops, thumb glides with the real pointer.
-    await click('[data-model="gpt-5-6-thinking"]');
-    s = await state();
-    assert.equal(s.slider, true); assert.equal(s.stops, 3);
-    const { rect } = s, y = rect.y + rect.height / 2, left = rect.x + 8, width = rect.width - 16;
-    const at = fraction => left + width * fraction;
-    mouse('mouseMove', at(0), y); mouse('mouseDown', at(0), y); await pause(60);
-    const fractions = [];
-    for (let i = 1; i <= 14; i++) { mouse('mouseMove', at(i * 0.05), y, true); await pause(30); fractions.push((await state()).fraction); }
-    await capture('thinking-mid-drag');
-    const distinct = new Set(fractions.map(value => value.toFixed(2))).size;
-    assert.ok(distinct >= 8, `thumb glides with the pointer instead of jumping: ${JSON.stringify(fractions)}`);
-    assert.ok(fractions.every((value, i) => i === 0 || value >= fractions[i - 1] - 0.001), 'no jumps backwards while dragging right');
-    s = await state();
-    assert.equal(s.effort, 'high', 'mid-drag the effort is the nearest stop (0.7 → high)');
-    mouse('mouseUp', at(0.7), y); await pause(400);
-    s = await state();
-    assert.equal(s.value, 1, 'released thumb settles on the nearest stop'); assert.equal(s.fraction, 0.5);
-    assert.equal(s.effort, 'high'); assert.ok(s.label.includes('5.6 Thinking'));
-    await capture('thinking-settled');
-
-    // Keys: one whole effort per press, clamped at the ends.
-    await js(`document.querySelector('#composerPowerChoices input').focus()`);
-    await key('Right'); s = await state(); assert.equal(s.effort, 'xhigh'); assert.equal(s.value, 2);
-    await key('Right'); s = await state(); assert.equal(s.effort, 'xhigh');
-    await key('Home'); s = await state(); assert.equal(s.effort, 'medium'); assert.equal(s.fraction, 0);
-
-    // A long ladder keeps its stops and endpoints.
-    await click('[data-model="gpt-6-sol"]');
-    s = await state(); assert.equal(s.stops, 6); assert.equal(s.endpoints, true);
-    await capture('long-ladder');
-    assert.deepEqual(errors, [], 'no renderer errors');
-    console.log('PASS: Instant has no slider; reasoning thumb glides (' + distinct + ' positions over one drag), settles on the nearest effort, keys step and clamp; six-step ladder intact. ' + output);
-  } finally { win.destroy(); await server?.close(); app.quit(); }
-}).catch(error => { console.error(error); app.exit(1); });
+    await win.loadURL(server.resolvedUrls.local[0]);
+    await until(`!!document.querySelector('#sessionList [data-id="composer-preview"]')`);
+    await js(`document.querySelector('#sessionList [data-id="composer-preview"]').click()`);
+    await until(`document.getElementById('veniceWorkspaceEntry').checkVisibility()`);
+    await js(`import('/chat-models.ts').then(module=>{window.modelAdmission=module;return true})`);
+    await until(`window.modelProbe.accessReads>0 && document.getElementById('veniceRunAccess').hidden && document.querySelector('#veniceRunAccess .venice-access-error').hidden`);
+    assert.deepEqual(await js(`${JSON.stringify(retired)}.filter(id=>document.getElementById(id))`),[],'No retired model/effort control in production markup');
+    assert.equal(await js(`document.querySelectorAll('.power-track').length`),0);
+    assert.equal(await js(`document.getElementById('composer').checkVisibility()`),false,'Venice sends from its browser panel');
+    assert.equal(await js('window.modelProbe.requests'),0,'Boot does not request provider model discovery');
+    for(const model of models){
+      for(const effort of model.efforts){
+        const observation={conversationId:'preview-chat',model:model.id,reasoningEffort:effort,observedAt:Date.now()+results.length};
+        const label=model.label+' · '+names[effort];
+        await js(`Object.assign(window.composerFixture.summary,{selectedModel:${JSON.stringify(observation)}});window.composerFixture.emit('onSessionChanged',{sessionIds:['composer-preview']})`);
+        await until(`JSON.stringify(window.modelAdmission.confirmedComposerModel())===${JSON.stringify(JSON.stringify({model:model.id,reasoningEffort:effort}))}`);
+        assert.equal(await js(`window.modelAdmission.chatModelName(${JSON.stringify(model.id)},${JSON.stringify(effort)})`),label,'Recorded label stays exact without restoring a picker');
+        const pair=await js('window.modelAdmission.confirmedComposerModel()');
+        assert.deepEqual(pair,{model:model.id,reasoningEffort:effort},'Recorded effort stays exact, not a different valid-looking choice');
+        assert.deepEqual(await js(`${JSON.stringify(retired)}.filter(id=>document.getElementById(id))`),[]);
+        results.push({model:model.id,effort,label});
+      }
+      await capture('recorded-'+model.id);
+    }
+    // An unsupported saved effort must remain unconfirmed, not become Automatic or the nearest stop.
+    await js(`window.composerFixture.summary.selectedModel={conversationId:'preview-chat',model:'gpt-5-6-thinking',reasoningEffort:'ultra',observedAt:Date.now()+100};window.composerFixture.emit('onSessionChanged',{sessionIds:['composer-preview']})`);
+    await until(`window.modelAdmission.composerSendModel()===null`);
+    assert.equal(await js(`window.modelAdmission.chatModelName('gpt-5-6-thinking','ultra')`),'5.6 Thinking · Ultra');
+    assert.equal(await js('window.modelAdmission.confirmedComposerModel()'),null);
+    assert.equal(await js('window.modelAdmission.composerSendModel()'),null);
+    await capture('unavailable-effort');
+    await js(`document.getElementById('workspaceSettings').click();document.querySelector('[data-tab="general"]').click()`);
+    await until(`document.getElementById('showMessageTimes').checkVisibility()`);
+    await js(`document.getElementById('showMessageTimes').click()`);
+    await until('window.modelProbe.saves.length===1');
+    const saved=await js('window.modelProbe.saves[0].ui');
+    assert.equal(saved.showMessageTimes,true);
+    assert.equal(saved.defaultChatModel,'gpt-6-sol');assert.equal(saved.defaultChatReasoning,'ultra');
+    assert.equal(await js('window.modelProbe.requests'),0,'History and settings do not trigger provider discovery');
+    assert.deepEqual(await js('window.modelProbe.errors'),[]);assert.deepEqual(errors,[],'No renderer errors');
+    await capture('preserved-defaults');
+    fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({observations:results,unavailableEffort:'refused',savedDefaults:{model:saved.defaultChatModel,reasoning:saved.defaultChatReasoning},requests:0},null,2)+'\n');
+  } finally {win.destroy();await server.close()}
+  console.log('PASS: no retired picker/slider; '+results.length+' recorded model/effort pairs preserved, unavailable effort refused, unrelated save retains defaults; no discovery. '+output);
+  app.quit();
+}).catch(async error=>{console.error(error);if(win&&!win.isDestroyed())win.destroy();await server?.close();app.exit(1)});

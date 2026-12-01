@@ -34,3 +34,28 @@ New retirement tests: four cases (en/ja boot, actual model/reasoning Skills). Ne
 `outputs/venice-overnight-checks/model-targeted.log`: initial nine files, 488 pass and two failures in obsolete picker-related fixtures. The exact-default refusal fixture now starts without a model list to exercise its original unavailable-discovery premise; slash command assertions explicitly exclude the retired commands. `model-repair.log`: five files, 336 passed / 0 failed. Remaining seven initial files passed. Typecheck and build succeeded. The real isolated Electron composer harness passed: context click/Escape, Add menu in 13 languages and 200% zoom, retained model on durable send, queue, plan and Stop, widths 640–1440. `model-native.log`; screenshots `.tmp/composer-ui/` in the worktree. The 640px render was inspected: controls fit one row; no retired menu or empty slot.
 
 The first combined regression caught the unused `ph-brain` CSS mapping left after the model control was removed. That mapping was deleted; the icon-font assertions are unchanged. Archived valid render captures are in `outputs/venice-overnight-checks/artifacts/composer/`; old model-menu screenshots from previous checks are not acceptance evidence.
+
+## Published CI: retain the gate, update its retired-control premise
+
+The published CI run `46635286169` still ran `scripts/verify-effort-slider.cjs` against the removed
+picker, and `scripts/verify-composer-context.cjs` still located the context ring relative to that picker.
+Both remain in the normal `verify:ui` discovery path; no file, CI entry, skip or timeout is removed.
+
+The effort check now boots the actual Venice renderer with synthetic IPC. It checks the same three
+catalog shapes (Instant, three-step reasoning, six-step reasoning) through ten recorded model/effort
+observations, exact labels and retained admission, rather than dragging a control the product no longer
+has. An unsupported saved effort must return null, not Automatic or a nearest valid choice. An unrelated
+settings save must preserve the exact saved model/effort, and history/settings must make no model-discovery
+request. Retired controls must be absent and the Venice composer hidden. These replace obsolete
+slider-only drag/key/endpoint assertions; they do not claim to exercise a slider that is no longer shipped.
+
+The context geometry check keeps the 1000/640/560px × attachments on/off matrix, 4–12px spacing,
+less-than-1px center/edge alignment, in-viewport dialog and no-overflow assertions. The current neighbor
+is Send. It additionally rejects retired model controls and an empty trailing grid track. The base
+composer grid had retained a fourth column after picker removal; production CSS now has the same three
+tracks as its narrow rule. The Vitest layout test also pins those three tracks.
+
+Run `npm run verify:ui -- effort-slider` and `npm run verify:ui -- composer-context` after the build.
+The former writes five current PNGs plus `result.json` under `.tmp/effort-slider/`; the latter writes
+its six geometry results and current PNG under `outputs/composer-context/`. PASS follows all assertions
+and artifact writes. Both use dedicated synthetic profiles and no provider/account traffic.

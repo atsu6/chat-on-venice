@@ -189,6 +189,7 @@ it('retains context beside the send control and its read-only dialog', () => {
   expect(group.classList.contains('composer-primary-controls')).toBe(true);
   expect(document.getElementById('contextMeter')!.nextElementSibling?.className).toBe('send-control');
   expect(document.getElementById('contextMeterInfo')!.parentElement?.id).toBe('contextMeter');
+  expect(css.match(/^\.composer \{[^}]*grid-template-columns: ([^;]+);/m)?.[1]).toBe('minmax(0, 1fr) auto 36px');
 });
 
 it('keeps composer actions on one row by compacting labels instead of stacking at narrow widths', () => {

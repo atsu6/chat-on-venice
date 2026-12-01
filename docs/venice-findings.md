@@ -5132,3 +5132,25 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 ### 次に確認したいこと
 
 - main反映後の実HEAD・README・Aboutと、Canary無効／CI有効を読み戻す。mainのpushで実際に起動したCIの結果は、ローカル検証とは分けて報告する。
+
+
+## 2026-12-01 — 公開後CIの旧UI前提と1倍表示を修正（HOSTED-UI-20261201-1）
+
+### 分かったこと
+
+- `03c4263e`の公開後CI run `46635286169`は9ジョブ成功・4ジョブ失敗だった。型・privacy・Venice CJSと、Windows / macOS / Linuxの全単体テストは成功。画面側は`verify-composer-context.cjs`の削除済みmodel label参照、`verify-effort-slider.cjs`の廃止済みpicker操作、`verify-recovery-episode.cjs`の廃止済みplugin offer、`verify-settings-layout.cjs`のHealth光学整列が失敗した。
+- 旧model / effort / plugin案内は以前に利用者承認で廃止済み。テストを通すためにUIを復活させず、通常UI runnerに4本すべてを残した。effortの旧drag / key / endpoint専用assertを、現行Venice rendererでの廃止DOM不在・3種類10組の記録モデル／effort同一性と正確なlabel・未対応effortの拒否・共有設定保存での既存default保持・探索0件へ置き換えた。チェックの意味の変更は`venice-model-ui-retirement.md`に明記した。偽のsliderをfixtureで作って旧操作を成功させる処置はしていない。
+- recoveryの最新理由・時刻／回数・展開順・focus・警告色・狭幅／明暗・復旧後非表示の共通assertは維持した。混在していた廃止カードだけの配置assertは、不在・既存acknowledgement保持・旧answer / reset API無呼出しに置換した。backendのplugin・履歴・権限は変更0。`venice-browser-settings-retirement.md`にも境界を追記した。
+- contextの比較相手は削除済みmodel pickerではなく、現在の隣のSendへ変更した。1000 / 640 / 560px × 添付有無の6条件、間隔4〜12px・中心／端の誤差1px未満・dialog可視・overflowなしを維持。退役DOM不在・Sendの右端余白も検査したところ、旧4列gridの空列を発見し、製品CSSを現行3要素の3列へ直した。実測は全6条件で間隔8px、中心／端の誤差0px。Vitestにもbase gridの3列assertを追加した。
+- HealthはこのMacの通常2倍表示では修正前から成功し、1倍を指定するとCIと同じ上14.609375px・下16.984375pxで失敗した。`.big`の上paddingだけ12→13pxへ修正し、下15px・横14px・font / line heightと元の2px判定を維持した。修正後は1倍の差1.375px、2倍1.609375pxで、dark / light両方が成功。合計paddingは27→28px。閾値やpixel helperは変更しない。経緯・全数値・再実行方法は`venice-health-alignment.md`へ統合した。
+- 全体を1回実行し**10,845 passed / 0 failed / 222 skipped、552 passed / 20 skippedファイル（572）**。通常CJSは**157 passed / 0 failed / 0 skipped**。前回の全体証拠との全ケース照合で、件数・skip状態は不変。差は前タスクで公開状態へ改名したpublic docsテスト1件だけで、削除・新規skipは0。今回、Vitestは既存layoutケースへassertを追加しただけ。
+- 隣接4ファイル78件、typecheck、build、修正4 UI入口、既存composer-ui / context-dialog / venice-workspaceも成功。全体テストとnative操作を競合させず、UIは全体終了後に順番に実行した。Healthの1倍・2倍、実composer、Veniceの履歴画面のPNGを確認した。モデルfixtureの許可一覧API不足によるエラー表示も目視で見つけ、0件の正しいAPI応答と、エラーではない空状態のassertを追加した。
+- 新harnessの初回はevalのawait構文、次は現行一覧に存在しない旧`.sess-detail`表示の前提で失敗した。生ログで記録モデルのadmission自体は正しいことを確認し、通知を現在のsessionIds契約、照合を残存model moduleの実状態／labelへ直した。タイムアウト5秒やassertの緩和では直していない。失敗ログも`outputs/venice-ci-repair-20261201/`に保持する。
+
+### 不明なこと
+
+- ローカル検証だけではGitHub runnerでの修正成功は確定しない。自分のリポジトリのmainへ通常fast-forwardで反映し、同じ標準CIの完了結果を確認する。Windows / Linuxの利用者実機受け入れとは別の証拠である。
+
+### 次に確認したいこと
+
+- 新HEADのCIが完了するまで追い、失敗があればそのjobの生ログから直す。workflow・push条件・skip / retry・timeout設定は変えず、Canary無効と通常CI有効を維持する。Chat On Steroidsの公開リポジトリ／既存PR、通常版アプリ、実Venice送信は対象外。
