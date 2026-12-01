@@ -312,7 +312,7 @@ Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確�
 新規合成chat1件・PNG1枚・最大2送信、readのみ（write / shell / Desktop OFF）の許可を受けた。現時点はアップロード0・実送信0。
 現行のplain Private GLM 5.3 Flashは、ページ自身のmodel catalogで追加credit不要・画像対応を確認した。送信直前にvariantとmetadataを再確認する。
 添付前後の表示モデル名が変わったら推論を送らず停止するガードを追加。CJS149＋4=153 passed / 0 failed / 0 skipped、型 / build、外部通信0の実Chromium添付検証が成功。
-開発版8766だけを起動済み、通常版8765は維持。開発拡張の反映は利用者の手動再読み込み待ちで、実モデルの画像理解は未測定のまま。手順・限界は`venice-image-input.md`。
+開発版8766だけを起動済み、通常版8765は維持。利用者の再読み込み反映を確認したが、実Chromeで画像helperのISOLATED注入欠落を発見した。同一pathの重複除外を避ける別名生成へ修正し、manifest変更の再反映待ち。最終npm testは10,750 passed / 0 failed / 222 skipped、CJS155成功、型 / build / 合成File確認も成功。アップロード / 実送信0、画像理解は未測定のまま。根拠`VISION-ISOLATED-20261201`と手順は`venice-image-input.md`。
 
 ## 番号付きキュー
 
@@ -330,7 +330,7 @@ Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確�
 | 8. 通知 — 完了（macOS受け入れ済み） | `848e554c`, `5f5b7fbc`, `7f56cb27` | macOSは通常パッケージで確認済み。Windows / Linux実機は11の総回帰で扱う。再実行手順は計画§17 |
 | 9. Desktop AX観測 — 完了（macOS read-only） | `68a5b579`, `0ee4734d` | 独立screen同意・既存kernel / native AX・run所有者・失効を実測。操作は公開しない。他OS実機は11で扱う |
 | 10. Desktop画像 / vision — 進行中 | `0ee4734d` | PNG入力・画像別添付・実Chromium File受付は成功。実Veniceモデルの画像受付・内容理解は未測定。完了条件は変更しない |
-| 11. 総回帰 — 進行中 | `0ee4734d` | ローカル全体10,750成功・失敗0、CJS149成功、macOSの実ツール連結・AX / PNG / 失効まで成功。実Venice画像経路と他OS実機は残る |
+| 11. 総回帰 — 進行中 | `0ee4734d`, `ee5ad34f` | ローカル最終npm testは10,750成功・失敗0・222 skip、543成功 / 20 skipファイル（563）。CJS155成功・失敗0。macOSの実ツール連結・AX / PNG / 失効まで成功。実Venice画像経路と他OS実機は残る |
 
 実送信の証拠と各段階の条件は `venice-findings.md` と `venice-integration-plan.md` を参照。
 3・4・5・6・7・8の初期実装は実Venice送信なしのローカル・合成経路で検証した。後日の実Venice結果は上の実測節とfindingsを参照。4・5は独立したshell同意を使う。

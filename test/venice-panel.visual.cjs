@@ -48,7 +48,7 @@ const root = path.resolve(__dirname, '..');
     const injection = await cdp.send('Runtime.evaluate', {contextId: executionContextId,
       expression: `const chrome={runtime:{sendMessage:async message=>(await fetch('https://venice.ai/synthetic-rpc',{method:'POST',body:JSON.stringify(message)})).json()}};\n` +
         fs.readFileSync(path.join(root, 'extension/venice-bridge.js'), 'utf8') + '\n' +
-        fs.readFileSync(path.join(root, 'extension/venice-images.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'extension/venice-panel.js'), 'utf8')});
+        fs.readFileSync(path.join(root, 'extension/venice-images-isolated.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'extension/venice-panel.js'), 'utf8')});
     assert.equal(injection.exceptionDetails, undefined);
     const isolated = await cdp.send('Runtime.evaluate', {contextId: executionContextId, expression: 'typeof window.__cosVeniceAgent'});
     assert.equal(isolated.result.value, 'undefined'); // The UI truly cannot read MAIN's object.

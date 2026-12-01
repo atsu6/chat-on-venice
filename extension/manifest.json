@@ -56,7 +56,7 @@
     },
     {
       "matches": ["https://venice.ai/*"],
-      "js": ["venice-images.js", "venice-panel.js"],
+      "js": ["venice-images-isolated.js", "venice-panel.js"],
       "world": "ISOLATED",
       "run_at": "document_start"
     }

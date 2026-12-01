@@ -128,9 +128,14 @@ it('packages the canonical tray assets and prepares them for the existing dev en
   expect(builder.extraResources).toContainEqual({ from: 'build/icons', to: 'icons', filter: ['trayTemplate.png', 'trayTemplate@2x.png'] });
   expect(builder.extraResources).toContainEqual({ from: 'build/runtime-icon.png', to: 'runtime-icon.png' });
   const pkg = JSON.parse(read('package.json'));
-  expect(pkg.scripts.predev).toBe('npm run icon');
-  expect(pkg.scripts.prebuild).toBe('npm run icon');
-  expect(read('scripts/package.mjs')).toContain("run(node, ['scripts/make-icon.mjs'])");
+  expect(pkg.scripts.predev).toBe('npm run extension:images && npm run icon');
+  expect(pkg.scripts.prebuild).toBe('npm run extension:images && npm run icon');
+  expect(pkg.scripts['extension:images']).toBe('node scripts/prepare-venice-images.mjs');
+  const packaging = read('scripts/package.mjs');
+  expect(packaging).toContain("run(node, ['scripts/make-icon.mjs'])");
+  const images = packaging.indexOf("run(node, ['scripts/prepare-venice-images.mjs'])");
+  expect(images).toBeGreaterThanOrEqual(0);
+  expect(images).toBeLessThan(packaging.indexOf("run(node, ['scripts/write-extension-stamp.mjs'])"));
 });
 
 it.each([false, true])('reports actual native image and tray state (empty/destroyed=%s)', empty => {

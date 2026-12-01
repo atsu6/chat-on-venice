@@ -1,6 +1,7 @@
 import { cp, copyFile, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { prepareVeniceImages } from './prepare-venice-images.mjs';
 import { FIREFOX_ADDON_ID, FIREFOX_UPDATE_URL } from './firefox-update-manifest.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -75,6 +76,7 @@ export async function stageFirefoxExtension(output = defaultOutput, build = proc
   await mkdir(releaseRoot, { recursive: true });
   await rm(target, { recursive: true, force: true });
   await cp(extensionRoot, target, { recursive: true, force: true });
+  await prepareVeniceImages(target);
   await writeFile(path.join(target, 'manifest.json'), `${JSON.stringify(firefoxManifest(sourceManifest, build), null, 2)}\n`, 'utf8');
   await copyFile(path.join(root, 'LICENSE'), path.join(target, 'LICENSE'));
   return target;

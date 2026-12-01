@@ -81,9 +81,11 @@ describe('Firefox companion packaging groundwork', () => {
     expect(manifest.background).toEqual({ scripts: ['background.js'], type: 'module' });
     for (const relative of [
       'background.js', 'usage.js', 'overlay.css',
-      'venice-popup.html', 'popup.css', 'venice-popup.js', 'popup-shell.js', 'icons/icon16.png', 'icons/icon128.png', 'LICENSE'
+      'venice-images.js', 'venice-images-isolated.js', 'venice-popup.html', 'popup.css', 'venice-popup.js', 'popup-shell.js', 'icons/icon16.png', 'icons/icon128.png', 'LICENSE'
     ]) await expect(fs.stat(path.join(target, ...relative.split('/')))).resolves.toBeTruthy();
     expect(await fs.readFile(path.join(extensionRoot, 'manifest.json'), 'utf8')).toBe(sourceManifestText);
+    expect(await fs.readFile(path.join(target, 'venice-images-isolated.js'), 'utf8'))
+      .toBe(await fs.readFile(path.join(extensionRoot, 'venice-images-isolated.js'), 'utf8'));
   });
 
   it('refuses a staging destination outside the release directory', async () => {

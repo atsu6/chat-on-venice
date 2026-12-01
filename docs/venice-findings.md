@@ -4840,3 +4840,28 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 ### 次に確認したいこと
 
 - 利用者が開発拡張と専用タブを再読み込みしたら、選択モデルの無料 / vision条件・更新UIを再確認し、許可済みの2送信枠内で合成カードを採点する。完了 / Stop失効とread-onlyの状態まで記録する。通常版維持・pushなしを継続する。
+
+
+## 2026-12-01 — 実Chromeで判明した画像helperの注入欠落（VISION-ISOLATED-20261201）
+
+### 分かったこと
+
+- 利用者の開発拡張再読み込みは反映され、実行中manifestがcheckoutと一致していた。専用tabでpanelのPNGを選ぶと`venice-panel.js:258`が`MAX_BYTES`未定義で失敗した。選択はローカルpreviewの前段階のみで、Veniceへのupload / 推論送信は0。live-approval台帳の最大2送信は消費していない。
+- 実行中のplain Private GLM 5.3 Flashは、通常UIのGET model catalogで再びusesCredits=false / supportsMultiModal=true / maxImages=10を確認した。menuのchecked項目もPrivateで、同名の有料E2EEではなかった。モデルの変更操作は0。
+- 実ChromeのscriptParsedと既存実行contextを読み、MAINのimage helperはobject、現在のISOLATEDではundefinedと確認した。ISOLATEDのbridge / panelは実注入されていたがimage helperだけがなかった。関数やDOMを書き換える診断注入、拡張の強制reloadはしていない。
+- 原因はMAIN / ISOLATEDへ同じscript pathを重ねて登録したこと。Chromiumの[GetJsSources](https://chromium.googlesource.com/chromium/src/+/41c1974ee45429b56c6d0872d8ef010b1c7640a3/extensions/renderer/user_script_injector.cc)は注入済みpathを除外し、[所有者](https://chromium.googlesource.com/chromium/src/+/HEAD/extensions/renderer/script_injection.cc)はextension単位で集合を渡す。liveの実注入一覧と一致した。ブラウザ更新の失敗や利用者の操作ミスとは扱わない。
+- 既存のvisual harnessは同じhelperをworldごとに手動注入していたため、このmanifest欠落を再現していなかった。File受付 / decode / boundsの合成証拠は維持するが、通常のmanifestから両worldへ届くことを検証できていたという含意は撤回する。
+- 正本`venice-images.js`から別pathの`venice-images-isolated.js`を生成する形へ修正した。mirrorは手編集禁止、内容一致を通常CJSで固定。dev / buildとpackageのstamp前に生成し、Firefox stagingはコピー後の出力先だけで生成する。source非変更・既存permission / scope・無料モデル選択・通常版の動作は変えない。
+- CJSを2件追加し、異なるworldのDOMとChromiumと同じpath重複除外を通して両validatorの存在と上限を確認する。既存のmanifest期待値は新pathへ厳密に更新し、削除・skip・assert / timeout緩和は0。visual consumer7本も実ISOLATEDの別pathへ合わせた。package検査はmirrorの収録 / bytes比較を追加した。
+- 関連Vitestは4ファイル214 passed / 0 failed、型 / build成功。新aliasを読む実Chromium合成添付2turn / observe1件・PNG decode・light/dark / 390pxも成功（外部通信0）。証拠は`outputs/venice-vision-live-20261201/visual-isolated/`。合成カードも実ファイルを目視した。
+- 全体検証の初回は、`docs/venice-recon.test.cjs`の旧ISOLATED filename期待値1件でCJSが止まり、Vitestは未実行だった。期待配列のpathだけを新aliasへ更新した。初回ログ`full.log`を保存した。続く全体は`dev-brand.test.ts`の旧predev / prebuild期待値1件が失敗（10,749 passed / 1 failed / 222 skipped）。既存iconを保った新しい厳密なコマンド列へ更新し、stamp前の生成順序assertも追加した。単独30件成功後、最終全体を再実行した。
+
+最終`npm test`は**10,750 passed / 0 failed / 222 skipped、543 passed / 0 failed / 20 skippedファイル（563）**。通常CJSは**155 passed / 0 failed / 0 skipped / 0 cancelled**。前候補153へ注入回帰2件を追加、Vitestのcase / file / skip数は不変。旧期待値の修正以外に既存検査を外していない。型 / buildは同じ実装候補で成功済み。ログ / JSONは`full-final.log` / `full-final.json`、初回の赤2段階は上書きせず保存した。
+
+### 不明なこと
+
+- 修正manifestを実Chromeへ反映後のnative upload受付と画像内容の認識。今回も合成モデルの回答を実認識として数えない。
+
+### 次に確認したいこと
+
+- 開発拡張だけを利用者が再読み込みしたら、専用tabをこちらでreloadし、両worldのhelper・無料vision条件・readのみのrunを確認して最大2送信枠内で採点する。read rootには同じ合成PNGだけを置き、ログやローカル解答はgrant外へ分けた。通常版維持・pushなし。

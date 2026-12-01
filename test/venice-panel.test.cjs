@@ -91,7 +91,7 @@ test('stop during a tool lets the tool finish and reports it, but starts no next
 
 test('panel is host-scoped, Shadow DOM based, idle on load, collapsible and registered at document_start', async t => {
   const entries = JSON.parse(read('manifest.json')).content_scripts.filter(row => row.js.includes('venice-panel.js'));
-  assert.deepEqual(entries, [{matches: ['https://venice.ai/*'], js: ['venice-images.js', 'venice-panel.js'], world: 'ISOLATED', run_at: 'document_start'}]);
+  assert.deepEqual(entries, [{matches: ['https://venice.ai/*'], js: ['venice-images-isolated.js', 'venice-panel.js'], world: 'ISOLATED', run_at: 'document_start'}]);
   const h = agentHarness(t), panel = mount(h);
   await settled(() => panel.get('state').textContent === '待機中');
   assert.equal(h.brain.document.querySelector('#instruction'), null);
@@ -390,4 +390,32 @@ test('Stop overtaking failure-history persistence skips a duplicate automatic re
   finish(); await settled(() => panel.get('state').textContent === '停止');
   assert.equal(log.filter(row => row.url === '/venice/grant/revoke').length, 1);
   assert.equal(h.prompts.length, 1); assert.equal(panel.get('state').dataset.error, 'false');
+});
+
+test('the isolated helper is generated exactly from the one bounded-image source', async () => {
+  const {isolatedImageSource} = await import('../scripts/prepare-venice-images.mjs');
+  assert.equal(read('venice-images-isolated.js'), isolatedImageSource(read('venice-images.js')),
+    'Run npm run extension:images; never hand-edit the isolated image helper.');
+});
+test('manifest path deduplication still gives each world its own bounded image helper', t => {
+  const manifest = JSON.parse(read('manifest.json')), worlds = new Map(), injected = new Set();
+  for (const world of ['MAIN', 'ISOLATED']) {
+    const dom = new JSDOM('<body></body>', {url:'https://venice.ai/chat/synthetic',runScripts:'outside-only'});
+    worlds.set(world,dom.window); t.after(()=>dom.window.close());
+  }
+  // Match Chromium's per-extension script-path dedup, not manual double injection.
+  for (const row of manifest.content_scripts.filter(row=>row.matches.includes('https://venice.ai/*'))) {
+    for (const file of row.js) {
+      if (injected.has(file)) continue;
+      injected.add(file);
+      if (file.startsWith('venice-images')) worlds.get(row.world).eval(read(file));
+    }
+  }
+  const image = require('./fixtures/venice-synthetic-image.cjs');
+  for (const [world,w] of worlds) {
+    assert.equal(w.__cosVeniceImages?.MAX_BYTES,700000,world);
+    assert.equal(w.__cosVeniceImages.MAX_PIXELS,4000000,world);
+    assert.equal(w.__cosVeniceImages.validate([image])[0].name,image.name,world);
+  }
+  assert.notEqual(worlds.get('MAIN').__cosVeniceImages,worlds.get('ISOLATED').__cosVeniceImages);
 });

@@ -43,7 +43,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
     const {executionContextId} = await cdp.send('Page.createIsolatedWorld',{frameId:frameTree.frame.id,worldName:'synthetic-image-panel'});
     const catalog = JSON.parse(read('extension/_locales/ja/messages.json'));
     const injected = await cdp.send('Runtime.evaluate',{contextId:executionContextId,expression:
-      `const catalog=${JSON.stringify(catalog)};const chrome={i18n:{getMessage:key=>catalog[key]?.message??''},runtime:{sendMessage:async message=>(await fetch('https://venice.ai/synthetic-rpc',{method:'POST',body:JSON.stringify(message)})).json()}};\n`+read('extension/venice-bridge.js')+'\n'+read('extension/venice-images.js')+'\n'+read('extension/venice-panel.js')});
+      `const catalog=${JSON.stringify(catalog)};const chrome={i18n:{getMessage:key=>catalog[key]?.message??''},runtime:{sendMessage:async message=>(await fetch('https://venice.ai/synthetic-rpc',{method:'POST',body:JSON.stringify(message)})).json()}};\n`+read('extension/venice-bridge.js')+'\n'+read('extension/venice-images-isolated.js')+'\n'+read('extension/venice-panel.js')});
     assert(!injected.exceptionDetails);
     const panel = page.locator('#cos-venice-panel'); await panel.locator('#state').filter({hasText:'待機中'}).waitFor();
     await panel.locator('#image').setInputFiles({name:'synthetic-window.png',mimeType:'image/png',buffer:png});
