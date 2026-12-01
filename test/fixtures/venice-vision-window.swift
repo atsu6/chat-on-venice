@@ -3,6 +3,16 @@ import AppKit
 let args = CommandLine.arguments
 precondition(args.count == 4)
 let title = args[1], code = args[2], closeFile = args[3]
+// Optional synthetic variants; existing invocations retain the original 2/4 card.
+func shapeCount(_ key: String, _ fallback: Int) -> Int {
+    guard let raw = ProcessInfo.processInfo.environment[key] else { return fallback }
+    guard let value = Int(raw), (1...4).contains(value) else { fatalError("Invalid synthetic shape count") }
+    return value
+}
+let redCount = shapeCount("COS_VISION_RED_CIRCLES", 2)
+let blueCount = shapeCount("COS_VISION_BLUE_SQUARES", 4)
+let redPositions: [Double] = redCount == 2 ? [190, 390] : redCount == 1 ? [290] : (0..<redCount).map { 90 + Double($0) * 400 / Double(redCount - 1) }
+let bluePositions: [Double] = blueCount == 1 ? [296] : (0..<blueCount).map { 80 + Double($0) * 420 / Double(blueCount - 1) }
 final class Card: NSView {
     override var isFlipped: Bool { true }
     override func draw(_ dirtyRect: NSRect) {
@@ -12,9 +22,9 @@ final class Card: NSView {
         let large: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 64, weight: .bold), .foregroundColor: NSColor.black]
         (code as NSString).draw(at: NSPoint(x: 235, y: 85), withAttributes: large)
         NSColor.systemRed.setFill()
-        for x in [190.0, 390.0] { NSBezierPath(ovalIn: NSRect(x: x, y: 190, width: 60, height: 60)).fill() }
+        for x in redPositions { NSBezierPath(ovalIn: NSRect(x: x, y: 190, width: 60, height: 60)).fill() }
         NSColor.systemBlue.setFill()
-        for x in [80.0, 220.0, 360.0, 500.0] { NSBezierPath(rect: NSRect(x: x, y: 285, width: 48, height: 48)).fill() }
+        for x in bluePositions { NSBezierPath(rect: NSRect(x: x, y: 285, width: 48, height: 48)).fill() }
     }
 }
 let app = NSApplication.shared
