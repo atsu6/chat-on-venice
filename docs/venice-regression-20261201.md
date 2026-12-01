@@ -1,0 +1,69 @@
+# macOS総合検証 — 2026-12-01
+
+読む→検索→編集→コマンド検査→画面取得→履歴→失効を、通常版を動かしたまま3回連続で確認した。実stdin / 空poll / 同一call再取得と、Stopが別runのプロセスを止めないことも3回成功。macOSのローカル受け入れは通過した。実Veniceの画像理解は前回の1/1成功を保持し、モデルの反復成功率とWindows / Linux実機は未確認のため、ロードマップ11全体は進行中のまま。
+
+## 今回通したもの
+
+アプリ実装は`843a4277`から変更なし。検証用harnessの補強は`e50e81f8`。
+
+| 経路 | 実行と結果 | 証拠 |
+| --- | --- | --- |
+| nativeツール連結 | 完全版3/3成功。各11件のhost_admitted tool記録、PNG 640×416 / 46,044 bytes、5 grant全て失効 | `native-full-{1,2,3}/{result.json,chain.json,process-lifecycle.json,observation.png}` |
+| 実プロセス | stdinの1行配送・空poll・stdout/stderr分離・同一callId再取得が成功。AのStopでAが実終了しBは生存、BのStop後も実終了 | 上記`process-lifecycle.json` |
+| Chromiumの8検証 | panel / patch / exec / stdin / find / popup / Desktop画像 / 通信断が全成功。全HTTPをローカル応答またはabort、個人Chromeと実Veniceは使わない | `visual-checks.json`、各`visual-*/` |
+| Electronの4フェーズ | 履歴seed → 別processでrestore、通知の合成クリックによる対象選択、実rendererの共有workspaceが成功。OSバナーは再送しない | `electron-checks.json`、各`electron-*/` |
+| パッケージ生成とruntime | macOS arm64を再生成。MCP依存、Sharp/libvips、PTY、tree-sitter、native Desktopの実ロード成功 | `package.log` |
+| パッケージの通常起動 | 専用userData / 8878でapp started・window loaded・renderer state readyを確認、10秒以上生存後に正常終了。単なるexit code検査ではない | `packaged-gui.log`、`packaged-profile/app.log` |
+| 配布構成audit | metadata / icon、実行可能8ファイル、thin Mach-O 24件、deployment floorと署名方針の既存audit成功 | `package-audit.log` |
+| 型・同梱情報・既存契約 | typecheck、privacy / notices成功。変更したsmokeを参照する既存packagingテスト32/32成功 | `typecheck.log`、`privacy.log`、`notices.log`、`packaging-tests.log` |
+
+証拠のルートはGit除外の`outputs/venice-final-regression-20261201/`。上の表ではその配下を記した。Chromium / ElectronのPNG / JSONは存在・非0サイズ・各実行後の更新時刻を検査してから保存した。mobile暗色の画像添付、日本語の通信断／失効表示、日本語workspaceと保持履歴を実画像で確認した。
+
+通常版2.1.57（8765）と開発版2.1.55（8766）は、前後で同じPID・paired=trueを維持した。起動したパッケージと合成window / processは終了し、8878は閉じた。通知設定は変更せず、実Venice追加送信・push / PR操作は0。
+
+## 全体テストは同じアプリ実装の証拠を再利用
+
+前回の`outputs/venice-desktop-vision-live-20261201/full-final.json` / `full-final.log`は、Vitest **10,758 passed / 0 failed / 222 skipped、544 passed / 20 skippedファイル（564）**、通常入口のCJS **155 passed / 0 failed / 0 skipped**。
+
+今回`src/`・`extension/`の実装とpackage設定・依存は同一で、変更は検証harnessだけ。全体を確認済みという記録を新規実行と混同せず、この有効な証拠と、今回の32件・実native / Electron / Chromium・実パッケージの検査を組み合わせた。Vitestのcase / file / skip数は変わらない。
+
+## 見つかった古い画面テストを修正
+
+`venice-panel.visual.cjs`だけが初回に赤だった。期待は履歴導入前の4 RPC、実際は2つのnowステップ＋completedを保存する3 RPCが増えた7 RPCだった。agentの既存history契約とbackgroundの台帳を確認し、全7 RPCの正確な順序、2ステップのindex / name / args / ISO結果、completed本文、実history transportとの一致、同一runを検査する形へ更新した。
+
+任意件数を許容したり履歴を除外したりせず、画像成果物とJSONも最後の判定前に確認する。初回のログは`visual-panel/run-first.log`、修正後は`visual-panel/run.log`。既存テストの削除・skip追加・timeout緩和は0。
+
+## 再実行する
+
+正本checkout・Node 22.23.5・独立したnpm ci・既存native helperが前提。OSの画面／アクセシビリティ同意は事前に必要。normal CoSやVenice開発版を終了する必要はない。
+
+```sh
+cd /Users/atsu/chat-on-venice
+# 別々の実行結果を残す場合は各回直後に.tmp/venice-desktop-nativeを保存する
+COS_VENICE_SCREEN_WINDOW='{"title":"CoS owned desktop fixture 0"}' \
+  /Users/atsu/.volta/bin/volta run --node 22.23.5 \
+  node scripts/verify-venice-desktop-native.mjs
+node test/venice-desktop-images.visual.cjs
+node test/venice-network.visual.cjs
+npm run verify:ui -- venice-workspace
+```
+
+native検証とその画像を読むChromium検証はこの順に行う。画像送信は合成routeだけで、実モデルの認識とは別集計。履歴は`Electron test/venice-history.visual.cjs --seed`→`--restore`、通知は`Electron test/venice-notifications.visual.cjs`で、checkoutのElectronを使い`ELECTRON_RUN_AS_NODE`を外す。`--native`はOS通知を伴う別の検証なので今回付けない。
+
+パッケージは通常の`npm run dist:dir:mac:arm64`で生成する。ローカルGUI smokeでは**必ず第3引数に専用userDataを渡し、既存appと別の空きbridge portを指定する**：
+
+```sh
+env -u ELECTRON_RUN_AS_NODE CLF_BRIDGE_PORTS=8878 \
+  /Users/atsu/.volta/bin/volta run --node 22.23.5 \
+  node scripts/smoke-macos-gui.mjs arm64 \
+  /Users/atsu/chat-on-venice/outputs/venice-final-regression-20261201/packaged-profile
+```
+
+第3引数なしの既存CI呼出しは変更していない。今回のpackageはafterPackのad-hoc resource sealを検証したもの。Developer ID署名／notarizationやOS通知バナーの新しい検証には数えない。
+
+## 残る受け入れ
+
+- **実モデル反復**：前回はDesktop画像経路1/1成功。今回の3回はローカルnative検証で、モデルの3/3成功ではない。新規chat3件・最大6送信の具体的な枠は利用者が承認済み。合成画面だけで進める。
+- **Windows / Linux実機**：このMacでは実行していない。対応環境でnative・通知・パッケージ起動を確認する必要がある。既存の共通contract検査と混同しない。
+
+attestation輸送は別管理の保留、Chat On Steroidsへの既存PR用ブランチは凍結したまま。

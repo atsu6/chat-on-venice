@@ -4915,3 +4915,29 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 ### 次に確認したいこと
 
 - ロードマップ10はmacOS read-only PNG MVPとして完了、11は進行中を維持する。次は多様な合成課題と反復、未確認OSの受け入れを切り分ける。今回の実送信枠は消費済みなので、新しい実送信へ自動で流用しない。通常版維持・pushなしを継続する。
+
+
+## 2026-12-01 — macOSローカル総合受け入れ（REGRESSION-MAC-20261201-1）
+
+### 分かったこと
+
+- ロードマップ11を継続。アプリ本体は`843a4277`から変更せず、既存harnessだけを`e50e81f8`で補強した。先行の6 call版native連結3/3成功に続き、実stdin / poll / Stop分離を加えた最終版も**3/3成功**。後者が今回の完全版反復としての集計。
+- 最終版は毎回read→find→patch→固定Node検査→observeの既存連結に、実stdinの起動→空poll→入力 / 終了、同じcallIdの再取得、別run A / Bの生存processを追加。stdout / stderrを分離し、replayで入力を重ねず、Stop AでAだけが実終了してBが生存、Stop B後にBも実終了した。失効後の新規pollは拒否。
+- host側にexact titleのwindow制限を指定して実nativeを通した。毎回640×416 / 46,044-byte PNG、元の6件に追加5件で**canonical tool記録11件**、host_admitted帰属を確認。5 grantは全てinactive。各回の元の`chain.json`は6件の意味を維持し、追加結果を`process-lifecycle.json`へ分けた。合成windowはsentinelで閉じ、processの生存検査も自身が起動してPIDを返した子だけを対象にした。
+- 独立headless Chromiumでpanel / patch / exec / stdin / find / popup / Desktop画像 / 通信断の**8検証全て成功**。全HTTPを合成応答またはabortに限定し、個人Chromeやログイン状態は使わない。通信断はfailed履歴→revokeの順とACK後のUI失効を検査するローカル試験で、今回実タブをofflineにしたとは扱わない。
+- 実Electronの独立profileで履歴seed / 別process restore、通知の合成clickによる対象選択、共有workspaceの**4フェーズ全て成功**。OS通知の実showは指定せず、既存の実バナー / 実clickの受け入れとは区別した。通知設定は変えていない。
+- 最初のpanel画面テストだけが赤。旧期待は4 RPCで、現行agentの2つのnowステップ＋completedの履歴保存3件を数えていなかった。agentとbackgroundの既存history契約を確認し、7 RPCの全順序とURL、historyのindex / name / args / ISO結果 / completed本文、実history transport一致・同一runを検査する形へ更新。任意件数の許容やhistory除外にはしていない。初回ログ`visual-panel/run-first.log`を保持し、修正後の8検証を保存した。テスト削除・skip追加・timeout緩和は0。
+- macOS arm64を標準の`npm run dist:dir:mac:arm64`で再生成。MCP・Sharp / libvips・PTY・tree-sitter・Desktop nativeの実ロードと動作、bundle metadata / icon・実行権8件・Mach-O 24件・deployment floor・署名方針のauditが成功した。Developer IDではなくafterPackのad-hoc resource sealである。
+- 既存のGUI smokeは引数なしで通常profileを使うため、そのままローカル実行しなかった。第3引数の専用userDataを追加し、既存CIの第3引数なし契約は維持。8878と専用profileでパッケージのapp started / window loaded / renderer state ready、10秒以上の生存を確認して子だけを正常終了した。専用profileのapp.logも実在し、単なるexit code判定ではない。
+- 通常版2.1.57 / 8765と開発版2.1.55 / 8766は前後で同じPID・paired=true。パッケージの8878は閉じ、所有するtest window / processの残存0を確認。通常版・開発版の再起動、実Venice追加送信、push / PR操作は0。
+- 画像 / JSONはGit除外の`outputs/venice-final-regression-20261201/`へ保存。Chromium / Electronについては各実行後のmtime・存在・非0サイズを確認してから新しい受け入れfolderへ集め、以前の画面を新しいPASSへ流用していない。mobile暗色の観測画像、日本語の通信断／失効、日本語workspaceと保持履歴を実画像で目視した。
+- `src/`・`extension/`実装、package設定 / 依存が同一なので、直前の全体**10,758 passed / 0 failed / 222 skipped（544 passed / 20 skippedファイル、564）**とCJS **155 passed / 0 failed / 0 skipped**を再利用。今回全体を再実行した数字とは扱わない。影響する既存packaging **32/32成功**、typecheck、privacy / noticesは今回実行して成功した。
+- 受け入れ表・再実行コマンド・初回の赤は`venice-regression-20261201.md`へ集約し、native検証の説明とprogressを更新した。
+
+### 不明なこと
+
+- 実モデルの反復成功率。前回Desktop画像1/1成功と今回のnativeローカル3/3成功は別集計。Windows / Linuxのnative・通知・パッケージ起動もこのMacでは未実行。
+
+### 次に確認したいこと
+
+- 11はmacOSローカル受け入れ通過、全体は進行中。新しい合成chat3件・最大6送信での実モデル反復は利用者が承認した。無料vision model・固定画面読取だけで行い、以前の使用済み送信枠は流用しない。他OSは対応実行環境で継続する。通常版維持・pushなし。

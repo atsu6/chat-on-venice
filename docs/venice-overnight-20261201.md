@@ -4,6 +4,8 @@
 正本 /Users/atsu/chat-on-venice。通常版・個人Chromeは操作しない。push / PR・実Venice送信・実データの外部送信は行わない。
 権限の拒否は回避しない。OS同意が不足する部分は対象を限定して記録し、独立した実装・合成検証を進める。
 
+> この文書は初期Desktop MVPまでの作業記録。以後、実Veniceの画像理解が成功し、10はmacOS PNG MVPとして完了した。最新の11の受け入れと残件は`venice-regression-20261201.md`を参照。
+
 ## キューと受け入れ
 
 1. 旧Compact / ResumeのUI・要求・再開ボタンを整理。保存済みhandoffと読み取り専用履歴、共通context推定・Core plan / requests / process Stopを残す。
