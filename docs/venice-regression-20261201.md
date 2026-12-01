@@ -64,7 +64,8 @@ env -u ELECTRON_RUN_AS_NODE CLF_BRIDGE_PORTS=8878 \
 
 ## 残る受け入れ
 
-- **Windows / Linux実機**：このMacでは実行していない。対応環境でnative・通知・パッケージ起動を確認する必要がある。既存の共通contract検査と混同しない。
+- **Windows**：後続`721b44ed`でVenice観測の入口を接続した。対応環境でnative・通知・パッケージ起動を確認する必要がある。
+- **Linux**：実機未確認に加え、`linux_observe`のstring ID / AT-SPI / display screenshot契約をVeniceへ接続するアダプターが未実装。実装の不足と実機証拠の不足を分けて扱う。
 
 attestation輸送は別管理の保留、Chat On Steroidsへの既存PR用ブランチは凍結したまま。
 
@@ -76,3 +77,12 @@ attestation輸送は別管理の保留、Chat On Steroidsへの既存PR用ブラ
 この実測では開発版だけを一時window policy付きで再起動し、終了後は同じ8766 / userDataへpolicyなしで復旧。通常版は全工程を通して同じPIDを維持した。全fixture終了・全grant inactive・両bridge paired=trueを照合。追加の総合記録は`outputs/venice-final-regression-20261201/acceptance.json`、生の認証情報／request／SSEは保存しない。
 
 受け入れは今回の合成データによるmacOS MVP。自然画像・別モデル・無人長時間の成績は未測定。Windows / Linux実機は対応環境で継続する。
+
+
+## 後続のWindows接続修正 — WIN-OBSERVE-20261201-1
+
+上記のローカル／実モデル受け入れは`8fd879e8`時点の記録。後続`721b44ed`では、Windowsの通常Desktop名とVenice名が一致していないことを発見し、既存の共通native読取ownerへ接続した。Macの観測処理本文・control / clipboard本文と通常Windows MCP契約は維持する。
+
+修正後の新規全体実行は **10,771 passed / 0 failed / 222 skipped、545 passed / 20 skippedファイル（565）**、CJS **155 passed / 0 failed / 0 skipped**。前回から新規13ケースだけ増え、既存ファイルのcase数・statusの変化は0。型チェック・build、Macの実native全連結1回も成功し、11 canonical tool calls、stdin / poll / replay / 別run Stop分離を確認した。PNGは640×416 / 46,044 bytesで目視済み。
+
+検証根拠は`outputs/venice-windows-observe-20261201/{full.json,full.log,test-count-delta.json,native/}`。Windows選択を必須assertにした合成テストであり、Windows実機の観測成功とは扱わない。この追補では追加の実Venice送信・通常版停止・pushは0。既存の実モデル3/3を、新候補で再送した結果として数え直さない。Windows実機とLinuxアダプター／実機を残して11は進行中。

@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-12-01
 
-**macOSの基本経路の総合検証を通過した。実ツール連結＋stdin / poll / Stop分離3/3、Chromium 8検証・Electron 4フェーズ・実パッケージ起動に加え、実Veniceの異なる合成カード3種も3/3成功（新規3chat・6送信全200、実行前のツール照合あり／応答改変なし）。履歴・失効・復旧まで確認。11全体はWindows / Linux実機を残して進行中。同じアプリ実装の全体回帰は10,758成功 / 0失敗 / 222 skip（544成功・20 skipファイル）、CJS155成功。**
+**macOSの基本経路の総合検証を通過した。実ツール連結＋stdin / poll / Stop分離3/3、Chromium 8検証・Electron 4フェーズ・実パッケージ起動に加え、実Veniceの異なる合成カード3種も3/3成功（新規3chat・6送信全200、実行前のツール照合あり／応答改変なし）。履歴・失効・復旧まで確認。続く721b44edでWindowsの観測gateway接続漏れを修正した。最新の全体回帰は10,771成功 / 0失敗 / 222 skip（545成功・20 skipファイル）、CJS155成功。Windows実機は未確認、LinuxはVenice観測アダプター自体が未実装であり、11全体は進行中。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -305,7 +305,7 @@ Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確�
   `venice-attestation-status.md`とADR 0001へ残す。既存のUI送信経路の開発とは分ける。
 - **devブランディング: 完了済み。** 名前・アイコンの整理は開発基盤の前作業。
   Chat On Steroidsの公開リポジトリへPR #2285を提出済み。提出用ブランチは凍結し、Venice開発とは別管理にする。
-- **Windows / Linuxの実機確認: 未実施。** 通知を含む現在の実機受け入れはmacOS。11の総回帰で他OSの実機範囲を確認する。
+- **Windows / Linux: 未完了。** WindowsのVenice観測入口は`721b44ed`で接続したがnative・通知・パッケージ起動の実機結果はない。Linuxは既存`linux_observe`とVeniceの`observe`の契約が異なり、Veniceアダプターの実装が先に必要。通知を含む現在の実機受け入れはmacOS。
 
 ### 手動PNGの実モデル認識 — VISION-LIVE-20261201-1
 
@@ -336,7 +336,7 @@ read / findだけのgrantは合成PNGだけのrootに限定し、write / shell /
 | 8. 通知 — 完了（macOS受け入れ済み） | `848e554c`, `5f5b7fbc`, `7f56cb27` | macOSは通常パッケージで確認済み。Windows / Linux実機は11の総回帰で扱う。再実行手順は計画§17 |
 | 9. Desktop AX観測 — 完了（macOS read-only） | `68a5b579`, `0ee4734d` | 独立screen同意・既存kernel / native AX・run所有者・失効を実測。操作は公開しない。他OS実機は11で扱う |
 | 10. Desktop画像 / vision — 完了（macOS read-only PNG MVP） | `0ee4734d`, `d24db9d4`, `843a4277` | 合成ウィンドウ固定→native observe→PNG自動添付→実モデル正答が1/1成功・2送信。HTTP / 履歴 / Stop失効まで確認。他OS・多様な画像と反復は11で扱う |
-| 11. 総回帰 — 進行中（macOS合成データ受け入れ通過） | `843a4277`, `e50e81f8`, `0f1ecd68` | 実ツール＋stdin / poll / Stop分離3/3、Chromium 8検証・Electron 4フェーズ・実パッケージ起動、実Veniceカード反復3/3（6送信全200）が成功。同じアプリ実装の全体10,758成功 / 0失敗 / 222 skip・CJS155成功を再利用。Windows / Linux実機は未実施。詳細`venice-regression-20261201.md` |
+| 11. 総回帰 — 進行中（macOS合成データ受け入れ通過） | `843a4277`, `e50e81f8`, `0f1ecd68`, `721b44ed` | 前段の実ツール＋stdin / poll / Stop分離3/3・画面検証・実パッケージ起動・実Veniceカード3/3を保持。Windows観測入口修正後、全体10,771成功 / 0失敗 / 222 skip・CJS155成功とMac native連結1回成功を新規確認。Windows実機、Linux観測アダプターと実機は未完了。詳細`venice-regression-20261201.md` |
 
 実送信の証拠と各段階の条件は `venice-findings.md` と `venice-integration-plan.md` を参照。
 3・4・5・6・7・8の初期実装は実Venice送信なしのローカル・合成経路で検証した。後日の実Venice結果は上の実測節とfindingsを参照。4・5は独立したshell同意を使う。

@@ -4966,3 +4966,24 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 ### 次に確認したいこと
 
 - 11はmacOSの合成データによる基本経路の受け入れを通過。Windows / Linux実機を残して進行中を維持する。対応環境での受け入れが次の依存。今回の実送信枠は全て使用済みで、追加送信はしない。通常版維持・pushなし。
+
+
+## 2026-12-01 — WindowsのVenice観測接続漏れを修復（WIN-OBSERVE-20261201-1）
+
+### 分かったこと
+
+- 前回の「残るのはWindows / Linux実機」という整理には実装不足が含まれていた。Windowsの通常Desktop registrarは`get_window_state`を登録するが、Veniceは`observe`だけをadmitするため、対応handlerがなかった。Linuxも通常名は`linux_observe`で契約が異なる。前回のMac受け入れは維持し、他OSを単なる未検証とは扱わない。
+- `721b44ed`で観測部分だけを`registerDesktopObservationTool`へ分離し、admission後の`registerVeniceDesktopTools`からMac / Windows共通の既存native ownerへ接続した。分離前後の観測本文は文字単位で一致、Macのcontrol / clipboard本文は不変。通常Windows MCPはWindow2語彙のまま。Veniceではscreen OFF時に登録せず、control / browser / clipboardは公開しない。Mac限定window policyや既存read / write / shellの契約も維持した。
+- 新規13ケースと関連既存29ケース、計42件が成功。Windows選択・実gateway/kernel・所有document・失効前後の再取得・attribution・PNG別block・途中のrevoke／screen喪失を検査し、普通のWindows MCP語彙も固定する。Windows nativeはstubで、UIA / WGCの実機検証には数えない。
+- 初版の部分mockは、factory内のimportOriginalからnative/kernel循環を経てgateway側の実Mac登録を先に読み込んでいた。Windowsのdispatch記録を必須assertに追加すると空配列で失敗し、見かけだけの成功を検出した。factoryではロードせず、graph読込後に実セレクターを取得する形へ修正し、gatewayが`win32`を選んだことを確認してから成功とした。初回・中間ログは出力folderに保持する。
+- 修正後の全体`npm test`を1回実行し、**10,771 passed / 0 failed / 222 skipped、545 passed / 20 skippedファイル（565）**、CJS **155 passed / 0 failed / 0 skipped**。以前の10,758＋新規13＝10,771であり、全ファイル比較で他のcase数・status変化0。削除・新規skip・assert / timeout緩和は0。既存Veniceテストの変更は新しい登録入口にmockのexport名を合わせた1行だけ。
+- typecheck / build成功。修正後のMac実native harnessも、固定合成windowだけで11 canonical calls、640×416 / 46,044-byte PNG、stdin / 空poll / 同一call再取得・A StopでB生存・両run終了まで成功した。新PNGは実在し、Fixture action / Fixture textと赤緑のmarkerを目視。通常版は同じPIDで維持し、追加実Venice送信・push / PR操作0。
+- 根拠はGit除外の`outputs/venice-windows-observe-20261201/`。`full.json` / `full.log`、`test-count-delta.json`、`targeted.log`、`typecheck-final.log` / `build.log`、`native/{result.json,chain.json,process-lifecycle.json,observation.png}`を残す。Vitest JSONのfile statusは全skipファイルもpassedなので、20 skipファイルはcaseが全pending等のファイルとして集計し、565全てを成功ファイルと誤記しない。
+
+### 不明なこと
+
+- Windowsの実UIA / WGC・通知・パッケージ起動はこのMacで実行していない。Linuxは既存AT-SPI / display screenshot契約をVeniceへ接続する実装がまだない。Linux nativeの起動だけではこの不足は解消しない。
+
+### 次に確認したいこと
+
+- Linuxは既存の独立opt-in、string window ID / process identity、read-only AT-SPIとdisplay画像の範囲を維持して接続する。Windowsは対応OSで実native観測／通知／パッケージ起動を測る。11は進行中。使用済みの実モデル送信枠は再利用せず、通常版維持・pushなしを継続する。
