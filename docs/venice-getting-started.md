@@ -73,7 +73,7 @@ Linuxの画面画像はdisplay全体であり、選択ウィンドウだけの�
 | 拡張ポップアップの接続先が違う／見つからない | このcheckoutの拡張と開発版が起動中か確認。動いているrunを終了してから、拡張と専用Veniceタブを再読み込みします。 |
 | 承認が出ない | 正しいページ内パネルか、拡張の読み込み元とポートが一致するかを確認。debug grantで代用しません。 |
 | Webパネルが固まった | アプリの「ローカルの許可」から対象runだけを取り消します。[詳しい手順](venice-local-access.md)。 |
-| Chat On Steroidsの更新通知が出る | Venice版の更新通知ではありません。通常版installerで置き換えず、このcheckoutの手順でbuildしてください。更新案内の分離は残作業です。 |
+| Chat On Steroidsの更新通知が出る | 更新案内の分離前のVenice版です。通常版installerで置き換えず、[このフォークの更新手順](venice-updates.md)を使ってください。 |
 | 通信エラー・429・認証や利用条件の警告 | 送信を止め、表示された状態を確認。連打や別経路への再送はしません。 |
 
 ## 次に読む
@@ -95,11 +95,11 @@ volta run --node 22.23.5 node test/venice-frontdoor.packaged.cjs
 ```
 
 正は追跡済みの`test/venice-frontdoor.packaged.cjs`です。実パッケージを専用userData・空きポートで起動し、
-日英・明暗のガイド、Esc後のfocus、既存の拡張導入画面、許可の既定OFFと拒否、再起動後の設定・session保持を検査します。
+日英・明暗のガイド、Esc後のfocus、既存の拡張導入画面、許可の既定OFFと拒否、通常版更新の3 IPC拒否、再起動後の設定・session保持を検査します。
 `COS_DEV_BRAND=1`を検証用processだけに指定し、nativeタイトルとrendererタイトルが`Chat On Venice (dev)`であることも確認します。
 通常版は終了せず、インストール・Venice送信・ファイルツールの実行はしません。
 
-画像5枚・矩形のJSON・結果JSONは`outputs/venice-packaged-frontdoor/runtime-*/`へ保存します。
+画像7枚（日英の更新案内を含む）・矩形のJSON・結果JSONは`outputs/venice-packaged-frontdoor/runtime-*/`へ保存します。
 画像は検証用PIDに一致する実ウィンドウから取得し、成果物と通常終了の確認後だけPASSを出します。
 実画面とOS権限を要する手動入口で、`npm test`やheadless CIの収集対象ではありません。
 フォルダー選択後の承認・個別取り消しまで通す試験とは別です。[確認済み範囲と保留理由](venice-local-access.md#パッケージで確認した範囲--2026-12-01)を参照してください。

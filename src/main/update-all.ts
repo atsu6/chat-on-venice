@@ -1,3 +1,5 @@
+import { chatProvider } from './chat-provider.js';
+import { SOURCE_UPDATE_ONLY, usesReleaseUpdates } from '../shared/application-updates.js';
 /** One explicit command over the existing updater, connection and refresh owners. */
 import { checkForUpdates, manualDownloadUrl, markInstallOnQuit, updateStatus } from './update.js';
 import { consumeRequestedPluginRefreshStartup, requestPluginRefreshes } from './plugin-refresh.js';
@@ -9,6 +11,7 @@ import type { UpdateAllResult } from '../shared/types.js';
 
 let pass: Promise<UpdateAllResult> | null = null;
 export function updateAll(quit: () => void, openDownload: (url: string) => Promise<void>, confirmRestart: (version: string) => Promise<boolean>): Promise<UpdateAllResult> {
+  if (!usesReleaseUpdates(chatProvider())) return Promise.reject(new Error(SOURCE_UPDATE_ONLY));
   if (pass) return pass;
   const run = (async (): Promise<UpdateAllResult> => {
     await checkForUpdates();
@@ -55,6 +58,7 @@ export function updateAll(quit: () => void, openDownload: (url: string) => Promi
 
 /** One durable startup attempt per accepted connector request; never another install. */
 export async function resumeUpdateRefresh(): Promise<void> {
+  if (!usesReleaseUpdates(chatProvider())) return;
   // Config saves replace the tunnel settings object. Preserve that incarnation as well as
   // its values, so a profile/tunnel A -> B -> A cannot borrow the old startup reservation.
   const tunnel = getConfig().tunnel, snapshot = JSON.stringify(tunnel);

@@ -1,3 +1,5 @@
+import { usesReleaseUpdates } from '../shared/application-updates.js';
+import { veniceUpdateSummary } from './venice-updates.js';
 import { createVeniceRunAccess } from './venice-run-access.js';
 import { applyProviderWorkspace } from './provider-workspace.js';
 import { chatgptUiAvailable } from '../shared/chat-provider.js';
@@ -1379,7 +1381,9 @@ let announced = false;
  * bar is for what the user can act on - a version to fetch by hand, an extension to reload -
  * while the Activity line reports every state, including the good one.
  */
-function updateSummary({ bridge, update, config, status }: AppState): { text: string; tone: UpdateTone; notice: boolean; extensionAction: string | null } | null {
+function updateSummary(next: AppState): { text: string; tone: UpdateTone; notice: boolean; extensionAction: string | null } | null {
+  if (!usesReleaseUpdates(next.chatProvider)) return veniceUpdateSummary(next);
+  const { bridge, update, config, status } = next;
   // Only an extension older than this app is the user's to fix. The other direction is an app
   // that has not caught up yet - normal while an update downloads - and telling that user to
   // load the bundled folder again would talk them into downgrading a working extension. The
@@ -1443,6 +1447,8 @@ function updateSummary({ bridge, update, config, status }: AppState): { text: st
 
 /** The header bar, the Activity line and the one notification, from that single sentence. */
 function paintUpdate(next: AppState): void {
+  const releaseUpdates = usesReleaseUpdates(next.chatProvider);
+  if (!releaseUpdates) for (const id of ['updateGet', 'updateInstall', 'installUpdate']) $(id).hidden = true;
   const summary = updateSummary(next);
   const notice = $('updateNotice');
   const line = $('updateLine');
@@ -1456,10 +1462,10 @@ function paintUpdate(next: AppState): void {
   ui($('updateText'), 'textContent', () => updateSummary(next)?.text ?? '');
   $('updateExtension').hidden = !summary.extensionAction;
   ui($('updateExtension'), 'textContent', () => updateSummary(next)?.extensionAction ?? t("Update extension"));
-  $<HTMLButtonElement>('updateGet').hidden = !update.latest || update.stage === 'checking' || update.stage === 'downloading' || update.stage === 'ready';
+  $<HTMLButtonElement>('updateGet').hidden = !releaseUpdates || !update.latest || update.stage === 'checking' || update.stage === 'downloading' || update.stage === 'ready';
   // `ready` is the only state with a verified artifact on disk, and therefore the only one in
   // which pressing Install can do anything. Both buttons ask the same question of the same fact.
-  const installable = update.stage === 'ready';
+  const installable = releaseUpdates && update.stage === 'ready';
   $<HTMLButtonElement>('updateInstall').hidden = !installable;
   $<HTMLButtonElement>('installUpdate').hidden = !installable;
   notice.hidden = !summary.notice;

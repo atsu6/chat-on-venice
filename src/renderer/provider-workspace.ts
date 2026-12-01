@@ -1,3 +1,4 @@
+import { SOURCE_UPDATE_ONLY } from '../shared/application-updates.js';
 import { initVeniceQuickStart } from './venice-quick-start.js';
 import type { AppState } from '../shared/types.js';
 import { chatgptUiAvailable } from '../shared/chat-provider.js';
@@ -10,7 +11,7 @@ export function applyProviderWorkspace(state: AppState): void {
   const selectors = [
     '#composer', '#timelineEmpty', '#newChat', '#sidebarScheduled', '#sidebarConnection', '#headerSub',
     '[data-tab="setup"]', '[data-panel="setup"]',
-    '#groups [data-group="agents"]', '#inputQueue', '#recoveryStatus', '#finishQueue', '#scheduleLine'
+    '#updateReadinessCard', '#groups [data-group="agents"]', '#inputQueue', '#recoveryStatus', '#finishQueue', '#scheduleLine'
   ];
   for (const node of document.querySelectorAll<HTMLElement>(selectors.join(','))) {
     node.dataset.chatgptOnly = ''; node.inert = true; node.hidden = true;
@@ -19,6 +20,8 @@ export function applyProviderWorkspace(state: AppState): void {
     const row = document.getElementById(id)?.closest<HTMLElement>('.setting, .field');
     if (row) { row.dataset.chatgptOnly = ''; row.hidden = true; row.inert = true; }
   }
+  const updatePolicy = document.getElementById('veniceUpdatePolicy');
+  if (updatePolicy) { updatePolicy.hidden = false; ui(updatePolicy, 'textContent', () => t(SOURCE_UPDATE_ONLY)); }
   const label = document.getElementById('tabsAgentsLabel');
   if (label && !label.dataset.veniceLabel) { label.dataset.veniceLabel = ''; ui(label, 'textContent', () => t('Tools')); }
   const entry = document.getElementById('veniceWorkspaceEntry');

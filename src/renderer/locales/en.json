@@ -3888,5 +3888,7 @@
   "Start with a test folder and reading only. Writing, commands and screen access each need separate permission.": "Start with a test folder and reading only. Writing, commands and screen access each need separate permission.",
   "Approved file contents, tool results and screen images may be sent to Venice. Commands run with your user permissions and can access files outside the selected folders and the network.": "Approved file contents, tool results and screen images may be sent to Venice. Commands run with your user permissions and can access files outside the selected folders and the network.",
   "Local bridge listening on port {0}": "Local bridge listening on port {0}",
-  "Local bridge unavailable. Check Connection & history in Settings.": "Local bridge unavailable. Check Connection & history in Settings."
+  "Local bridge unavailable. Check Connection & history in Settings.": "Local bridge unavailable. Check Connection & history in Settings.",
+  "This Venice build is updated from its source checkout. Chat On Steroids releases do not update it.": "This Venice build is updated from its source checkout. Chat On Steroids releases do not update it.",
+  "Reload this checkout’s Venice extension: {0} → {1}. Finish active tasks, reload the extension, then reload the Venice page.": "Reload this checkout’s Venice extension: {0} → {1}. Finish active tasks, reload the extension, then reload the Venice page."
 }

@@ -7362,6 +7362,10 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
   使い方と検証は`docs/venice-local-access.md`。Windows / Linux実機は利用者判断で別枠に延期し、Mac開発の待ち条件にしない。
 - 回帰は`venice-electron-provider` / `venice-electron-ipc` / `venice-provider-workspace`、実Electronは`npm run verify:ui -- venice-workspace`。
 
+- このVenice版はソースから更新し、通常版CoSのreleaseを適用しない。判定は`shared/application-updates.ts`、mainのproviderが正本。
+  起動／Settingsの確認・配布URL・install／quit handoff・Update allと旧更新後のChatGPT復旧を入口で止める。
+  provider未指定／ChatGPTの既存更新契約、共通plugin管理と診断は維持する。Activityの手動案内と拡張reloadは`docs/venice-updates.md`。
+
 ## Venice: 言語
 言語方針は `docs/venice-i18n-decision.md` に従う。
 必須カタログはjaとen。他言語の不足キーは英語へフォールバックする。

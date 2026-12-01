@@ -5369,6 +5369,7 @@ html[data-chat-provider="venice"] [data-chatgpt-only] { display: none !important
 html[data-chat-provider="venice"] .composer-dock { margin-bottom: 20px; border-bottom-width: 1px; border-radius: 16px; }
 .venice-workspace-entry { display: grid; gap: 14px; padding: 16px; }
 .venice-workspace-entry[hidden] { display: none; }
+#veniceUpdatePolicy { color: var(--soft); font-size: calc(14px * var(--text-scale, 1)); line-height: 1.6; }
 .venice-workspace-copy h2 { margin: 0 0 5px; font-size: 16px; font-weight: 650; }
 .venice-workspace-copy p { margin: 0; color: var(--soft); font-size: 14px; line-height: 1.6; }
 .venice-workspace-copy .venice-bridge-status { margin-top: 4px; }

@@ -50,6 +50,11 @@ import { logInfo, logWarn } from './logger.js';
 import { APP_VERSION } from './version.js';
 import { isNewer, type UpdateStatus } from '../shared/types.js';
 
+import { chatProvider } from './chat-provider.js';
+import { SOURCE_UPDATE_ONLY, usesReleaseUpdates } from '../shared/application-updates.js';
+
+const releaseUpdatesEnabled = (): boolean => usesReleaseUpdates(chatProvider());
+
 const REPO = 'totec448-spec/chat-on-steroids';
 const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
 
@@ -132,6 +137,7 @@ export function manualDownloadName(
 
 /** Where "Get update" sends this installation: its exact file for `version`, else the page. */
 export function manualDownloadUrl(version: string | null, name: string | null = manualDownloadName()): string {
+  if (!releaseUpdatesEnabled()) throw new Error(SOURCE_UPDATE_ONLY);
   const page = `https://github.com/${REPO}/releases/latest`;
   return version && /^\d+\.\d+\.\d+$/.test(version) && name ? `https://github.com/${REPO}/releases/download/v${version}/${name}` : page;
 }
@@ -162,7 +168,7 @@ export function onUpdateChange(listener: () => void): () => void {
 }
 
 export function updateStatus(): UpdateStatus {
-  return { ...status };
+  return { ...(releaseUpdatesEnabled() ? status : CLEAR) };
 }
 
 /**
@@ -172,7 +178,7 @@ export function updateStatus(): UpdateStatus {
  */
 let generation = 0;
 const passGeneration = new AsyncLocalStorage<number>();
-const stale = (): boolean => { const own = passGeneration.getStore(); return own !== undefined && own !== generation; };
+const stale = (): boolean => { const own = passGeneration.getStore(); return !releaseUpdatesEnabled() || (own !== undefined && own !== generation); };
 /** Aborted by the reset: the requests of a pass from before it stop rather than finish. */
 let resetSignal = new AbortController();
 /**
@@ -207,6 +213,7 @@ const handoffNote = () => path.join(app.getPath('userData'), 'updates', 'handoff
  * start that is that version, or newer, just forgets the note.
  */
 export async function restoreUpdateHandoff(): Promise<void> {
+  if (!releaseUpdatesEnabled()) return;
   let note: { version?: unknown } | null = null;
   try { note = JSON.parse(await readFile(handoffNote(), 'utf8')); } catch { return; }
   await rm(handoffNote(), { force: true }).catch(() => undefined);
@@ -218,6 +225,7 @@ export async function restoreUpdateHandoff(): Promise<void> {
 }
 
 export function startUpdateChecks(): void {
+  if (!releaseUpdatesEnabled()) return;
   void restoreUpdateHandoff();
   if (recheck) clearInterval(recheck);
   recheck = setInterval(() => void checkForUpdates(), RECHECK_MS);
@@ -244,6 +252,7 @@ function scheduleRetry(): void {
  * release (2.1.27 did, after 2.1.28 was out). A pass already running is shared, as always.
  */
 export function checkForUpdatesIfStale(now = Date.now()): Promise<void> {
+  if (!releaseUpdatesEnabled()) return Promise.resolve();
   if (status.checkedAt !== null && now - status.checkedAt < STALE_CHECK_MS) return pass ?? Promise.resolve();
   return checkForUpdates();
 }
@@ -255,6 +264,7 @@ export function checkForUpdatesIfStale(now = Date.now()): Promise<void> {
  * from downloading the same installer twice.
  */
 export function checkForUpdates(): Promise<void> {
+  if (!releaseUpdatesEnabled()) return Promise.resolve();
   if (pass) return pass;
   // The pass, its failure and its retry all belong to the reset they started under.
   const run = passGeneration.run(generation, () => runPass()
@@ -560,6 +570,7 @@ async function download(version: string, name: string, expected: string): Promis
  * The caller quits. This module still never does.
  */
 export function markInstallOnQuit(expectedVersion?: string): boolean {
+  if (!releaseUpdatesEnabled()) return false;
   if (!staged || (expectedVersion !== undefined && staged.version !== expectedVersion)) return false;
   runAfterInstall = true;
   if (status.notInstalled) set({ notInstalled: null });
@@ -632,7 +643,7 @@ function startElevated(file: string, args: string[]): Promise<boolean> {
 
 /** The version this quit installs for a person waiting to get the app back, or null. */
 export function installingVersion(): string | null {
-  return staged && runAfterInstall ? staged.version : null;
+  return releaseUpdatesEnabled() && staged && runAfterInstall ? staged.version : null;
 }
 
 /** What the handoff is doing now, for the app's "Installing" window (update-progress.ts). */
@@ -652,6 +663,7 @@ export function onInstallerTakeover(wait: () => Promise<void>): void {
 }
 
 export async function applyStagedUpdate(): Promise<void> {
+  if (!releaseUpdatesEnabled()) return;
   const ready = staged;
   const relaunch = runAfterInstall;
   staged = null;

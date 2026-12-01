@@ -1,3 +1,4 @@
+import { SOURCE_UPDATE_ONLY, usesReleaseUpdates } from '../shared/application-updates.js';
 import { CHATGPT_UNAVAILABLE } from '../shared/chat-provider.js';
 import { chatProvider, chatgptAutomationEnabled, chatgptIpcChannel, requireChatgptAutomation } from './chat-provider.js';
 import { veniceToolGateway, veniceSenderSchema } from './venice-tool-gateway.js';
@@ -2148,6 +2149,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, quitToInstall
   handle('update:all', async payload => updateAll(quitToInstall, url => shell.openExternal(url),
     async version => typeof payload === 'string' && payload === version));
   handle('update:install', async () => {
+    if (!usesReleaseUpdates(chatProvider())) throw new Error(SOURCE_UPDATE_ONLY);
     if (!markInstallOnQuit()) throw new Error('There is no downloaded update to install yet');
     logInfo('update: install requested; quitting to hand the update over');
     quitToInstall();

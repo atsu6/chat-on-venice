@@ -9,6 +9,7 @@ Start with the [English project overview](../README.md) or [日本語README](../
 | --- | --- |
 | [Getting started / はじめ方](venice-getting-started.md) | Source setup, extension installation, endpoint check and the first read-only task (日本語) |
 | [Local permission controls](venice-local-access.md) | Review or revoke one run when the Web panel is unresponsive |
+| [Updating this fork](venice-updates.md) | Update from source without applying the regular Chat On Steroids release |
 | [Roadmap](venice-progress.md) | Completed capabilities, current work and device-deferred acceptance |
 | [macOS integration evidence](venice-regression-20261201.md) | What was exercised locally, in packages and with real Venice |
 | [Images and desktop observations](venice-image-input.md) | Read-only screen scope, separate PNG attachments and validation limits |

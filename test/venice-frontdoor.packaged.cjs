@@ -73,6 +73,8 @@ require('esbuild').buildSync({
       document.getElementById('veniceWorkspaceTitle').textContent.length > 0);
     const state = await page.evaluate(() => window.api.getState());
     assert.equal(state.ok, true);
+    assert.equal(state.data.chatProvider, 'venice');
+    assert.deepEqual(state.data.update, { current: seed.APP_VERSION, latest: null, stage: 'idle', error: null, checkedAt: null });
     assert(state.data.bridge.running && state.data.bridge.port > 0);
     assert(![8765, 8766].includes(state.data.bridge.port));
     base = `http://127.0.0.1:${state.data.bridge.port}`;
@@ -195,11 +197,39 @@ require('esbuild').buildSync({
     assert.deepEqual(await response.json(), { error: 'ファイルの読み取りを許可しませんでした。' });
     assert.deepEqual(await activeRuns(), []);
     evidence.denial = { noRoots: true, allowDisabled: true, optionalScopesOff: true, liveGrants: 0 };
+    const sourceOnly = 'This Venice build is updated from its source checkout. Chat On Steroids releases do not update it.';
+    for (const method of ['downloadUpdate', 'installUpdate', 'updateAll']) {
+      const refused = await page.evaluate(method => window.api[method](), method);
+      assert.deepEqual(refused, { ok: false, error: sourceOnly });
+    }
+    assert.deepEqual(await page.evaluate(() => window.api.refreshUpdate()), { ok: true, data: true });
+    const unchanged = await page.evaluate(() => window.api.getState());
+    assert.equal(unchanged.data.update.checkedAt, null);
+    evidence.sourceUpdates = { downloadRefused: true, installRefused: true, updateAllRefused: true, noReleaseCheck: true };
+
 
     await page.locator('#workspaceSettings').click();
+    await page.locator('[data-tab="activity"]').click();
+    assert.equal(await page.locator('#veniceUpdatePolicy').isVisible(), true);
+    assert.equal(await page.locator('#veniceUpdatePolicy').textContent(), sourceOnly);
+    for (const id of ['updateNotice', 'updateGet', 'updateInstall', 'installUpdate', 'updateReadinessCard']) {
+      assert.equal(await page.locator('#' + id).isVisible(), false);
+    }
+    const policyFontSize = await page.locator('#veniceUpdatePolicy').evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+    assert(policyFontSize >= 14, 'Update instructions must remain readable: ' + policyFontSize);
+    await capture('source-update-policy-en');
     await page.locator('[data-tab="appearance"]').click();
     await page.locator('#uiLanguage').selectOption('ja');
     await page.locator('#appearanceTheme').selectOption('dark');
+    await page.locator('[data-tab="activity"]').click();
+    assert.equal(await page.locator('#veniceUpdatePolicy').textContent(), 'このVenice版はソースから手動で更新します。通常版Chat On Steroidsの更新は適用しません。');
+    const policy = await page.locator('#veniceUpdatePolicy').evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return { fontSize: parseFloat(getComputedStyle(node).fontSize), inside: rect.left >= 0 && rect.right <= innerWidth, overflow: node.scrollWidth > node.clientWidth };
+    });
+    assert(policy.fontSize >= 14); assert.equal(policy.inside, true); assert.equal(policy.overflow, false);
+    evidence.sourceUpdates.fontSize = policy.fontSize;
+    await capture('source-update-policy-ja');
     await page.locator('#backToChat').click();
     await page.locator('#veniceQuickStart').click();
     await page.waitForFunction(() => document.getElementById('veniceQuickStartTitle').textContent === 'Veniceで作業を始める');
@@ -221,12 +251,12 @@ require('esbuild').buildSync({
     evidence.restart = { sessionRetained: true, language: 'ja', theme: 'dark', liveGrants: 0 };
     await quit();
     assert.deepEqual(evidence.errors, []);
-    assert.equal(evidence.artifacts.length, 5);
+    assert.equal(evidence.artifacts.length, 7);
     for (const artifact of evidence.artifacts) assert(fs.statSync(artifact.path).size > 0);
     const result = path.join(userData, 'result.json');
     fs.writeFileSync(result, JSON.stringify(evidence, null, 2));
     assert(fs.statSync(result).size > 0);
-    console.log('PASS: packaged guide, native denial and persisted ja/dark preferences. ' + result);
+    console.log('PASS: packaged guide, native denial, source-only update policy and persisted ja/dark preferences. ' + result);
   } catch (error) {
     fs.writeFileSync(path.join(userData, 'failure.json'), JSON.stringify({ error: String(error) }, null, 2));
     throw error;
