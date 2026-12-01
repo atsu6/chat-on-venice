@@ -55,7 +55,7 @@ app.whenReady().then(async () => {
         (...args)=>{window.fixtureCalls.push({method:key,args});return ok(null)}});
       await import('/main.ts');
       const {setLanguage}=await import('/i18n.ts');
-      window.fixture={setLanguage,push:()=>handlers.get('onStateChanged')?.(state),access:rows=>{localAccess=rows;handlers.get('onVeniceRunsChanged')?.();handlers.get('onVeniceOpenSession')?.('recorded-history')},rejectRevoke:()=>{rejectRevoke=true},theme:theme=>{state.config.ui.theme=theme;handlers.get('onStateChanged')?.(state)}};
+      window.fixture={setLanguage,push:()=>handlers.get('onStateChanged')?.(state),bridge:value=>{state.bridge={...state.bridge,...value};handlers.get('onStateChanged')?.(state)},access:rows=>{localAccess=rows;handlers.get('onVeniceRunsChanged')?.();handlers.get('onVeniceOpenSession')?.('recorded-history')},rejectRevoke:()=>{rejectRevoke=true},theme:theme=>{state.config.ui.theme=theme;handlers.get('onStateChanged')?.(state)}};
       window.fixture.incompleteGit=async()=>{
         const {createFilePanel}=await import('/file-panel.ts');
         const {t}=await import('/i18n.ts');
@@ -223,6 +223,40 @@ app.whenReady().then(async () => {
       await capture('incomplete-git-'+locale);
       await js(`document.getElementById('incompleteGitCheck').remove()`);
     }
+    // Quick start is guidance: native dialog behavior, accurate local status and no implicit authority.
+    await resizeWindow(win,1280,900);await js(`window.fixture.setLanguage('en');window.fixture.theme('light');window.fixture.access([])`);
+    assert.equal(await js(`document.getElementById('veniceBridgeStatus').textContent`),'Local bridge listening on port 8766');
+    await capture('venice-entry-en-light');
+    const beforeGuide=await js(`window.fixtureCalls.length`);
+    await js(`document.getElementById('veniceQuickStart').click()`);
+    assert.equal(await js(`document.getElementById('veniceQuickStartDialog').open`),true);
+    assert.equal(await js(`document.querySelectorAll('#veniceQuickStartDialog ol > li').length`),3);
+    assert.equal(await js(`window.fixtureCalls.length`),beforeGuide);
+    await capture('quick-start-en-light');
+    const axeSource=fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');await js(axeSource);
+    const guideAxe=await js(`axe.run(document.getElementById('veniceQuickStartDialog'),{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>r.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})))`);
+    assert.deepEqual(guideAxe,[]);
+    await win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});await win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
+    await until(`!document.getElementById('veniceQuickStartDialog').open`);
+    assert.equal(await js(`document.activeElement.id`),'veniceQuickStart');
+    await resizeWindow(win,800,900);await js(`window.fixture.setLanguage('ja');window.fixture.theme('dark');document.getElementById('veniceQuickStart').click()`);
+    assert.equal(await js(`document.getElementById('veniceQuickStartTitle').textContent`),'Veniceで作業を始める');
+    await capture('quick-start-ja-narrow');
+    const guideAxeJa=await js(`axe.run(document.getElementById('veniceQuickStartDialog'),{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>r.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})))`);assert.deepEqual(guideAxeJa,[]);
+    assert.deepEqual(await js(`(()=>{const n=document.getElementById('veniceQuickStartDialog'),r=n.getBoundingClientRect(),c=document.getElementById('veniceGuideClose').getBoundingClientRect();return{overflow:n.scrollWidth>n.clientWidth,inside:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,closeVisible:c.top>=0&&c.bottom<=innerHeight}})()`),{overflow:false,inside:true,closeVisible:true});
+    const guideSetupCalls=await js(`window.fixtureCalls.slice(${beforeGuide}).map(c=>c.method)`);
+    // Existing locale delivery and retained-session tab tracking are setup, not guide actions.
+    assert.deepEqual(guideSetupCalls,['setStopNoticeTexts','setMainTexts','setUiLanguage','followSessionTab']);
+    const beforeGuideActions=await js(`window.fixtureCalls.length`);
+    await js(`document.getElementById('veniceGuideInstall').click()`);
+    assert.equal(await js(`document.getElementById('veniceQuickStartDialog').open`),false);
+    assert.equal(await js(`document.getElementById('extensionInstallDialog').open`),true);
+    await js(`document.getElementById('extensionInstallClose').click();document.getElementById('veniceQuickStart').click();document.getElementById('veniceGuideOpen').click()`);
+    assert.deepEqual(await js(`window.fixtureCalls.slice(${beforeGuideActions})`),[{method:'openLink',args:['https://venice.ai/chat/agent',{external:true}]}]);
+    await js(`window.fixture.bridge({running:false,port:null})`);
+    await until(`document.getElementById('veniceBridgeStatus').textContent==='ローカル接続を待ち受けできません。設定の「接続と履歴」を確認してください。'`);
+    await capture('quick-start-bridge-unavailable');
+    await js(`window.fixture.bridge({running:true,port:8766})`);
     const accessA={runId:'11111111-1111-4111-8111-111111111111',sessionId:'synthetic-a',sessionTitle:'Synthetic analysis A',instructionSummary:'Inspect the synthetic project and verify its result.',roots:['/synthetic/日本語のプロジェクト/long-folder-name'],tools:['core/read','core/find','core/exec_command','core/write_stdin'],screenWindowTitle:null};
     const accessB={...accessA,runId:'22222222-2222-4222-8222-222222222222',sessionId:'synthetic-b',sessionTitle:'Synthetic observation B',instructionSummary:'Read only the synthetic window; no input.',tools:['core/read','desktop/observe'],screenWindowTitle:'Synthetic fixture only'};
     await resizeWindow(win,1280,900);await js(`window.fixture.setLanguage('en');window.fixture.theme('light');window.fixture.access(${JSON.stringify([accessA,accessB])})`);
@@ -262,9 +296,9 @@ app.whenReady().then(async () => {
     assert.equal(await js(`document.activeElement.id`),'openVenice');
     await capture('local-access-cleared-ja-narrow');assert.ok(await insideViewport('#openVenice'));
     const errors=await js('window.fixtureErrors');assert.deepEqual(errors,[]);
-    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,localPermissionRevocation:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,incompleteGitSnapshot:true,sharedStoredApiKeys:true,retainedCheckoutReview:true,preservedCoreStylePreferences:true,locales:['en','ja'],widths:[1280,800],errors};
+    const result={renderer:'production renderer source in real Electron; synthetic backend',retainedHistory:true,retiredActionsHidden:true,sharedAccess:true,quickStartGuide:true,quickStartAxeViolations:{en:guideAxe,ja:guideAxeJa},localPermissionRevocation:true,sharedGeneral:true,preservedLegacyPreferences:true,openVenice:true,extensionInstallation:true,sharedPluginConnection:true,sharedConnectionAndStorage:true,incompleteGitSnapshot:true,sharedStoredApiKeys:true,retainedCheckoutReview:true,preservedCoreStylePreferences:true,locales:['en','ja'],widths:[1280,800],errors};
     fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(result,null,2));
-    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','connection-en-desktop.png','connection-ja-narrow.png','recording-storage-en-desktop.png','recording-storage-ja-narrow.png','incomplete-git-en.png','incomplete-git-ja.png','stored-keys-en-desktop.png','stored-keys-ja-narrow.png','retained-checkouts-en-desktop.png','retained-checkouts-ja-narrow.png','local-access-collapsed-en.png','local-access-en-light.png','local-access-ja-narrow.png','local-access-retry-ja-narrow.png','local-access-revoked-ja-narrow.png','local-access-cleared-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
+    for(const name of ['history-en-dark.png','access-en-dark.png','history-ja-narrow.png','general-en-dark.png','general-ja-narrow.png','installation-en-desktop.png','installation-ja-narrow.png','plugins-ja-narrow.png','plugin-connection-ja-narrow.png','connection-en-desktop.png','connection-ja-narrow.png','recording-storage-en-desktop.png','recording-storage-ja-narrow.png','incomplete-git-en.png','incomplete-git-ja.png','stored-keys-en-desktop.png','stored-keys-ja-narrow.png','retained-checkouts-en-desktop.png','retained-checkouts-ja-narrow.png','venice-entry-en-light.png','quick-start-en-light.png','quick-start-ja-narrow.png','quick-start-bridge-unavailable.png','local-access-collapsed-en.png','local-access-en-light.png','local-access-ja-narrow.png','local-access-retry-ja-narrow.png','local-access-revoked-ja-narrow.png','local-access-cleared-ja-narrow.png','results.json'])assert.ok(fs.statSync(path.join(output,name)).size>0,name);
     console.log('PASS: Venice workspace, General preferences, retained history and shared access. '+output);
   } finally {win?.destroy();await server?.close()}
   app.exit(0);

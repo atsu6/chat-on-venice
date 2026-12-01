@@ -5367,11 +5367,30 @@ select option::checkmark { order: 1; margin-inline-start: auto; color: var(--ink
 /* Main owns the provider. Hide retired controls even if an older renderer paint toggles hidden. */
 html[data-chat-provider="venice"] [data-chatgpt-only] { display: none !important; }
 html[data-chat-provider="venice"] .composer-dock { margin-bottom: 20px; border-bottom-width: 1px; border-radius: 16px; }
-.venice-workspace-entry { display: flex; align-items: center; gap: 16px; margin: 0; padding: 14px 16px; }
+.venice-workspace-entry { display: grid; gap: 14px; padding: 16px; }
 .venice-workspace-entry[hidden] { display: none; }
-.venice-workspace-entry p { flex: 1; margin: 0; font-size: 14px; line-height: 1.6; color: var(--soft); }
-.venice-workspace-entry button { flex: none; }
-@media (max-width: 850px) { .venice-workspace-entry { align-items: flex-start; flex-direction: column; gap: 10px; } }
+.venice-workspace-copy h2 { margin: 0 0 5px; font-size: 16px; font-weight: 650; }
+.venice-workspace-copy p { margin: 0; color: var(--soft); font-size: 14px; line-height: 1.6; }
+.venice-workspace-copy .venice-bridge-status { margin-top: 4px; }
+.venice-workspace-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.venice-workspace-actions .btn { min-height: 40px; padding: 8px 14px; font-size: 14px; }
+.venice-workspace-actions > .btn:not(.btn-solid):not(.btn-quiet) { border: 1px solid var(--line); }
+.venice-quick-start { margin: auto; inset: 0; width: min(640px, calc(100vw - 40px)); max-height: calc(100dvh - 48px); padding: 28px; overflow-y: auto; border: 1px solid var(--edge); border-radius: var(--r-lg); background: var(--card); color: var(--ink); }
+.venice-quick-start::backdrop { background: #0008; }
+.venice-quick-start header { padding: 0; border: 0; min-height: 40px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.venice-quick-start h2 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -.5px; line-height: 1.3; }
+.venice-quick-start p { margin: 12px 0 0; color: var(--soft); font-size: 15px; line-height: 1.65; }
+.venice-guide-steps { display: grid; gap: 22px; margin: 28px 0; padding-left: 24px; }
+.venice-guide-steps li { padding-left: 8px; }
+.venice-guide-steps li::marker { color: var(--soft); font-size: 15px; }
+.venice-guide-steps h3 { margin: 0; font-size: 16px; font-weight: 650; }
+.venice-guide-steps p { margin-top: 5px; }
+.venice-quick-start .venice-guide-privacy { padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }
+.venice-quick-start footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.venice-quick-start .btn { min-height: 40px; font-size: 14px; }
+.venice-workspace-actions .btn-solid, .venice-quick-start .btn-solid { background: var(--ink); color: var(--page); border: 1px solid var(--ink); }
+.venice-workspace-actions .btn-solid:hover:not(:disabled), .venice-quick-start .btn-solid:hover:not(:disabled) { background: var(--ink); color: var(--page); filter: brightness(.9); }
+@media (max-width: 600px) { .venice-quick-start { padding: 20px; } .venice-quick-start h2 { font-size: 22px; } }
 
 html[data-chat-provider="venice"] .composer-dock:has(#veniceRunAccess:not([hidden])) { flex-shrink: 0; }
 .venice-run-access { padding: 10px 16px; border-top: 1px solid var(--line); }

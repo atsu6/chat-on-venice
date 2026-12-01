@@ -1087,9 +1087,12 @@
             </div>
             <div class="composer-dock" id="composerDock"><div class="composer-dock-body"><div class="background-exec-status" id="backgroundExecStatus" role="status" hidden><i class="ico ph ph-terminal-window" aria-hidden="true"></i><span class="queue-label"></span><span class="background-exec-time"></span><svg class="disclosure-chevron background-exec-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false" hidden><path d="M6 3.5 10.5 8 6 12.5"></path></svg><button class="background-exec-stop" type="button"><i class="ico ph ph-power" aria-hidden="true"></i><span></span></button></div><div class="sr-only" id="backgroundExecLiveStatus" role="status" aria-live="polite" hidden></div><div class="background-exec-list" id="backgroundExecList" role="list" hidden></div><section class="user-requests" id="userRequests" hidden></section><section class="agent-plan" id="agentPlan" aria-label="Agent task plan" hidden></section><div id="branchDraft" class="branch-draft" role="status" hidden></div><div id="editDraft" class="edit-draft" role="status" hidden></div><div id="recoveryStatus" role="status" hidden></div><div id="finishQueue" aria-label="Queued tasks" hidden></div><div id="scheduleLine" class="schedule-line" role="status" hidden><i class="ico ph ph-clock" aria-hidden="true"></i><span id="scheduleLineText"></span><button class="dock-action" id="scheduleLinePause" type="button"></button><button class="dock-action" id="scheduleLineEdit" type="button"></button></div>
             <section class="venice-workspace-entry" id="veniceWorkspaceEntry" hidden>
-              <p id="veniceWorkspaceHelp"></p>
-              <button class="btn" id="openVenice" type="button"></button>
-              <button class="btn btn-quiet" id="veniceInstallExtension" type="button">Install browser extension</button>
+              <div class="venice-workspace-copy"><h2 id="veniceWorkspaceTitle"></h2><p id="veniceWorkspaceHelp"></p><p class="venice-bridge-status" id="veniceBridgeStatus" role="status"></p></div>
+              <div class="venice-workspace-actions">
+                <button class="btn btn-solid" id="openVenice" type="button"></button>
+                <button class="btn" id="veniceInstallExtension" type="button">Install browser extension</button>
+                <button class="btn btn-quiet" id="veniceQuickStart" type="button" aria-haspopup="dialog" aria-controls="veniceQuickStartDialog"></button>
+              </div>
             </section>
             <section class="venice-run-access" id="veniceRunAccess" hidden></section>
             </div></div>
@@ -1414,6 +1417,17 @@
       </form>
     </dialog>
     <script type="module" src="./main.ts"></script>
+    <dialog class="venice-quick-start" id="veniceQuickStartDialog" aria-labelledby="veniceQuickStartTitle" aria-describedby="veniceQuickStartIntro">
+      <header><h2 id="veniceQuickStartTitle"></h2><button class="btn btn-quiet" id="veniceGuideClose" type="button"></button></header>
+      <p id="veniceQuickStartIntro"></p>
+      <ol class="venice-guide-steps">
+        <li><h3 id="veniceGuideConnectTitle"></h3><p id="veniceGuideConnectBody"></p></li>
+        <li><h3 id="veniceGuideTaskTitle"></h3><p id="veniceGuideTaskBody"></p></li>
+        <li><h3 id="veniceGuideAccessTitle"></h3><p id="veniceGuideAccessBody"></p></li>
+      </ol>
+      <p class="venice-guide-privacy" id="veniceGuidePrivacy"></p>
+      <footer><button class="btn" id="veniceGuideInstall" type="button"></button><button class="btn btn-solid" id="veniceGuideOpen" type="button"></button></footer>
+    </dialog>
     <dialog class="plugin-dialog extension-install-dialog" id="extensionInstallDialog" aria-labelledby="extensionInstallTitle">
       <div class="plugin-dialog-head"><h2 id="extensionInstallTitle">Install browser extension</h2><button class="btn" id="extensionInstallClose" type="button">Close</button></div>
       <div class="plugin-dialog-body" id="extensionInstallBody"></div>

@@ -1,3 +1,4 @@
+import { initVeniceQuickStart } from './venice-quick-start.js';
 import type { AppState } from '../shared/types.js';
 import { chatgptUiAvailable } from '../shared/chat-provider.js';
 import { t, ui } from './i18n.js';
@@ -23,8 +24,14 @@ export function applyProviderWorkspace(state: AppState): void {
   const entry = document.getElementById('veniceWorkspaceEntry');
   if (!entry) return;
   entry.hidden = false;
+  const bridge = state.bridge;
+  ui(document.getElementById('veniceBridgeStatus')!, 'textContent', () => bridge.running && bridge.port !== null
+    ? t('Local bridge listening on port {0}', [bridge.port])
+    : t('Local bridge unavailable. Check Connection & history in Settings.'));
   if (entry.dataset.ready) return;
   entry.dataset.ready = 'true';
+  initVeniceQuickStart();
+  ui(document.getElementById('veniceWorkspaceTitle')!, 'textContent', () => t('Your local workspace'));
   ui(document.getElementById('veniceWorkspaceHelp')!, 'textContent', () => t('Run tasks from the Venice page panel. Approvals, files and history stay here.'));
   const open = document.getElementById('openVenice')!;
   ui(open, 'textContent', () => t('Open Venice'));
