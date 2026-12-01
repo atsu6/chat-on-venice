@@ -65,7 +65,7 @@ env -u ELECTRON_RUN_AS_NODE CLF_BRIDGE_PORTS=8878 \
 ## 残る受け入れ
 
 - **Windows**：後続`721b44ed`でVenice観測の入口を接続した。対応環境でnative・通知・パッケージ起動を確認する必要がある。
-- **Linux**：実機未確認に加え、`linux_observe`のstring ID / AT-SPI / display screenshot契約をVeniceへ接続するアダプターが未実装。実装の不足と実機証拠の不足を分けて扱う。
+- **Linux**：後続`0684c558`でread-onlyアダプターを実装した。string ID / AT-SPIとdisplay screenshotの契約を維持し、合成contractは成功。native・OS通知・パッケージ起動は対応OSでの実測が必要。
 
 attestation輸送は別管理の保留、Chat On Steroidsへの既存PR用ブランチは凍結したまま。
 
@@ -86,3 +86,16 @@ attestation輸送は別管理の保留、Chat On Steroidsへの既存PR用ブラ
 修正後の新規全体実行は **10,771 passed / 0 failed / 222 skipped、545 passed / 20 skippedファイル（565）**、CJS **155 passed / 0 failed / 0 skipped**。前回から新規13ケースだけ増え、既存ファイルのcase数・statusの変化は0。型チェック・build、Macの実native全連結1回も成功し、11 canonical tool calls、stdin / poll / replay / 別run Stop分離を確認した。PNGは640×416 / 46,044 bytesで目視済み。
 
 検証根拠は`outputs/venice-windows-observe-20261201/{full.json,full.log,test-count-delta.json,native/}`。Windows選択を必須assertにした合成テストであり、Windows実機の観測成功とは扱わない。この追補では追加の実Venice送信・通常版停止・pushは0。既存の実モデル3/3を、新候補で再送した結果として数え直さない。Windows実機とLinuxアダプター／実機を残して11は進行中。
+
+
+## 後続のLinux接続 — LINUX-OBSERVE-20261201-1
+
+`0684c558`で、Linuxの既存read-only観測をVeniceの`desktop/observe`へ接続した。`snapshot`は返された文字列IDを指定する文字観測、`screenshot`はdisplay 0の画面全体であり、ウィンドウ限定画像へ言い換えない。別のLinux opt-inとscreen同意、既存のbrowser / 自アプリ除外・ref検証を維持し、native入力は登録しない。
+
+23件の新規Vitestと2件の新規CJSを追加。合成画像で再現した、圧縮が小さくても400万画素を超える場合と、PNGのbyte数がledgerを超える場合を修復した。Veniceの既存700KB / 400万画素以内へ、取得済みPNGだけを縮小する。通常MCPの画像予算は維持する。inventoryの待機中にrevokeされた場合はsnapshotを始めず、portal待機中の失効・screen喪失・opt-in OFFは画像を返さない。
+
+新規全体1回は **10,794 passed / 0 failed / 222 skipped、546 passed / 20 skippedファイル（566）**、CJS **157 passed / 0 failed / 0 skipped**。前回10,771＋23＝10,794、CJS155＋2＝157。全ファイルのcase/status比較で他の増減は0、既存skipも不変。型チェック・build成功。
+
+Macの既存native全連結を再実行し、11 canonical callsとstdin / poll / replay / Stop分離、640×416 / 46,044-byte PNGが成功。独立Chromiumの画像UIも2合成turn・1 observe・外部通信0で成功し、明色と390px暗色の実描画を目視した。画像／JSONは`outputs/venice-linux-observe-20261201/{native,visual}/`、全体と収支は同ルートの`full.json` / `full.log` / `test-count-delta.json`。既存の見た目・文言・操作は変えていない。
+
+Linuxのbackendは合成応答であり、Linuxネイティブ画面・実モデルの新規試行には数えない。Windows / Linux実機を残して11は進行中。通常版維持、追加Venice送信・push / PR操作0。

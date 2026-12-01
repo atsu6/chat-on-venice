@@ -4987,3 +4987,24 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 ### 次に確認したいこと
 
 - Linuxは既存の独立opt-in、string window ID / process identity、read-only AT-SPIとdisplay画像の範囲を維持して接続する。Windowsは対応OSで実native観測／通知／パッケージ起動を測る。11は進行中。使用済みの実モデル送信枠は再利用せず、通常版維持・pushなしを継続する。
+
+
+## 2026-12-01 — Linuxのread-only観測をVeniceへ接続（LINUX-OBSERVE-20261201-1）
+
+### 分かったこと
+
+- `0684c558`で`desktop/observe`を既存Linux観測へ接続した。既存schema / handlerを`registerLinuxDesktopObservationTool`へ分離し、Veniceは読取名だけをaliasする。numeric window backendは使わず、`what: snapshot`と文字列`window_id`でAT-SPI文字観測、`what: screenshot, display: 0`で画面全体のPNGとする。モデル向けguideにも違いを反映した。
+- 独立したLinux opt-inとscreen同意・live Screen、所有document / run、既存のbrowser / 自アプリ除外、ref検証・エラー伏字を維持する。OFF時はCLI version/nativeに触れる前に拒否する。input / clipboard / browser toolは登録しない。通常Linux registrarのplatform / opt-in guard、`linux_act`のschema / 本文は不変。通常MCPの公開名と画像予算も検査で保持した。
+- 新規fail-firstは未接続で16失敗 / 4成功。接続後の画像負例は、3200×1800の圧縮PNGが400万画素を超え、別の合成noise PNGがledger上限で`RESULT_TOO_LARGE`になる2件を再現した。Venice呼出しだけ、元の認可済みPNGを1280 / 960 / 640 / 320 boxで縮小して既存700,000 bytes / 400万画素 / 各辺4096以内へ収める。別のportal要求は出さず、scopeはdisplayのままsource寸法とresizedを返す。
+- 既存Linuxのrefusal境界でVeniceのrun authorityも確認する。inventory待機中にrevokeされたら後続snapshotを始めず、portal待機中のrevoke・screen喪失・opt-in OFFは画像を公開しない。これらと文字列ID・誤ったOS引数・不正PNG・別document・再取得・canonical attributionを23件の新規Vitestで検査した。CJSはLinux snapshotの文字配送とdisplay PNGの別添付・本文／履歴へのbase64非混入を2件追加した。
+- 最終候補で全体`npm test`を1回実行し、**10,794 passed / 0 failed / 222 skipped、546 passed / 20 skippedファイル（566）**、CJS **157 passed / 0 failed / 0 skipped**。前回10,771＋新規23＝10,794、CJS155＋新規2＝157。全ファイルのcase/status比較で他の変化0。削除・skip追加・assert / timeout緩和は0。既存テストはLinuxの新しいschemaを明示検査する形と、追加したcurrentCall依存をnormal MCPのnull originとしてmockする形へ合わせた。
+- typecheck / build成功。Macの既存native harnessも11 canonical calls・stdin / 空poll / replay・A StopでB生存・両run終了、640×416 / 46,044-byte PNGで成功。独立headless Chromiumの画像UIは2合成turn・1 observe・外部通信0、明色／390px暗色と実PNG添付・折畳み・横スクロールを確認した。実画面を目視し、既存のUI・配色は据え置いた。
+- 根拠はGit除外の`outputs/venice-linux-observe-20261201/`。初回／画像負例ログ、`full.json` / `full.log` / `test-count-delta.json`、`typecheck-final.log` / `build.log`、`native/` / `visual/`を保存する。通常版は維持し、実Venice追加送信・push / PR操作0。
+
+### 不明なこと
+
+- LinuxのAT-SPI / portal・WindowsのUIA / WGC、両OSのOS通知・パッケージ起動は対応OSで実行していない。Linux backendは合成応答であり、Mac上のcontract成功をnative受け入れへ数えない。Chrome上の開発拡張の再読み込み・実Veniceへの反映も今回行っていない。
+
+### 次に確認したいこと
+
+- 観測アダプターの実装不足は解消した。11はWindows / Linuxのnative・通知・パッケージ実機受け入れを残して進行中。対応環境でread-onlyの範囲を保って実測し、display画像をwindow限定とは扱わない。使用済みの実モデル枠は再利用せず、通常版維持・pushなしを継続する。

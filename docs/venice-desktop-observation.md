@@ -46,4 +46,32 @@ Thirteen new portable cases explicitly select the Windows registrar and check th
 
 Fresh full tests: **10,771 passed / 0 failed / 222 skipped; 545 passed / 20 skipped files (565)**. The only per-file count change from the previous full report is the new file's 13 cases. CJS remains **155 passed / 0 failed / 0 skipped**. Typecheck/build and the existing full macOS native harness passed again; the latter recorded 11 canonical calls, one 640×416 / 46,044-byte native PNG, stdin/poll/replay and owner-isolated Stop. The PNG was visually inspected. Evidence: `outputs/venice-windows-observe-20261201/`.
 
-Linux is **not merely awaiting native verification**. Its existing `linux_observe` uses string `window_id`/AT-SPI snapshots and a separate display screenshot contract, unlike this numeric-window observation vocabulary. A Venice adapter is still required before Linux end-to-end acceptance. Do not register macOS/Windows native observation on Linux or relabel a display image as a window capture. No Linux authority or opt-in has been changed.
+At the time of this Windows check, Linux still needed an adapter, not merely native verification: `linux_observe` uses string `window_id`/AT-SPI snapshots and a separate display screenshot contract. The following Linux implementation resolves that wiring gap without registering the numeric-window backend or relabeling display pixels as a window capture.
+
+
+## Linux: read window text or inspect a display — LINUX-OBSERVE-20261201-1
+
+To read a Linux window, first enable the existing **Allow native Linux Desktop access** opt-in and **See the screen**, then approve this run's separate screen checkbox. The existing backend requires Linux `agent-desktop` 1.0.2. No stored setting is enabled by the adapter; screen, write, shell and native control remain independent.
+
+`0684c558` connects `desktop/observe` to the extracted `registerLinuxDesktopObservationTool`. It reuses the existing Linux schema, native owner, browser/own-app exclusions, process/ref checks and error sanitization. Start with a window inventory, then pass a returned **string** ID for text:
+
+```js
+desktop/observe({what: "windows"})
+desktop/observe({what: "snapshot", window_id: "<returned string id>"})
+```
+
+The snapshot has no image. An explicit screenshot is a different operation:
+
+```js
+desktop/observe({what: "screenshot", display: 0})
+```
+
+This captures the **whole display**, not that window. Its result retains `scope: "display"`, source dimensions and resized dimensions. macOS/Windows-style `window` arguments are rejected, never translated into a display screenshot. Display 1 is refused. Portal denial is not retried. The macOS host-only pinned-window policy remains unsupported/fail-closed on Linux.
+
+For Venice calls only, oversized PNGs are resized in memory to the existing 700,000-byte / 4,000,000-pixel UI budget (each side at most 4096). The bounded attempts use 1280/960/640/320-pixel boxes, without enlargement, against the original authorized pixels; there is only one native capture. Ordinary MCP retains its original `linux_observe` name and image budget. Its `linux_act` schema/body and the ordinary platform/opt-in registration guard are unchanged.
+
+Run authority is rechecked at the existing Linux refusal boundaries, including after version/inventory waits and image processing. Revocation while inventory is pending prevents the following snapshot; revocation, opt-in OFF or screen loss during a portal wait withholds pixels. The Venice registrar never registers Linux input, clipboard or browser tools, even with control exposed. An OFF Linux opt-in produces an explicit refusal before version/native access.
+
+**Validation on this Mac:** 23 new portable contracts and 2 new CJS cases pass; native Linux replies are synthetic. Fresh full results: **10,794 passed / 0 failed / 222 skipped; 546 passed / 20 skipped files (566)**, plus **157 CJS passed / 0 failed / 0 skipped**. Typecheck/build pass. Existing real macOS native chaining, stdin/poll/replay/Stop and isolated Chromium image receipt/light/dark/390px checks also pass after this change. No Linux-native or real-model success is claimed for these tests. Evidence: `outputs/venice-linux-observe-20261201/`.
+
+Windows/Linux native observation, OS notifications and packaged startup still require corresponding OS environments. Existing macOS real-model results are retained as their original trials; this task made no Venice sends.

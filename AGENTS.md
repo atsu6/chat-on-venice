@@ -7346,6 +7346,7 @@ Chat On Steroids の接続先を ChatGPT から venice.ai に差し替える。
   保存済みhandoff / retry / exact default・recorded model labelと共通context / Core plan / requests / Stopを維持する。
   廃止台帳は`docs/venice-compact-ui-retirement.md` / `docs/venice-model-ui-retirement.md`。互換APIの保存値を消して整理の代用にしない。
 - VeniceのDesktop公開はread-only `desktop/observe`のみ。screenはrunの独立同意・既定OFFで、生きたSee the screen権限も必要。
+  `registerVeniceDesktopTools`がMac / Windowsの共通native読取とLinuxの既存read-only観測を選ぶ。Linuxの独立opt-inを維持し、string window IDのsnapshotとdisplay画像を区別する。
   Desktop schemaはadmission後に読み込み、kernel定数との循環を作らない。control / clipboardへ拡張しない。
   PNGは1枚・700,000 bytes・400万画素までの別添付。base64を本文 / ブラウザー履歴へ入れず、未知UI / 未確定添付を自動再送しない。
   native / 合成File受付と実Veniceの画像理解を区別する。詳細は統合計画§20と`docs/venice-image-input.md`。
