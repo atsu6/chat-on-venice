@@ -183,8 +183,9 @@ const verificationArg = z
   })
   .strict();
 
-export function registerMacOSDesktopTools(reg: SurfaceRegistrar): void {
-  const { ctx, caps, exposedCaps } = reg;
+/** Read-only vocabulary over the common macOS/Windows native observation owner. */
+export function registerDesktopObservationTool(reg: SurfaceRegistrar): void {
+  const { exposedCaps } = reg;
 
   // ---------------------------------------------------------------- observe
 
@@ -390,6 +391,11 @@ export function registerMacOSDesktopTools(reg: SurfaceRegistrar): void {
         })
     );
   }
+}
+
+export function registerMacOSDesktopTools(reg: SurfaceRegistrar): void {
+  registerDesktopObservationTool(reg);
+  const { ctx, caps, exposedCaps } = reg;
 
   // --------------------------------------------------------------- computer
 

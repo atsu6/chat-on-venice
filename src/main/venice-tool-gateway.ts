@@ -409,7 +409,7 @@ async function executeLocalTool(request: VeniceToolCallRequest, grant: VeniceRun
   const reg = createRegistrar(null, { roots, caps, exposedCaps: { ...caps, read: true, create: true, edit: true, move: true, deleteFile: true, command: true, search: true, screen: true, control: false }, readOnly: config.readOnly,
     exposedFind: true, sessionTools: false, agentTools: false }, request.surface);
   // Desktop schemas depend on kernel constants; load them after the host call is admitted.
-  if (request.surface === 'desktop') (await import('./mcp/tools-desktop.js')).registerDesktopTools(reg);
+  if (request.surface === 'desktop') (await import('./mcp/tools-desktop.js')).registerVeniceDesktopTools(reg);
   else registerCoreTools(reg);
   return reg.invokeHostAdmitted(request.tool, args, { type: 'venice', read: grant.tools.includes('core/read'), write: grant.write === true, shell: grant.shell === true, screen: grant.screen === true, screenWindow: grant.screenWindow, stdinOpen, exec, preview, runId: grant.runId,
     sessionId: grant.sessionId, callId: request.callId, roots, current });

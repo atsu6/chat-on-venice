@@ -1,6 +1,6 @@
 /** Platform-specific Desktop contracts share the same native execution owners. */
 import type { SurfaceRegistrar } from './kernel.js';
-import { registerMacOSDesktopTools } from './tools-desktop-macos.js';
+import { registerMacOSDesktopTools, registerDesktopObservationTool } from './tools-desktop-macos.js';
 import { registerWindowsDesktopTools } from './tools-desktop-windows.js';
 import { registerBrowserTools } from './tools-browser.js';
 import { desktopAutomationSupported } from '../platform.js';
@@ -16,4 +16,9 @@ export function registerDesktopTools(reg: SurfaceRegistrar): void {
     if (process.platform === 'win32') registerWindowsDesktopTools(desktop);
     else registerMacOSDesktopTools(desktop);
   }
+}
+
+/** Venice exposes one read-only vocabulary, not each platform's control surface. */
+export function registerVeniceDesktopTools(reg: SurfaceRegistrar, platform: NodeJS.Platform = process.platform): void {
+  if (desktopAutomationSupported(platform)) registerDesktopObservationTool(guardDesktopTools(reg));
 }

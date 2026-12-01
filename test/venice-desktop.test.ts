@@ -10,7 +10,7 @@ vi.mock('electron', () => ({ safeStorage: {
 vi.mock('../src/main/mcp/tools-desktop.js', async () => {
   const { registerMacOSDesktopTools } = await import('../src/main/mcp/tools-desktop-macos.js');
   const { guardDesktopTools } = await import('../src/main/mcp/desktop-caller.js');
-  return { registerDesktopTools: (reg: import('../src/main/mcp/kernel.js').SurfaceRegistrar) => registerMacOSDesktopTools(guardDesktopTools(reg)) };
+  return { registerVeniceDesktopTools: (reg: import('../src/main/mcp/kernel.js').SurfaceRegistrar) => registerMacOSDesktopTools(guardDesktopTools(reg)) };
 });
 import { veniceToolGateway as gateway, type VeniceSender } from '../src/main/venice-tool-gateway.js';
 import { createRegistrar } from '../src/main/mcp/kernel.js';
