@@ -1,7 +1,7 @@
 {
   "name": "chat-on-steroids",
   "version": "2.1.55",
-  "description": "Local coding bridge for ChatGPT over MCP, with native desktop control and approved-folder capability limits.",
+  "description": "A Venice browser workspace for local files, commands and read-only desktop observations, with native approval and history.",
   "license": "MIT",
   "author": "Chat On Steroids",
   "homepage": "https://github.com/totec448-spec/chat-on-steroids",

@@ -5034,3 +5034,31 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 
 - Macの日常運用改善を継続する。既存のgrant32件・結果台帳256件・予約512件の上限は変更せず、取り消しで枠が空くとは案内しない。長期利用時の上限到達と回復は、同一callIdの二重実行防止・保存済み結果の再取得を維持する範囲で別に検討する。
 - 他OS実機は対応機材が用意できた時点で再開する。通常版を維持し、追加実Venice送信とpushは別の承認があるまで行わない。使い方と再実行手順の正本は`venice-local-access.md`。
+
+
+## 2026-12-01 — Venice版の初回導線・README・GitHub紹介文（FRONTDOOR-20261201-1）
+
+### 分かったこと
+
+- 元のREADMEはChat On SteroidsのChatGPT版のままで、元プロジェクトのinstaller、削除済みGoal / worker、ChatGPTへの接続を案内していた。Venice版の英語READMEと日本語README、最初の合成ファイル1件のガイド、docs入口へ置き換えた。元プロジェクトと貢献者へのcredit・MITを保持し、旧setup / tool / release文書は元製品の参考資料として区別する。
+- UIは既存のtonalな明暗・system font・ferroマークを維持し、Open Veniceを主操作にした。使い方は3ステップのnative dialogへ分離する。許可フォルダー・shellの独立性とフォルダー外／networkへの権限、画面のread-only範囲、Veniceへ送られるデータをREADME・ガイドと揃えた。設計の正本は`DESIGN.md`。Referoの接続toolはなく、既存renderer / 拡張導入画面とbundled copywriting / craft referencesを使った。
+- `provider-workspace.ts`は実bridgeの待受可否とportだけを表示し、paired / presentをVeniceの接続成功にしない。`venice-quick-start.ts`は既存Open / 拡張導入のbuttonを使うだけで、grant・送信・設定保存・OS同意を開始しない。新規13キーをja/enへ登録し、他言語は既存fallbackを維持した。
+- 実Electronの初版検査で、Esc後のフォーカス復帰漏れを検出した。close時に使い方buttonへ戻し、別dialogが開いているときはそのfocusを奪わない形へ修正した。実画像ではglobal resetでdialogが左上へ寄っていたため、margin / insetで中央へ配置し、主操作を既存ink / page tokenで明確にした。既存の共通UIや配色は作り直していない。
+- 新しいharnessの無操作検査は、言語変更に伴う既存3種の文言同期と、保持sessionのtab追跡1件を混同して赤になった。生ログと既存ownerを確認し、setupの4 methodを正確に固定したうえで、ガイド自身の操作は既存Open URLの1件だけと検査する。既存の共有UI・許可取り消しのassertは保持し、timeoutも変更しない。
+- 既存のworkspace harnessを専用Electronで実行し、日英・明暗・1280 / 800px、native Escとfocus復帰、拡張導入dialogへの受け渡し、Open URL、bridge停止表示、例外0、ガイドを対象としたaxeのWCAG A / AA / 2.1 AA違反0（日英）を確認した。29枚のfresh PNGと結果JSONを保存し、既存の履歴・共有設定・権限一覧の検査も成功した。
+- README用のPNG2枚は、同じ実renderer＋合成backendからの生成物。存在・非0・今回source変更後のmtimeを確認し、`docs/images/venice-quick-start-{en,ja}.png`へ意図して収録した。個人UIやlive chatを含む実fixtureではない。日英READMEをローカルのMarkdownで描画し、1280 / 390px・画像読込・横はみ出し0・外部request0を確認して目視した。Playwright同梱browserが未導入だったため、既存検査と同じインストール済みChromeを隔離headlessで使用した。追加インストールはしていない。
+- 新規テストはガイド8件と公開文書4件。旧hostでの非起動、listener重複なし、読み取り専用の待受表示、誤った接続成功表示の禁止、直接カタログ登録、導入／Openへの受け渡し、文書リンク・PNG・About文とpackage metadataの一致、productName / appIdのリテラル比較を固定した。新規fixtureのmock型がTS7でconstructableとのunionになりtypecheckが失敗したため、callable型を推論するconst mockへ修正した。判定は変えていない。
+- `package.json`のdescriptionをVenice版へ合わせた。homepageの変更は既存Linux配布metadataの契約に反したため撤回し、元の値を維持する。version・productName・appId・既存更新処理も変更していない。GitHub Aboutの英日説明・Website・Topicsは`docs/github-description.md`の掲載文案までで、GitHub設定・公開ページは未変更。
+- 全体初回は10,825成功 / 2失敗 / 222 skip。失敗は`test/packaging.test.ts`の既存Linux metadata / AppImageケースとmacOS最低要件ケースだった。homepage変更を撤回し、READMEへmacOS 13 Ventura以上の宣言を復元した。単独の該当32件で、前者に隠れていたLinuxの`--no-sandbox` / unprivileged user namespacesの説明欠落も検出し、元のsecurity記録に沿って日英READMEへ復元した。元のpackagingテストは変更せず、文書4件を含む36件が成功した。初回全体は`full-first.json` / `full-first.log`に保持し、配布契約を戻した新候補で全体を再実行した。
+- UI実装は`7abc8d04`。配布契約とREADMEの不足を戻した最終候補で全体`npm test`を1回実行し、**10,827 passed / 0 failed / 222 skipped、550 passed / 20 skippedファイル（570）**、CJS **157 passed / 0 failed / 0 skipped**。前回10,815＋新規12＝10,827。全ファイルのcase数／status収支で追加2ファイル以外の変化0、削除・skip追加・既存assert / timeout緩和は0。型チェックと最終buildも成功。本文の配布最低要件とLinux fallbackの復元後、READMEの4描画も再確認した。最新結果は`full.json` / `full.log` / `test-count-delta.json`、`typecheck-final.log` / `build-final.log`。
+- 根拠はGit除外の`outputs/venice-frontdoor-20261201/`。`electron-acceptance.log`、`electron/{results.json,artifacts.json,*.png}`、`readme-preview-final.log` / `readme/{results.json,*.png}`、`new-tests-final.log`と型／build／全体のログを保持する。初版の型・focus・harness・browser不足の失敗ログも残す。
+
+### 不明なこと
+
+- この新しいUIを含むパッケージ版と、新しいMacの空checkoutからの導入全体は未実施。既存環境でのbuild・実renderer・文書検査と、新規利用者による手動導入は区別する。Windows / Linux実機は引き続き機材待ちの別枠。
+- 実Veniceの追加送信、課金modelの検証、GitHubへの公開反映は実施していない。元の実モデル3/3や旧パッケージ起動を、新UIでの新しい受け入れには数えない。
+
+### 次に確認したいこと
+
+- 新しい案内とローカル許可UIがパッケージ版でも使えるか確認する。配布前には同じproductName / appIdと既存更新処理を持つ点を踏まえ、通常版の置換を伴わない形を別に判断する。
+- README／GitHub説明を公開する場合は、対象が`atsu6/chat-on-venice`であることと公開内容を日本語で確認する。通常版維持・pushなしを継続し、Chat On Steroidsの公開リポジトリや既存PRは触らない。

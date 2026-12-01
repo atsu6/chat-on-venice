@@ -17,8 +17,10 @@ Windowsは`721b44ed`、Linuxは`0684c558`で観測gatewayを接続済み。Linux
 両OSのnative・通知・パッケージ実機は未確認で、利用者判断により機材待ちの別枠へ延期した。Mac開発の待ち条件にはしない。
 
 `b4689aed`で、アプリ側の**ローカル許可一覧・対象runだけの取り消し**を追加した。Webパネルが固まっても、所有コマンドを終了できる。
-最新の全体は**10,815成功 / 0失敗 / 222 skip、548成功・20 skipファイル（568）**、CJS157成功。typecheck / buildと実Electronも成功。
+最新の全体は**10,827成功 / 0失敗 / 222 skip、550成功・20 skipファイル（570）**、CJS157成功。typecheck / buildと実Electronも成功。
 使い方・失敗時の再試行・停止範囲は`venice-local-access.md`。実Veniceの追加送信・通常版停止・pushは行っていない。
+
+`7abc8d04`で初回導線とnativeの3ステップガイドを追加した。日英README・実画面・はじめ方・docs入口・GitHub About文案も整備。待受portとVenice実行成功を区別し、公開説明はローカル文案に留める。詳細は`venice-getting-started.md`と`github-description.md`。
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -215,7 +217,7 @@ Core exec / stdin / poll / プロセスStopは変更せず、合成実プロセ�
 | macOS完了 | 9. Desktop AX観測 | nativeの要素・対象window・run所有者・失効 | read-onlyを維持。他OSは接続実装／合成contractまで |
 | macOS MVP完了 | 10. Desktop画像 / vision | native PNGの別添付と実モデルの正答 | 対象は合成画像。他model・自然画像は未測定 |
 | macOS完了／他OS延期 | 11. 総回帰 | ツール連結・stdin / poll / Stop分離、パッケージ、実モデルの合成カード3/3 | 対応機材が用意できたら他OSのnative・通知・起動を確認 |
-| 開発継続 | 日常運用改善 | アプリ側の許可一覧・対象runだけの取り消し。詳細は`venice-local-access.md` | 実機待ちで止めず、Macで使う経路を改善する |
+| 開発継続 | 日常運用改善 | 許可一覧・個別取り消し、初回ガイドと日英README。詳細は`venice-local-access.md` / `venice-getting-started.md` | 実機待ちで止めず、Macで使う経路を改善する |
 
 ### 文字作業MVP — read / findと新規チャット開始の実測完了
 

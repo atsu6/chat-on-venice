@@ -1,38 +1,37 @@
-# Chat On Steroids documentation
+# Chat On Venice documentation
 
-Start with **[Setup and reference](setup.md)**. It covers installing, connecting ChatGPT, the browser bridge, the Local control API, permissions, notifications and troubleshooting.
+Write tasks on the Venice page; manage local access, history and recovery in Electron.
+Start with the [English project overview](../README.md) or [日本語README](../README.ja.md).
 
-## Guides
+## Use the Venice fork
 
-| Read this | When |
+| Guide | When to read it |
 | --- | --- |
-| [Setup and reference](setup.md) | First install, connecting, day-to-day settings, fixing problems |
-| [Plugins](plugins.md) | Adding Blender, Playwright, Memory or your own MCP servers |
-| [Tool reference](tool-surface.md) | What ChatGPT can call: files, terminals, workers, steps for you |
-| [Dictation on Windows](windows-dictation.md) | Speaking instead of typing |
-| [Release notes](release-notes/) | What changed in each version, in plain words |
-| [Changelog](../CHANGELOG.md) | The same, in one file |
+| [Getting started / はじめ方](venice-getting-started.md) | Source setup, extension installation, endpoint check and the first read-only task (日本語) |
+| [Local permission controls](venice-local-access.md) | Review or revoke one run when the Web panel is unresponsive |
+| [Roadmap](venice-progress.md) | Completed capabilities, current work and device-deferred acceptance |
+| [macOS integration evidence](venice-regression-20261201.md) | What was exercised locally, in packages and with real Venice |
+| [Images and desktop observations](venice-image-input.md) | Read-only screen scope, separate PNG attachments and validation limits |
+| [Transport status](venice-attestation-status.md) | Why the working UI route is separate from the held direct-transport proposal |
 
-## For contributors
+## Develop this fork
 
-- [Contributing](../CONTRIBUTING.md) and the [architecture notes](../AGENTS.md)
-- [Recovery inventory](recovery-inventory.md): every way a stuck chat is brought back, in one place
-- [ChatGPT turn signals](chatgpt-turn-signals.md) and [usage attribution](usage-model-attribution.md)
-- [Linux desktop design](linux-desktop-design.md) and its [live acceptance notes](linux-desktop-gtk-live-acceptance.md)
-- [Pet acceptance checklist](pet/ACCEPTANCE.md) and the [feature parity matrix](parity/FEATURE_PARITY_MATRIX.md)
-- Third-party notices: [plugin licenses](plugin-licenses.md) and the [plugin notice audit](plugin-notice-audit.md)
+- [Design direction](../DESIGN.md): hierarchy, existing tokens and onboarding behavior.
+- [Integration contract](venice-integration-plan.md): grants, run ownership, tool gateway and history.
+- [Implementation findings](venice-findings.md): dated observations, failures and unresolved questions; not a beginner setup guide.
+- [GitHub About draft](github-description.md): copy prepared locally; not a published settings change.
+- [Architecture map](../AGENTS.md), [contributors](../CONTRIBUTORS.md) and [MIT license](../LICENSE).
 
-## Pictures
+The UI's quick-start screenshots come from the real renderer with synthetic data:
 
-The README's screenshots are made from the real app with made-up data, so they can be redone whenever the interface changes:
-
-```
-npm run build
-npx electron scripts/capture-readme-shots.cjs         # workspace, model picker, settings
-node scripts/capture-readme-features.cjs              # step for you, why it is stuck, related folders, phone notifications
-npx electron scripts/capture-readme-demo.cjs          # the demo recording (demo.gif and demo.mp4)
+```sh
+npm run verify:ui -- venice-workspace
 ```
 
-## Engineering history
+Outputs land in `outputs/venice-workspace/`. After visually reviewing them, the English and Japanese guide captures are copied to `docs/images/venice-quick-start-{en,ja}.png`. Private screenshots, profiles and live-provider traces remain excluded.
 
-The dated audits, bug hunts, triage ledgers and worklogs live in [archive/](archive/README.md). They describe the code on the day they were written and are not kept up to date.
+## Original Chat On Steroids references
+
+The inherited [setup reference](setup.md), [tool reference](tool-surface.md), [plugins guide](plugins.md), [changelog](../CHANGELOG.md) and [release notes](release-notes/) also describe the original ChatGPT product. They are retained as background, **not the setup instructions or a feature promise for this Venice fork**. Use the Venice guides above for the active path.
+
+Earlier dated engineering material also lives in [archive/](archive/README.md).
