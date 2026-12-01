@@ -4941,3 +4941,28 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 ### 次に確認したいこと
 
 - 11はmacOSローカル受け入れ通過、全体は進行中。新しい合成chat3件・最大6送信での実モデル反復は利用者が承認した。無料vision model・固定画面読取だけで行い、以前の使用済み送信枠は流用しない。他OSは対応実行環境で継続する。通常版維持・pushなし。
+
+
+## 2026-12-01 — 実Veniceの合成カード反復3/3成功（VISION-REPEAT-20261201-1）
+
+### 分かったこと
+
+- 新たに承認された新規chat3件・各最大2送信／合計6送信を使用し、**実モデル試行3件中3件成功**。手動の初期添付なしで、各1回のdesktop/observe→PNG自動添付→doneが完走した。JSON修復・model切替・429・想定外のモデルactionは0。read + 固定合成window観測のみ、write / shell / controlはOFF。
+- datasetは毎回独立した英数字と、赤い円／青い正方形の個数を変えた合成カード。順にCT5V / 1 / 3、YH5T / 3 / 1、7T6A / 4 / 2を全て正答し、Fixture actionも一致。形のカテゴリは指示に含め、codeと個数は含めない。codeはAX文字・両request JSONに入っていない。解答／source／ログは55-byte markerだけのread-root外へ置いた。
+- fixture変更`0f1ecd68`で1〜4の個数を環境変数から指定可能にした。既存の引数・既定の2円／4四角とその位置は保持。Swift compile後に実起動し、各PNGを目視した。全画像640×452、22,235 / 51,300 / 57,911 bytes。
+- 毎回native UIのchecked Private variantとその時点のcatalogで、active / usesCredits=false / supportsMultiModal=true / maxImages=10の`z-ai-glm-5-3-flash`を確認。同名の有料E2EEを使わず、6つの推論URLのagentModelIdも全て一致した。POST 6件全てHTTP 200 / response.completed。各2回目はPNG 1枚をmultipart別partにし、本文へbase64を入れない。認証header・生request / SSEはexportしていない。
+- 各runでhostが新しいnative window IDを一意titleから解決し、canonical履歴はstarted→host_admitted observe 1件→completed（seq1〜3）。StopでUI失効済み / Stop無効・永続active=false、完了terminal維持を照合した。3chatのURLと3つのwindow IDが独立していることも検査した。
+- この限定試験では、tab専用DebuggerでexecuteTool直前に止めてname / argsを読み、許可したexact window観測だけをresumeした。モデル応答・引数の書換え、修正メッセージは0。時間にはこの照合pauseが含まれる。Breakpoint / Debugger / Network観測は各回後に解除した。
+- 準備の中断は2件、どちらも0送信として別記録。最初のbackground fixtureはready前に終了したため、compile完了後に前景execセッションで寿命を保持して起動し直した。第3回の自作REPL補助関数では外側handleが旧tabに残り、承認UIのtab ID不一致でdenyした（grant未発行）。明示的な第3tab用handleへ切り替えてから承認。新規chatは合計3件のまま、実送信も各2件を超えていない。
+- 第3回のChrome cropは最初黒で不採用。panelを畳む／開く操作後のcropで実PNG・tool / done・失効済みを目視した。黒い画像を表示確認成功として扱わず、Chrome cropをローカル保存したとは記録しない。元の実観測PNGは各trialフォルダーに保存した。
+- 全fixtureを私有sentinelで終了し、開発版だけを同じ8766／専用userDataへ一時policyなしで復旧。通常版8765は全工程で同じPID、両者paired=true、active grant=0、fixture残存0を確認。通知／global screen設定は変更していない。push / PR操作は0。
+- `outputs/venice-vision-repeat-20261201/result.json`と`trial-{1,2,3}/{result.json,observation.png}`が、実IDを含むGit除外の証拠。送信台帳は6/6使用済み、画像3枚、全grant失効を記録した。ローカル総合記録は別recordのまま保存し、両者を`outputs/venice-final-regression-20261201/acceptance.json`で結び、ローカル0送信と今回6送信を混同しない。
+- アプリ実装・設定schema／依存は変更していない。直前の全体10,758成功 / 0失敗 / 222 skip（544成功・20 skipファイル）とCJS155成功、今回の型・packaging32件・12画面フェーズ・実パッケージの有効な証拠を維持した。新しい全体実行や新規unit caseとしては数えない。
+
+### 不明なこと
+
+- 自然画像・別model・無人長時間の成績。今回の合成カード3種での3/3という測定条件を保持する。Windows / Linuxのnative・通知・パッケージ起動はこのMacでは未実施。
+
+### 次に確認したいこと
+
+- 11はmacOSの合成データによる基本経路の受け入れを通過。Windows / Linux実機を残して進行中を維持する。対応環境での受け入れが次の依存。今回の実送信枠は全て使用済みで、追加送信はしない。通常版維持・pushなし。

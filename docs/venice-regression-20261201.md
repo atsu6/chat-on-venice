@@ -1,6 +1,6 @@
 # macOS総合検証 — 2026-12-01
 
-読む→検索→編集→コマンド検査→画面取得→履歴→失効を、通常版を動かしたまま3回連続で確認した。実stdin / 空poll / 同一call再取得と、Stopが別runのプロセスを止めないことも3回成功。macOSのローカル受け入れは通過した。実Veniceの画像理解は前回の1/1成功を保持し、モデルの反復成功率とWindows / Linux実機は未確認のため、ロードマップ11全体は進行中のまま。
+読む→検索→編集→コマンド検査→画面取得→履歴→失効を、通常版を動かしたまま3回連続で確認した。実stdin / 空poll / 同一call再取得と、Stopが別runのプロセスを止めないことも3回成功。macOSのローカル受け入れは通過した。続く実Veniceの合成カード反復も、新規chat3件・計6送信で3/3成功した（実行前にツール名と引数を照合、応答改変なし）。ロードマップ11全体はWindows / Linux実機を残して進行中。
 
 ## 今回通したもの
 
@@ -12,14 +12,15 @@
 | 実プロセス | stdinの1行配送・空poll・stdout/stderr分離・同一callId再取得が成功。AのStopでAが実終了しBは生存、BのStop後も実終了 | 上記`process-lifecycle.json` |
 | Chromiumの8検証 | panel / patch / exec / stdin / find / popup / Desktop画像 / 通信断が全成功。全HTTPをローカル応答またはabort、個人Chromeと実Veniceは使わない | `visual-checks.json`、各`visual-*/` |
 | Electronの4フェーズ | 履歴seed → 別processでrestore、通知の合成クリックによる対象選択、実rendererの共有workspaceが成功。OSバナーは再送しない | `electron-checks.json`、各`electron-*/` |
+| 実モデルの反復 | 別コード・個数の合成カード3/3成功、6 POST全てHTTP 200 / response.completed。画像だけのコードと個数、AXボタン名を照合し、各runを失効 | `outputs/venice-vision-repeat-20261201/result.json`（別ルート） |
 | パッケージ生成とruntime | macOS arm64を再生成。MCP依存、Sharp/libvips、PTY、tree-sitter、native Desktopの実ロード成功 | `package.log` |
 | パッケージの通常起動 | 専用userData / 8878でapp started・window loaded・renderer state readyを確認、10秒以上生存後に正常終了。単なるexit code検査ではない | `packaged-gui.log`、`packaged-profile/app.log` |
 | 配布構成audit | metadata / icon、実行可能8ファイル、thin Mach-O 24件、deployment floorと署名方針の既存audit成功 | `package-audit.log` |
 | 型・同梱情報・既存契約 | typecheck、privacy / notices成功。変更したsmokeを参照する既存packagingテスト32/32成功 | `typecheck.log`、`privacy.log`、`notices.log`、`packaging-tests.log` |
 
-証拠のルートはGit除外の`outputs/venice-final-regression-20261201/`。上の表ではその配下を記した。Chromium / ElectronのPNG / JSONは存在・非0サイズ・各実行後の更新時刻を検査してから保存した。mobile暗色の画像添付、日本語の通信断／失効表示、日本語workspaceと保持履歴を実画像で確認した。
+証拠のルートはGit除外の`outputs/venice-final-regression-20261201/`。実モデル行以外はその配下を記した。Chromium / ElectronのPNG / JSONは存在・非0サイズ・各実行後の更新時刻を検査してから保存した。mobile暗色の画像添付、日本語の通信断／失効表示、日本語workspaceと保持履歴を実画像で確認した。
 
-通常版2.1.57（8765）と開発版2.1.55（8766）は、前後で同じPID・paired=trueを維持した。起動したパッケージと合成window / processは終了し、8878は閉じた。通知設定は変更せず、実Venice追加送信・push / PR操作は0。
+ローカル検証の前後では、通常版2.1.57（8765）と開発版2.1.55（8766）は同じPID・paired=trueを維持した。起動したパッケージと合成window / processは終了し、8878は閉じた。通知設定は変更せず、このローカル段階の実Venice送信は0。後続の実反復は6送信、push / PR操作は全工程で0。
 
 ## 全体テストは同じアプリ実装の証拠を再利用
 
@@ -63,7 +64,15 @@ env -u ELECTRON_RUN_AS_NODE CLF_BRIDGE_PORTS=8878 \
 
 ## 残る受け入れ
 
-- **実モデル反復**：前回はDesktop画像経路1/1成功。今回の3回はローカルnative検証で、モデルの3/3成功ではない。新規chat3件・最大6送信の具体的な枠は利用者が承認済み。合成画面だけで進める。
 - **Windows / Linux実機**：このMacでは実行していない。対応環境でnative・通知・パッケージ起動を確認する必要がある。既存の共通contract検査と混同しない。
 
 attestation輸送は別管理の保留、Chat On Steroidsへの既存PR用ブランチは凍結したまま。
+
+
+## 実モデル反復後の復旧
+
+`venice-image-input.md`の最終節が、3チャット・6送信の方法と結果の正本。実行前にDebuggerでツール名・引数を照合してから再開し、モデルへ修正指示を与えたり引数を書き換えたりしていない。準備中の2件の中断（fixture未ready、旧tabを指す承認をdeny）はともに0送信で、モデル試行3件とは別に記録した。
+
+この実測では開発版だけを一時window policy付きで再起動し、終了後は同じ8766 / userDataへpolicyなしで復旧。通常版は全工程を通して同じPIDを維持した。全fixture終了・全grant inactive・両bridge paired=trueを照合。追加の総合記録は`outputs/venice-final-regression-20261201/acceptance.json`、生の認証情報／request／SSEは保存しない。
+
+受け入れは今回の合成データによるmacOS MVP。自然画像・別モデル・無人長時間の成績は未測定。Windows / Linux実機は対応環境で継続する。

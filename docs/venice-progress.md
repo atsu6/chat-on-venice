@@ -9,7 +9,7 @@ Veniceへの指示から、ローカルのファイルを読み、検索・編�
 
 ## 現在地 — 2026-12-01
 
-**10のmacOS画像入力MVPは、実Veniceへ2送信で完走した。11はmacOSのローカル総合受け入れを通過：実ツール連結＋stdin / poll / Stop分離が3/3成功、Chromium 8検証・Electron 4フェーズ・実パッケージ起動も成功。実モデル反復と他OS実機は未確認。全体回帰の有効な証拠は10,758 passed / 0 failed / 222 skipped（544 passed / 20 skippedファイル、計564）、CJS155成功。**
+**macOSの基本経路の総合検証を通過した。実ツール連結＋stdin / poll / Stop分離3/3、Chromium 8検証・Electron 4フェーズ・実パッケージ起動に加え、実Veniceの異なる合成カード3種も3/3成功（新規3chat・6送信全200、実行前のツール照合あり／応答改変なし）。履歴・失効・復旧まで確認。11全体はWindows / Linux実機を残して進行中。同じアプリ実装の全体回帰は10,758成功 / 0失敗 / 222 skip（544成功・20 skipファイル）、CJS155成功。**
 
 - 実装済み: Web UI送信 / SSE、DOMツール、read、apply_patch、exec_command、write_stdin、find、履歴UI。
   read / write / shellの独立同意、所有権、失効、重複実行防止もローカル経路で検証している。
@@ -314,11 +314,11 @@ Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確�
 read / findだけのgrantは合成PNGだけのrootに限定し、write / shell / Desktop OFFを維持。canonical履歴のstarted→completedと正答本文、Stop後のactive=falseを照合した。通常版8765を維持、開発版8766、pushなし。
 実機で発覚した注入欠落は`d24db9d4`で修正し、今回の実preview / native添付 / 正答で反映を確認した。モデル名guardは`ee5ad34f`。最終全体10,750成功 / 0失敗 / 222 skip、CJS155成功と型 / buildの証拠を維持し、コード無変更の今回は再実行していない。詳細は`venice-image-input.md`、実IDを含む証拠はGit除外の`outputs/venice-vision-live-20261201/result.json`。
 
-### 総合検証 — REGRESSION-MAC-20261201-1
+### ローカル総合検証 — REGRESSION-MAC-20261201-1
 
 検証補強`e50e81f8`。固定windowのnative連結に実stdin / 空poll / 同一call再取得と、AのStopがBを止めないことを加え、最終版3/3成功。各runの11 tool記録・5 grant失効を照合した。Chromium 8検証、履歴再起動復元・合成通知遷移・共有workspaceのElectron 4フェーズ、macOS arm64の生成 / native runtime / 通常GUI起動 / bundle auditが成功。通常版と開発版のPIDは変えず、追加実Venice送信・pushは0。
 
-初回panel検査の旧4RPC期待を、現行の履歴3件を含む7RPCの厳密検査へ更新した。アプリ本体は変更せず、影響するpackaging既存32件と型を再確認。全体テストは直前の同じアプリ実装の証拠を再利用し、新規実行とは数えない。再現手順・初回の赤・残件は`venice-regression-20261201.md`。実モデル反復の新規chat3件・最大6送信枠は利用者が承認済み。
+初回panel検査の旧4RPC期待を、現行の履歴3件を含む7RPCの厳密検査へ更新した。アプリ本体は変更せず、影響するpackaging既存32件と型を再確認。全体テストは直前の同じアプリ実装の証拠を再利用し、新規実行とは数えない。再現手順・初回の赤・残件は`venice-regression-20261201.md`。その後の承認枠は`VISION-REPEAT-20261201-1`で3chat・6送信を使い切り、3/3成功。code / 個数 / AXラベルの正答、全HTTP200・canonical記録・全grant失効を照合した。実行前のツール照合以外にモデル応答や引数を改変していない。詳細は`venice-image-input.md`の最終節。
 
 ## 番号付きキュー
 
@@ -336,7 +336,7 @@ read / findだけのgrantは合成PNGだけのrootに限定し、write / shell /
 | 8. 通知 — 完了（macOS受け入れ済み） | `848e554c`, `5f5b7fbc`, `7f56cb27` | macOSは通常パッケージで確認済み。Windows / Linux実機は11の総回帰で扱う。再実行手順は計画§17 |
 | 9. Desktop AX観測 — 完了（macOS read-only） | `68a5b579`, `0ee4734d` | 独立screen同意・既存kernel / native AX・run所有者・失効を実測。操作は公開しない。他OS実機は11で扱う |
 | 10. Desktop画像 / vision — 完了（macOS read-only PNG MVP） | `0ee4734d`, `d24db9d4`, `843a4277` | 合成ウィンドウ固定→native observe→PNG自動添付→実モデル正答が1/1成功・2送信。HTTP / 履歴 / Stop失効まで確認。他OS・多様な画像と反復は11で扱う |
-| 11. 総回帰 — 進行中（macOSローカル受け入れ通過） | `843a4277`, `e50e81f8` | 実ツール＋stdin / poll / Stop分離3/3、Chromium 8検証・Electron 4フェーズ、実パッケージ起動が成功。同じアプリ実装の全体10,758成功 / 0失敗 / 222 skip・CJS155成功を再利用。実モデル反復とWindows / Linux実機は残る。詳細`venice-regression-20261201.md` |
+| 11. 総回帰 — 進行中（macOS合成データ受け入れ通過） | `843a4277`, `e50e81f8`, `0f1ecd68` | 実ツール＋stdin / poll / Stop分離3/3、Chromium 8検証・Electron 4フェーズ・実パッケージ起動、実Veniceカード反復3/3（6送信全200）が成功。同じアプリ実装の全体10,758成功 / 0失敗 / 222 skip・CJS155成功を再利用。Windows / Linux実機は未実施。詳細`venice-regression-20261201.md` |
 
 実送信の証拠と各段階の条件は `venice-findings.md` と `venice-integration-plan.md` を参照。
 3・4・5・6・7・8の初期実装は実Venice送信なしのローカル・合成経路で検証した。後日の実Venice結果は上の実測節とfindingsを参照。4・5は独立したshell同意を使う。

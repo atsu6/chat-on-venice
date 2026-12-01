@@ -127,4 +127,27 @@ env -u ELECTRON_RUN_AS_NODE -u COS_VENICE_SCREEN_WINDOW CLF_BRIDGE_PORTS=8766 \
   npm run dev -- -- --user-data-dir=/Users/atsu/chat-on-venice/outputs/venice-read-live/runtime
 ```
 
-One successful synthetic card establishes this bounded macOS path; other OSes, diverse images and repeated model success rates remain unmeasured.
+That initial successful card established the bounded macOS path. The subsequent independent repeats below extend its evidence; other-OS native acceptance remains open.
+
+
+## Independent live repeats — VISION-REPEAT-20261201-1
+
+A newly approved allowance covered **three fresh chats, at most two sends each / six total**, read + one host-pinned synthetic window, write/shell/control OFF. All **three model trials completed successfully**, exactly six inference POSTs / three PNG uploads, with no JSON repair, model switch, 429 or unexpected model action. Each trial returned one `desktop/observe` and then `done`.
+
+| Trial | Image-only code | Red circles | Blue squares | Native PNG bytes | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | CT5V | 1 | 3 | 22,235 | All fields matched |
+| 2 | YH5T | 3 | 1 | 51,300 | All fields matched |
+| 3 | 7T6A | 4 | 2 | 57,911 | All fields matched |
+
+All PNGs were 640×452 and visually inspected. `Fixture action` also matched the native AX button label. The prompt supplied the red-circle / blue-square categories, not their counts or the code. Codes and shape counts were drawn inside the generic AX image only; the code was absent from AX text and both request JSONs of each trial. Answer keys stayed outside read-root. Each fresh chat had no previous trial's answer in its conversation.
+
+Before every run, the selected checked Private variant and current native catalog confirmed active `z-ai-glm-5-3-flash`, usesCredits=false, supportsMultiModal=true, maxImages=10. All six inference URLs named that ID, HTTP status was 200 and `response.completed` was present. Each second request contained exactly one separate binary PNG part. Canonical history per accepted run was started → one host-admitted observation → completed, then the grant became inactive after Stop. Each grant resolved a new native window ID for the same unique pinned title.
+
+For this bounded check, a tab-scoped debugger breakpoint paused before `executeTool`: the operator read the proposed name/args and resumed only the exact authorized window observation. Model replies and arguments were not edited, and no corrective message was sent. Durations include that inspection pause. All breakpoints / observation domains were disabled afterwards.
+
+Fixture source `0f1ecd68` adds optional `COS_VISION_RED_CIRCLES` and `COS_VISION_BLUE_SQUARES` environment counts, each 1–4. Existing arguments and the original default two-red/four-blue layout are unchanged. Compile fully before launch and keep the fixture's execution session alive until its private sentinel closes it. Close the old window and revoke its run before starting the next variant; never put the answer key/source in read-root or the prompt.
+
+There were **two pre-send setup corrections**, both with zero inference sends: an initial background fixture exited before ready, so it was relaunched after compilation in a held foreground exec session; and a REPL helper retained a previous tab handle, caught by the native approval's wrong tab ID. That request was denied before grant, and the third trial used explicit new-tab handles. The three model trials remain three distinct conversations. An initial black browser crop was discarded; collapsing/reopening the panel produced a readable crop of the actual final image, tool/done and revoked state.
+
+Sanitized wire metadata, private runtime identifiers, expected answers and PNGs are in ignored `outputs/venice-vision-repeat-20261201/`. Normal CoS stayed at the same PID on 8765. Only the dev app was restarted for the temporary window policy and then restored without it on the original 8766/userData; all three fixture windows exited and all grants were inactive. This allowance is exhausted; no further sends or push were made.
