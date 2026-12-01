@@ -508,6 +508,8 @@ test('an interrupted response stream rejects promptly rather than returning part
 
 const syntheticImage = require('./fixtures/venice-synthetic-image.cjs');
 function attachmentInput(h, receipt = true) {
+  const model = h.w.document.createElement('span');
+  model.dataset.testid = 'minds-chat-agent-model-label'; model.textContent = 'Synthetic vision model'; h.form.append(model);
   const input = h.w.document.createElement('input'); input.type = 'file'; h.form.append(input);
   let files = [];
   Object.defineProperty(input, 'files', {get: () => files, set: value => { files = value; }});
@@ -519,7 +521,7 @@ function attachmentInput(h, receipt = true) {
   });
   const button = h.w.document.createElement('button'); button.type = 'button'; button.setAttribute('aria-label', 'メッセージを送信'); h.form.append(button);
   button.onclick = () => { void h.w.fetch(chat, {method: 'POST', body: h.textarea.value}); };
-  return {input, button, get changes() { return changes; }};
+  return {input, button, model, get changes() { return changes; }};
 }
 test('PNG goes through native file input and a visible receipt, not into the text body', async t => {
   const h = harness(t), attach = attachmentInput(h);
@@ -554,4 +556,37 @@ test('image send has no Enter nudge and Stop while upload waits cannot submit', 
   const waiting = stop.api.sendViaUi('image', [syntheticImage], () => { if (!running) throw new Error('synthetic stopped'); });
   const stopped = assert.rejects(waiting, /synthetic stopped/); running = false;
   await stop.advance(100); await stopped; assert.equal(stop.calls.length, 0);
+});
+
+for (const shape of ['missing', 'ambiguous']) {
+  test(`image model label ${shape} refuses before upload; text-only sending is unchanged`, async t => {
+    const h = harness(t), attach = attachmentInput(h);
+    if (shape === 'missing') attach.model.remove();
+    else h.form.append(attach.model.cloneNode(true));
+    await assert.rejects(h.api.sendViaUi('image', [syntheticImage]), /VENICE_IMAGE_MODEL_UNAVAILABLE/);
+    assert.equal(attach.changes, 0); assert.equal(h.calls.length, 0); assert.equal(h.followed, 0);
+    assert.equal(h.textarea.value, '');
+    const result = h.api.sendViaUi('ordinary text');
+    await h.advance(RENDER_WAIT); await h.settle(); await h.advance(500);
+    assert.equal(await result, '合成の回答'); assert.equal(h.calls.length, 1);
+    assert.equal(attach.changes, 0);
+  });
+}
+test('a model switch while upload waits prevents inference and locks the unresolved image', async t => {
+  const h = harness(t), attach = attachmentInput(h, false);
+  const rejected = assert.rejects(h.api.sendViaUi('image', [syntheticImage]), /VENICE_IMAGE_MODEL_CHANGED/);
+  attach.model.textContent = 'Different synthetic model';
+  await h.advance(100); await rejected;
+  assert.equal(attach.changes, 1); assert.equal(h.calls.length, 0); assert.equal(h.followed, 0);
+  assert.ok(!h.events.some(event => event.key === 'Enter'));
+  await assert.rejects(h.api.sendViaUi('do not resend'), /VENICE_IMAGE_PREVIOUS_SEND_UNSETTLED/);
+});
+test('a model switch after the receipt but before submit cannot click Send', async t => {
+  const h = harness(t), attach = attachmentInput(h);
+  let clicks = 0; attach.button.addEventListener('click', () => clicks++);
+  h.textarea.addEventListener('input', () => { attach.model.textContent = 'Changed after receipt'; });
+  const rejected = assert.rejects(h.api.sendViaUi('image', [syntheticImage]), /VENICE_IMAGE_MODEL_CHANGED/);
+  await tick(); await h.advance(RENDER_WAIT); await rejected;
+  assert.equal(attach.changes, 1); assert.equal(clicks, 0); assert.equal(h.calls.length, 0);
+  assert.equal(h.followed, 0); assert.equal(h.timers.size, 0);
 });

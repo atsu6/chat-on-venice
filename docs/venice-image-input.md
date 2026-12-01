@@ -28,3 +28,18 @@ New CJS cases in the normal `test:venice` route cover bounds/MIME/dimensions, De
 **This establishes the transport and local Desktop observation, not a Venice model's image understanding.** No real Venice send was made. Roadmap item 10 still requires verifying the live page's native file input/upload receipt, confirming a free vision-capable model, then sending only a newly approved synthetic image and scoring its answer. The model's image acceptance and recognition success rate remain unmeasured. Windows/Linux native behavior and other image formats also remain untested here. Do not count a stub's answer as recognition evidence.
 
 The observed artifacts are archived outside the temporary worktree at `outputs/venice-overnight-checks/artifacts/image-visual/`. The model name and live upload selectors have not been verified by the local stub.
+
+
+## Live preflight and image-model guard — 2026-12-01 (VISION-PREFLIGHT-20261201)
+
+The user approved one new synthetic chat, one PNG and at most two inference sends, read only with write/shell/Desktop OFF. No image has been uploaded and no inference sent in this allowance yet. The dedicated card is `outputs/venice-vision-live-20261201/synthetic-vision.png` (640×400, 11,575 bytes); its answer key stays local and is not part of the instruction.
+
+The page's own model-catalog GET response identified the selected plain Private **GLM 5.3 Flash** as `z-ai-glm-5-3-flash`, active, `usesCredits: false`, `supportsMultiModal: true`, maxImages 10. This is an observation, not a permanent free-model allowlist. The catalog also contains a credit-consuming E2EE model with the same display name: display text alone does not prove pricing or internal model identity. Recheck the selected variant and current metadata before the actual send.
+
+The [Venice FAQ, “Can I upload images into Venice?”](https://venice.ai/faqs/all) describes automatic switching for non-vision models. The image sender now requires one nonempty native `[data-testid="minds-chat-agent-model-label"]` inside the composer form, pins that displayed name through upload and checks it immediately before submit. Unknown/ambiguous labels stop before attachment; a changed label stops inference, leaves the unresolved-attachment lock in place and never switches back or retries. Text-only sends do not acquire this new precondition. This guard does not replace the separate current free/vision-capability check.
+
+Live read-only DOM inspection also confirmed the single `minds-chat-file-input` is inside the textarea's form (the form has no id). No file-input selector change was justified.
+
+Checks: UI sender 31 passed, including four new model-guard cases; normal CJS route 153 passed / 0 failed / 0 skipped. Typecheck and build succeeded. The updated isolated Chromium check completed two synthetic image turns and one Desktop request, decoded both Files and passed light/dark/390px inspection with external requests 0. It reused the earlier valid synthetic native screenshot from `outputs/venice-overnight-checks/artifacts/native/`; this is not a new native AX or model-recognition measurement. Fresh visual outputs are `.tmp/venice-desktop-images-visual/`, logs are `outputs/venice-vision-live-20261201/`.
+
+The dev app alone is running on port 8766 with the existing dedicated userData; `/hello` reports version 2.1.55, bridge 15, paired true. Normal CoS remains running on 8765. Applying the extension change is waiting for a **manual reload of Chat On Venice (dev) and the dedicated Venice test tab**: the browser tool refused access to `chrome://extensions/`, and no alternate route was used. Live image acceptance and understanding remain unmeasured; roadmap 10 stays in progress.

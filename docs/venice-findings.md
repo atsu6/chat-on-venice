@@ -4816,3 +4816,27 @@ session.test単独でも再現し、admission後の遅延登録へ修正。旧�
 有効な合成証拠はworktree外の`outputs/venice-overnight-checks/artifacts/`に保存し、native windowと画像添付のprovenanceも照合した。
 
 開いている実Veniceページとインストール済み開発拡張への反映は未実施。次の実測前に**Venice開発版だけ**を再起動し、開発拡張と専用Veniceタブを再読み込みする。通常版CoSは止めない。
+
+
+## 2026-12-01 — 実画像認識の事前確認とモデル変更ガード（VISION-PREFLIGHT-20261201）
+
+### 分かったこと
+
+- 新しい実測枠は新規合成chat1件・PNG1枚・最大2送信。readのみ、write / shell / Desktop OFF。カードは640×400 / 11,575 bytes、答えを指示やファイル名へ埋め込まずローカル採点用に分離した。現時点はアップロード0・推論送信0。
+- 専用の空chatで通常UIが取得したmodel catalogのGET応答を読み、選択中のplain Private GLM 5.3 Flash（`z-ai-glm-5-3-flash`）はactive / usesCredits=false / supportsMultiModal=true / maxImages=10と確認した。認証情報・個人の履歴や生の通信記録は保存していない。
+- 同じ表示名のE2EE有料variantも存在する。表示文字列だけを無料判定に使わず、選択variantと現在のcatalogを送信前に確認する。[公式FAQ](https://venice.ai/faqs/all)には非visionモデルからの添付時自動切替があるため、既存senderに表示名の変更検査を追加した。内部model IDや料金をこのDOM guardで証明するものではない。
+- 実DOMの`minds-chat-agent-model-label`を添付前・upload待機中・submit直前に検査する。未取得 / 重複はupload前に拒否、変更は推論前に拒否し未確定添付lockを維持。モデルの自動復旧や画像再送はしない。従来のtext-only利用へ新しい前提は持ち込まない。
+- `minds-chat-file-input`はtextareaと同じform内に1個あった。formのidが未設定でもformが無いとは判断しない。今回selectorの推測修正は0。
+- senderの31件と通常CJS153件が全成功（各0 failed / 0 skipped）。149から新規4件、削除・skip・判定 / timeout緩和0。型 / build成功。全体Vitestは前候補の10,750 / 0 failedの証拠を維持し、この拡張限定修正では再実行していない。
+- 実Chromiumの合成添付2turn / observe1件・File decode・light/dark / 390pxが成功し、画像も目視した。外部通信0。native PNGは前回の有効な合成captureを再利用し、今回の新規native実測とは数えない。ログは`outputs/venice-vision-live-20261201/`。
+- 8765の通常CoSを維持し、空いていた8766でVenice開発版だけを既存専用userDataから起動した。開発版`/hello`はversion2.1.55 / bridge15 / paired=true。
+- 拡張反映のための`chrome://extensions/`はブラウザーツールが明示拒否した。別surfaceや間接実行で回避せず、利用者による開発拡張だけの再読み込み待ち。コード検証と実アカウントでの受け入れを分けて扱う。push / PR操作0。
+
+### 不明なこと
+
+- 更新済み開発拡張による実Veniceのnative upload受付と、モデルが画像の内容を正答するか。現在の153合成テストはこの実測の代替にしない。
+- 表示名が同じvariant間の変更は表示名guardだけでは区別できない。実測時にvariantと料金が確認できなければ推論を送らず停止する。
+
+### 次に確認したいこと
+
+- 利用者が開発拡張と専用タブを再読み込みしたら、選択モデルの無料 / vision条件・更新UIを再確認し、許可済みの2送信枠内で合成カードを採点する。完了 / Stop失効とread-onlyの状態まで記録する。通常版維持・pushなしを継続する。

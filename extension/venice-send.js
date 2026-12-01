@@ -233,26 +233,41 @@
 
   let sending = false;
   let attachmentUnsettled = false;
+  // Venice may switch models on upload; pin the visible model through image submission.
+  // This pins the displayed name; capability and pricing need a separate check.
+  function imageModelGuard(form) {
+    const read = () => {
+      const labels = form.querySelectorAll('[data-testid="minds-chat-agent-model-label"]');
+      return labels.length === 1 ? labels[0].textContent?.trim() : null;
+    };
+    const expected = read();
+    if (!expected) throw new Error('VENICE_IMAGE_MODEL_UNAVAILABLE');
+    return () => { if (read() !== expected) throw new Error('VENICE_IMAGE_MODEL_CHANGED'); };
+  }
+
   // An attachment must have a native visible receipt before sending. Unknown UI fails closed.
   async function attachImage(textarea, image, beforeSubmit) {
     const form = textarea.closest('form'), inputs = form?.querySelectorAll('input[type="file"]');
     if (inputs?.length !== 1 || [...inputs].some(input => input.files?.length) || form.querySelector('img')) throw new Error('VENICE_IMAGE_COMPOSER_NOT_EMPTY');
+    const verifyModel = imageModelGuard(form);
     const input = inputs[0];
     if (typeof DataTransfer !== 'function') throw new Error('VENICE_IMAGE_FILE_INPUT_UNAVAILABLE');
     const transfer = new DataTransfer();
     transfer.items.add(new File([Uint8Array.from(atob(image.data), char => char.charCodeAt(0))], image.name, {type: image.mimeType}));
     beforeSubmit();
+    verifyModel();
     attachmentUnsettled = true;
     input.files = transfer.files;
     input.dispatchEvent(new Event('change', {bubbles: true}));
     const deadline = Date.now() + 10000;
     for (;;) {
       beforeSubmit();
+      verifyModel();
       if (form.querySelector('[role="alert"]')) throw new Error('VENICE_IMAGE_UPLOAD_FAILED');
       const receipt = [...form.querySelectorAll('img[alt], [title], [data-testid="attachment"], span')].some(node =>
         !node.hidden && (node.getAttribute('alt') === image.name || node.getAttribute('title') === image.name || node.textContent?.trim() === image.name));
       const button = sendButton();
-      if (receipt && !form.querySelector('[aria-busy="true"]') && button && !buttonDisabled(button)) return;
+      if (receipt && !form.querySelector('[aria-busy="true"]') && button && !buttonDisabled(button)) return verifyModel;
       if (Date.now() >= deadline) throw new Error('VENICE_IMAGE_UPLOAD_UNCONFIRMED');
       await sleep(100);
     }
@@ -277,8 +292,9 @@
     });
     sending = true;
     try {
-      if (attachments.length) await attachImage(textarea, attachments[0], beforeSubmit);
+      const verifyModel = attachments.length ? await attachImage(textarea, attachments[0], beforeSubmit) : () => {};
       beforeSubmit();
+      verifyModel();
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
       setter.call(textarea, text);
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
@@ -293,6 +309,7 @@
         button = sendButton();
       }
       beforeSubmit();
+      verifyModel();
       if (button && !buttonDisabled(button) && Date.now() <= buttonDeadline) button.click();
       else if (attachments.length) throw new Error('VENICE_IMAGE_SEND_NOT_READY');
       else pressEnter(textarea);

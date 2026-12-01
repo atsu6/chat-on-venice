@@ -307,6 +307,13 @@ Desktopを増やす前に、現行のWeb UI送信で次の小さな作業を確�
   Chat On Steroidsの公開リポジトリへPR #2285を提出済み。提出用ブランチは凍結し、Venice開発とは別管理にする。
 - **Windows / Linuxの実機確認: 未実施。** 通知を含む現在の実機受け入れはmacOS。11の総回帰で他OSの実機範囲を確認する。
 
+### 画像実測の準備 — VISION-PREFLIGHT-20261201
+
+新規合成chat1件・PNG1枚・最大2送信、readのみ（write / shell / Desktop OFF）の許可を受けた。現時点はアップロード0・実送信0。
+現行のplain Private GLM 5.3 Flashは、ページ自身のmodel catalogで追加credit不要・画像対応を確認した。送信直前にvariantとmetadataを再確認する。
+添付前後の表示モデル名が変わったら推論を送らず停止するガードを追加。CJS149＋4=153 passed / 0 failed / 0 skipped、型 / build、外部通信0の実Chromium添付検証が成功。
+開発版8766だけを起動済み、通常版8765は維持。開発拡張の反映は利用者の手動再読み込み待ちで、実モデルの画像理解は未測定のまま。手順・限界は`venice-image-input.md`。
+
 ## 番号付きキュー
 
 | 状態（番号・項目） | 根拠commit | 残作業 |
