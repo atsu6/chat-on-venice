@@ -64,3 +64,16 @@ it('renders native text literally and a bounded image; malformed images cannot c
   h.brain.postMessage({ type: 'cos-venice-panel-event', event: 'observation', id, index: 2, result: { content: [{type: 'image', data: '<script>', mimeType: 'image/svg+xml'}] } }, 'https://venice.ai'); await tick();
   expect(root.querySelectorAll('.observation')).toHaveLength(1);
 });
+
+it('shows the host window constraint only with screen consent and resets it for another request', async () => {
+  const source=readFileSync('src/renderer/chat.ts','utf8'),start=source.indexOf('export function initVeniceGrantDialog()');
+  const code=stripTypeScriptTypes(source.slice(start,source.indexOf('export function initChat(',start)).replace('export function','function'));
+  const html=readFileSync('src/renderer/index.html','utf8').match(/<dialog class="plugin-dialog" id="veniceGrantDialog"[\s\S]*?<\/dialog>/)![0];
+  const dom=new JSDOM(html,{runScripts:'outside-only'});cleanups.push(()=>dom.window.close());const w=dom.window,dialog=w.document.querySelector('dialog')!;dialog.showModal=()=>dialog.setAttribute('open','');dialog.close=()=>dialog.removeAttribute('open');
+  let publish!:(rows:unknown[])=>void;Object.assign(w,{api:{onVeniceGrantPending:(fn:typeof publish)=>{publish=fn;},veniceGrantPending:async()=>({ok:true,data:[]})}});
+  w.eval('const api=window.api;'+code+';initVeniceGrantDialog();');await Promise.resolve();
+  const request={id:'pinned',sessionId:'local',sessionTitle:'Synthetic',project:null,tab:{id:1,url:'https://venice.ai/chat/synthetic'},tools:['core/read'],instructionSummary:'synthetic',roots:['/synthetic'],screenConstraint:{title:'<img src=x> synthetic only'}};
+  publish([request]);const screen=w.document.getElementById('veniceGrantScreen') as HTMLInputElement;const row=w.document.getElementById('veniceGrantScreenConstraint')!;expect(row.hidden).toBe(true);screen.click();expect(row.hidden).toBe(false);expect(w.document.getElementById('veniceGrantScreenTarget')!.textContent).toBe(request.screenConstraint.title);expect(row.querySelector('img')).toBeNull();
+  publish([{...request,id:'another',screenConstraint:undefined}]);expect(row.hidden).toBe(true);expect(screen.checked).toBe(false);expect(w.document.getElementById('veniceGrantScreenTarget')!.textContent).toBe('');
+  for(const lang of ['ja','en'])expect(JSON.parse(readFileSync(`src/renderer/locales/${lang}.json`,'utf8'))['Desktop limited to this window:']).toBeTruthy();
+});

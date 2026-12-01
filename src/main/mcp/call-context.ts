@@ -12,6 +12,7 @@
  * call sees its own store, and code running outside a call sees nothing at all.
  */
 
+import type { VeniceScreenWindow } from '../../shared/venice-integration.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AssetRef, FileChange, RunningToolActivity, ToolOutcome } from '../../shared/session.js';
 import type { Root } from '../../shared/types.js';
@@ -86,6 +87,7 @@ export interface HostAdmittedOrigin {
   preview?: boolean;
   shell?: boolean;
   screen?: boolean;
+  screenWindow?: VeniceScreenWindow;
   /** Explicit Venice-only pipe input; ordinary exec callers retain closed stdin. */
   stdinOpen?: boolean;
   exec?: import('../venice-exec.js').VeniceExecLease;

@@ -49,6 +49,9 @@ export interface VeniceToolCallResponse {
   error?: string;
 }
 
+/** Exact native window admitted by the host; never supplied by the browser. */
+export interface VeniceScreenWindow { id: number; title: string; process: string }
+
 /** App-owned approval snapshot, never a client request to grant permissions. */
 export interface VeniceRunGrant {
   runId: string;
@@ -63,6 +66,8 @@ export interface VeniceRunGrant {
   shell?: boolean;
   /** Independent consent to read screen/UI across apps; never permits desktop control. */
   screen?: boolean;
+  /** Optional host-imposed macOS window restriction, independent of screen consent. */
+  screenWindow?: VeniceScreenWindow;
   /** Approved filesystem roots; this list does not sandbox a shell process. */
   roots: string[];
 }
@@ -76,6 +81,8 @@ export interface VeniceGrantPending {
   tab: { id: number; url: string };
   tools: ['core/read'] | ['core/read', 'core/find'];
   instructionSummary: string;
+  /** Read-only host policy shown before granting screen access. */
+  screenConstraint?: { title: string };
   roots: string[];
 }
 export type VeniceGrantReply = { runId: string } | { error: string };

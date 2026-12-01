@@ -3782,5 +3782,6 @@
   "Also allow reading the desktop": "デスクトップの読み取りも許可する",
   "デスクトップの読み取りも許可する": "デスクトップの読み取りも許可する",
   "Venice can receive screenshots and UI text from other apps, outside the selected folders. This does not allow clicks or typing.": "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。",
-  "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。": "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。"
+  "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。": "選択したフォルダーの外にある他のアプリの画面画像とUIの文字もVeniceに送信されます。クリックや文字入力は許可しません。",
+  "Desktop limited to this window:": "デスクトップの読み取り対象："
 }

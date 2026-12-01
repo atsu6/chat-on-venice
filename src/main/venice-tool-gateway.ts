@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import type { VeniceRunGrant, VeniceToolCallRequest, VeniceToolCallResponse, VeniceGrantPending, VeniceGrantReply, VeniceRunEvent } from '../shared/venice-integration.js';
+import type { VeniceRunGrant, VeniceToolCallRequest, VeniceToolCallResponse, VeniceGrantPending, VeniceGrantReply, VeniceRunEvent, VeniceScreenWindow } from '../shared/venice-integration.js';
 import { recordVeniceRun } from './session/recorder.js';
 import type { Root } from '../shared/types.js';
 import { getConfig, effectiveCapabilities } from './config.js';
 import { readDurable, writeDurableNow } from './durable.js';
 import { resolvePath, validateNewRoot, uniqueRootName } from './sandbox.js';
 import { getSession } from './session/store.js';
-import { createRegistrar, shieldSessionToolOutput } from './mcp/kernel.js';
+import { createRegistrar, shieldSessionToolOutput, scopedVeniceObserveArgs } from './mcp/kernel.js';
 import { registerCoreTools } from './mcp/tools-core.js';
 import { VeniceExecRuns, boundVeniceExecOutput, type VeniceExecLease } from './venice-exec.js';
 import { logWarn } from './logger.js';
@@ -43,7 +43,15 @@ const browserRunEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('completed'), message: z.string().max(64000), truncated: z.boolean().optional() }).strict(),
   z.object({ type: z.literal('failed'), message: z.string().max(64000), truncated: z.boolean().optional() }).strict()
 ]);
+const screenConstraintSchema = z.object({ title: z.string().min(1).max(300) }).strict();
+/** Host configuration only: malformed constraints never become unrestricted grants. */
+export function parseVeniceScreenConstraint(raw: string | undefined): { title: string } | undefined {
+  if (raw === undefined) return undefined;
+  try { return screenConstraintSchema.parse(JSON.parse(raw)); }
+  catch { throw new Error('VENICE_INVALID_SCREEN_CONSTRAINT'); }
+}
 type Dependencies = {
+  screenConstraint?: { title: string };
   load(): Promise<unknown>;
   save(records: CallRecord[]): Promise<void>;
   execute(request: VeniceToolCallRequest, grant: VeniceRunGrant, current: () => boolean, roots?: Root[], preview?: boolean, exec?: VeniceExecLease): Promise<unknown>;
@@ -138,7 +146,8 @@ export class VeniceToolGateway {
     void this.approvalUi.context().then(context => {
       if (!this.approvals.has(row.id)) return;
       row.view = { ...context, id: row.id, tab: { id: sender.tabId, url: url.href },
-        tools: request.tools, instructionSummary: request.instructionSummary, roots: [] };
+        tools: request.tools, instructionSummary: request.instructionSummary, roots: [],
+        ...(this.screenConstraint ? { screenConstraint: structuredClone(this.screenConstraint) } : {}) };
       this.publishApprovals();
     }).catch(() => this.finishApproval(row, { error: '対象のローカルsessionを用意できません。' }));
     return reply;
@@ -186,7 +195,10 @@ export class VeniceToolGateway {
     const next = this.grantSaves.then(() => this.deps.saveGrants?.(structuredClone([...this.grants.values()])));
     this.grantSaves = next.catch(() => undefined); return next;
   }
-  constructor(private deps: Dependencies) {}
+  private readonly screenConstraint: { title: string } | undefined;
+  constructor(private deps: Dependencies) {
+    this.screenConstraint = deps.screenConstraint === undefined ? undefined : screenConstraintSchema.parse(deps.screenConstraint);
+  }
 
   initialize(): Promise<void> {
     if (!this.ready) this.ready = (async () => {
@@ -223,9 +235,21 @@ export class VeniceToolGateway {
     await this.initialize();
     const session = await getSession(sessionId);
     if (!session || session.conversationId || session.endedAt || this.stopped || this.grants.size >= 32) throw new Error('venice_grant_unavailable');
+    let screenWindow: VeniceScreenWindow | undefined;
+    if (screen && this.screenConstraint) {
+      if (process.platform !== 'darwin') throw new Error('DESKTOP_WINDOW_SCOPE_UNSUPPORTED');
+      if (!effectiveCapabilities(getConfig()).screen) throw new Error('TOOL_NOT_GRANTED');
+      const { listWindows } = await import('./computer/index.js');
+      const matches = (await listWindows()).windows.filter(window => window.title === this.screenConstraint!.title);
+      if (matches.length !== 1) throw new Error('DESKTOP_WINDOW_UNAVAILABLE');
+      const { id, title, process: program } = matches[0]!;
+      if (!Number.isInteger(id) || id < 1 || id > 4294967295 || !program) throw new Error('DESKTOP_WINDOW_UNAVAILABLE');
+      screenWindow = { id, title, process: program };
+    }
+    if (this.stopped || this.grants.size >= 32) throw new Error('VENICE_GRANT_UNAVAILABLE');
     const value: VeniceRunGrant = { runId: randomUUID(), sessionId, roots: roots.map(root => root.path),
       tabId: sender.tabId, documentId: sender.documentId, tools: ['core/read', ...(find ? ['core/find'] : []), ...(write ? ['core/apply_patch'] : []), ...(shell ? ['core/exec_command', 'core/write_stdin'] : []), ...(screen ? ['desktop/observe'] : [])],
-      ...(write ? { write: true } : {}), ...(shell ? { shell: true } : {}), ...(screen ? { screen: true } : {}) };
+      ...(write ? { write: true } : {}), ...(shell ? { shell: true } : {}), ...(screen ? { screen: true } : {}), ...(screenWindow ? { screenWindow } : {}) };
     const grant: Grant = { value, sender: veniceSenderSchema.parse(sender), active: true, roots: structuredClone(roots), configured };
     this.grants.set(value.runId, grant);
     try { await this.saveGrants(); await this.recordRun(value, { type: 'started', message: instruction }); }
@@ -283,6 +307,10 @@ export class VeniceToolGateway {
       : ['read', 'find', 'apply_patch', 'exec_command', 'write_stdin'].includes(request.tool);
     if (!admitted || !grant.value.tools.includes(`${request.surface}/${request.tool}`) || (request.tool === 'find' && !grant.value.tools.includes('core/read')) || (request.tool === 'apply_patch' && grant.value.write !== true) ||
         (['exec_command', 'write_stdin'].includes(request.tool) && grant.value.shell !== true)) return refusal(request.callId, 'TOOL_NOT_GRANTED');
+    if (request.surface === 'desktop' && grant.value.screenWindow) {
+      try { scopedVeniceObserveArgs(request.args, grant.value.screenWindow); }
+      catch (error) { return refusal(request.callId, (error as Error).message); }
+    }
     return { grant, current };
   }
 
@@ -383,7 +411,7 @@ async function executeLocalTool(request: VeniceToolCallRequest, grant: VeniceRun
   // Desktop schemas depend on kernel constants; load them after the host call is admitted.
   if (request.surface === 'desktop') (await import('./mcp/tools-desktop.js')).registerDesktopTools(reg);
   else registerCoreTools(reg);
-  return reg.invokeHostAdmitted(request.tool, args, { type: 'venice', read: grant.tools.includes('core/read'), write: grant.write === true, shell: grant.shell === true, screen: grant.screen === true, stdinOpen, exec, preview, runId: grant.runId,
+  return reg.invokeHostAdmitted(request.tool, args, { type: 'venice', read: grant.tools.includes('core/read'), write: grant.write === true, shell: grant.shell === true, screen: grant.screen === true, screenWindow: grant.screenWindow, stdinOpen, exec, preview, runId: grant.runId,
     sessionId: grant.sessionId, callId: request.callId, roots, current });
 }
 
@@ -396,6 +424,7 @@ export async function recoverVeniceRunHistory(): Promise<void> {
 }
 
 export const veniceToolGateway = new VeniceToolGateway({
+  screenConstraint: parseVeniceScreenConstraint(process.env.COS_VENICE_SCREEN_WINDOW),
   load: () => readDurable('venice-tools', { strict: true }),
   save: rows => writeDurableNow('venice-tools', rows), execute: executeLocalTool,
   saveGrants: rows => writeDurableNow('venice-grants', rows),

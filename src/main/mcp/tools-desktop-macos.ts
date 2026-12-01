@@ -1,3 +1,4 @@
+import type { VeniceScreenWindow } from '../../shared/venice-integration.js';
 import { askBeforeDesktopStep, desktopStepEnded } from '../desktop-ask-window.js';
 import { macosStep } from '../desktop-ask.js';
 import { toolDeclaration } from './tool-declarations.js';
@@ -34,7 +35,7 @@ import {
 } from '../computer/index.js';
 import { browserTabChord, isBrowserProcess } from '../computer/browser-chords.js';
 import { logInfo } from '../logger.js';
-import { noteCount, noteDetail } from './call-context.js';
+import { currentCall, noteCount, noteDetail } from './call-context.js';
 import {
   cropArg,
   fail,
@@ -47,6 +48,13 @@ import {
   type SurfaceRegistrar,
   type ToolContent
 } from './kernel.js';
+
+/** Pinned live checks never publish another window or an occluded screen fallback. */
+export function scopedWindowObservationAllowed(state: Pick<Awaited<ReturnType<typeof getWindowState>>, 'window' | 'screenshot'>, target: VeniceScreenWindow, wantsShot: boolean): boolean {
+  return state.window.id === target.id && state.window.title === target.title && state.window.process === target.process &&
+    (!wantsShot || state.screenshot !== null) && (!state.screenshot ||
+      (state.screenshot.captureMode === 'window' && state.screenshot.windowId === target.id));
+}
 
 const DEFAULT_WINDOW_RESULTS = 60;
 
@@ -339,6 +347,10 @@ export function registerMacOSDesktopTools(reg: SurfaceRegistrar): void {
               ),
               shot.data
             );
+          }
+          const scoped = currentCall()?.origin?.screenWindow;
+          if (scoped && !scopedWindowObservationAllowed(state, scoped, wantsShot)) {
+            return fail('DESKTOP_WINDOW_SCOPE_CHANGED');
           }
           noteCount(state.elements.length);
           logInfo(`tool observe ${what} window=${state.window.id} (${state.elements.length} controls)`);

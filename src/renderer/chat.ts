@@ -9176,7 +9176,7 @@ export function initVeniceGrantDialog(): void {
   const screen = document.getElementById('veniceGrantScreen') as HTMLInputElement;
   let current: VeniceGrantPending | null = null, busy = false;
   let preferredId: string | null = null, pendingRows: VeniceGrantPending[] = [];
-  const sync = (): void => { pick.disabled = busy; write.disabled = busy; shell.disabled = busy; screen.disabled = busy; deny.disabled = busy; allow.disabled = busy || !current?.roots.length; };
+  const sync = (): void => { pick.disabled = busy; write.disabled = busy; shell.disabled = busy; screen.disabled = busy; deny.disabled = busy; allow.disabled = busy || !current?.roots.length; document.getElementById('veniceGrantScreenConstraint')!.hidden = !screen.checked || !current?.screenConstraint; };
   const paint = (pending: VeniceGrantPending[]): void => {
     pendingRows = pending;
     if (preferredId && !pending.some(row => row.id === preferredId)) preferredId = null;
@@ -9191,6 +9191,7 @@ export function initVeniceGrantDialog(): void {
     document.getElementById('veniceGrantProject')!.textContent = next.project ? `${next.project.name} · ${next.project.id}` : document.getElementById('veniceGrantUnassigned')!.textContent;
     document.getElementById('veniceGrantTab')!.textContent = `${next.tab.url} · tab ${next.tab.id}`;
     document.getElementById('veniceGrantInstruction')!.textContent = next.instructionSummary;
+    document.getElementById('veniceGrantScreenTarget')!.textContent = next.screenConstraint?.title ?? '';
     const find = next.tools?.length === 2;
     document.getElementById('veniceGrantReadTools')!.hidden = find;
     document.getElementById('veniceGrantFindTools')!.hidden = !find;
@@ -9215,6 +9216,7 @@ export function initVeniceGrantDialog(): void {
       if (current?.id === id) { error.textContent = document.getElementById('veniceGrantActionError')!.textContent; error.hidden = false; }
     } finally { if (current?.id === id) { busy = false; paint(pendingRows); } }
   };
+  screen.addEventListener('change', sync);
   pick.addEventListener('click', () => void act('pick'));
   allow.addEventListener('click', () => void act('allow'));
   deny.addEventListener('click', () => void act('deny'));

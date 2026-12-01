@@ -1,3 +1,4 @@
+import type { VeniceScreenWindow } from '../../shared/venice-integration.js';
 import { offerToolInput, acknowledgeToolInput, TOOL_INPUT_HEADER } from '../session/input.js';
 import { STRICT_REFUSAL_PROGRESS_PREFIX, UNPROVEN_WORKER_NOTICE, UNTRUSTED_NOTICE, UNTRUSTED_WORKER_NOTICE } from '../../shared/trust-notices.js';
 import { noteConnectorUse } from '../connector-proof.js';
@@ -1518,6 +1519,23 @@ export async function resolveCwd(ctx: ToolContext, virtualPath: string | undefin
 
 export const pathArg = z.string().min(1).max(4096);
 export const lineNumberArg = z.number().int().min(1).max(100_000_000);
+/** New pinned-window calls fail closed; ordinary Desktop argument semantics stay unchanged. */
+export function scopedVeniceObserveArgs(args: unknown, target: VeniceScreenWindow, platform: NodeJS.Platform = process.platform): Record<string, unknown> {
+  if (platform !== 'darwin') throw new Error('DESKTOP_WINDOW_SCOPE_UNSUPPORTED');
+  if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('DESKTOP_WINDOW_NOT_GRANTED');
+  const value = args as Record<string, unknown>;
+  // The native findUi shortcut does not return the window identity for post-capture checking.
+  if (!['window', 'ui'].includes(String(value.what)) || value.match !== undefined) throw new Error('DESKTOP_WINDOW_NOT_GRANTED');
+  const explicit = value.window === target.id && value.wait_for === undefined;
+  const named = value.window === undefined && value.wait_for === target.title;
+  if (!explicit && !named) throw new Error('DESKTOP_WINDOW_NOT_GRANTED');
+  // The host already resolved the exact unique title. Do not use native substring lookup.
+  const scoped: Record<string, unknown> = { ...value, window: target.id };
+  delete scoped.wait_for;
+  if (named) delete scoped.timeout_ms;
+  return scoped;
+}
+
 export const windowIdArg = z.number().int().min(1).max(4_294_967_295);
 export const imageCoordinateArg = z.number().int().min(-100_000).max(100_000);
 // Zod's plain object parser strips unknown keys even though its generated JSON Schema says
@@ -1621,6 +1639,10 @@ export function createRegistrar(server: McpServer | null, ctx: ToolContext, surf
       const observing = surface === 'desktop' && name === 'observe';
       if (!observing && (surface !== 'core' || !['read', 'find', 'apply_patch', 'exec_command', 'write_stdin'].includes(name))) return fail('UNKNOWN_TOOL: this tool is not host admitted.');
       if (observing && origin.screen !== true) return fail('TOOL_NOT_GRANTED');
+      if (observing && origin.screenWindow) {
+        try { args = scopedVeniceObserveArgs(args, origin.screenWindow); }
+        catch (error) { return fail((error as Error).message); }
+      }
       if (name === 'apply_patch' && origin.write !== true) return fail('TOOL_NOT_GRANTED');
       if (['exec_command', 'write_stdin'].includes(name) && (origin.shell !== true || !origin.exec || origin.exec.runId !== origin.runId)) return fail('TOOL_NOT_GRANTED');
       if (name === 'find' && origin.read !== true) return fail('TOOL_NOT_GRANTED');
